@@ -43,6 +43,11 @@ export interface SliceSpec {
   base: SliceBase;
   /** How far the base reaches past the coast (mm). */
   margin: number;
+  /**
+   * A rectangular base turned this many degrees anticlockwise (missing = 0, square to the board). It stays just big
+   * enough to hold the coast and the margin, and the name turns with it.
+   */
+  baseAngle?: number;
   /** Each tab's length along the fin (mm). */
   tab: number;
   /** Extra room in each slot (mm), on top of the kerf allowance Export adds. */
@@ -123,14 +128,14 @@ export interface Slices {
   coast: Segment[][];
   coastRings: Pt[][];
   /** The base: its outer loops (a coast-shaped base may be several), or a rectangle, or a circle. */
-  base: { kind: "coast"; loops: Pt[][] } | { kind: "rect"; x: number; y: number; w: number; h: number } | { kind: "round"; cx: number; cy: number; r: number };
+  base: { kind: "coast"; loops: Pt[][] } | { kind: "rect"; x: number; y: number; w: number; h: number; angle: number } | { kind: "round"; cx: number; cy: number; r: number };
   /** Slots through the base, one per tab (closed rectangles, mm). */
   slots: Pt[][];
   fins: Fin[];
   /** Where each fin's number goes on the base (beside its first slot), and the way it reads. */
   labels: { at: Pt; text: string; angle: number }[];
   /** The name along the base's bottom, or null; a round base bends it (curve: TextItem.curve). */
-  name: { at: Pt; size: number; curve?: number } | null;
+  name: { at: Pt; size: number; curve?: number; angle?: number } | null;
   /** Highest ground (m), mm of board per m across, and mm of fin per m up. */
   highest: number;
   scale: number;
@@ -139,6 +144,30 @@ export interface Slices {
   tallest: number;
   spacing: number;
   warnings: string[];
+}
+
+/** A base turn in degrees, kept between −180 and 180 (missing or not a number = 0). */
+export function baseTurn(a: number | undefined): number {
+  if (!Number.isFinite(a)) return 0;
+  const t = ((((a as number) % 360) + 540) % 360) - 180;
+  return Math.abs(t) < 1e-9 || t === -180 ? (t === -180 ? 180 : 0) : t;
+}
+
+/** The least turn (−45…45°) that puts a rectangle's edges along fins running at `angle`, so the name still reads. */
+export function squareTo(angle: number): number {
+  const t = ((((baseTurn(angle) % 90) + 135) % 90) - 45);
+  return Math.abs(t) < 1e-9 ? 0 : Math.round(t * 1000) / 1000;
+}
+
+/** A rectangular base's corners on the board, turned about its middle. */
+export function rectCorners(b: { x: number; y: number; w: number; h: number; angle: number }): Pt[] {
+  const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
+  const B = (b.angle * Math.PI) / 180;
+  const [c, s] = [Math.cos(B), Math.sin(B)];
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]): Pt => {
+    const [u, v] = [(i * b.w) / 2, (j * b.h) / 2];
+    return [cx + u * c - v * s, cy + u * s + v * c];
+  });
 }
 
 export function sliceProblems(s: SliceSpec): string[] {
@@ -466,10 +495,30 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Sl
   const words = s.name.trim();
   if (s.base === "rect") {
     const band = words ? Math.max(m, 14) : 0;
-    base = { kind: "rect", x: x0 - m, y: y0 - m - band, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m + band };
+    // Measured in the turned board's own directions (u along its bottom edge, v up it), then turned back.
+    const turn = baseTurn(s.baseAngle);
+    const B = (turn * Math.PI) / 180;
+    const [c, sn] = [Math.cos(B), Math.sin(B)];
+    let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];
+    if (turn === 0) [u0, u1, v0, v1] = [x0, x1, y0, y1];
+    else
+      for (const r of coastRings)
+        for (const [x, y] of r) {
+          const u = x * c + y * sn;
+          const v = -x * sn + y * c;
+          u0 = Math.min(u0, u);
+          u1 = Math.max(u1, u);
+          v0 = Math.min(v0, v);
+          v1 = Math.max(v1, v);
+        }
+    const back = (u: number, v: number): Pt => [u * c - v * sn, u * sn + v * c];
+    const w = u1 - u0 + 2 * m;
+    const h = v1 - v0 + 2 * m + band;
+    const [cx, cy] = back((u0 + u1) / 2, (v0 - m - band + v1 + m) / 2);
+    base = { kind: "rect", x: cx - w / 2, y: cy - h / 2, w, h, angle: turn };
     if (words) {
       const size = Math.min(band * 0.45, 10);
-      name = { at: [(x0 + x1) / 2, y0 - m - band / 2 - size / 2], size };
+      name = { at: back((u0 + u1) / 2, v0 - m - band / 2 - size / 2), size, ...(turn ? { angle: turn } : {}) };
     }
   } else if (s.base === "round") {
     const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -545,7 +594,7 @@ export function sliceView(sl: Slices, turn: number, tilt: number, thickness: num
   let baseLoops: Pt[][];
   const b = sl.base;
   if (b.kind === "coast") baseLoops = b.loops;
-  else if (b.kind === "rect") baseLoops = [[[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]];
+  else if (b.kind === "rect") baseLoops = [rectCorners(b)];
   else baseLoops = [Array.from({ length: 72 }, (_, i): Pt => [b.cx + b.r * Math.cos((i / 72) * 2 * Math.PI), b.cy + b.r * Math.sin((i / 72) * 2 * Math.PI)])];
   const fins = sl.fins
     .flatMap((f) => {

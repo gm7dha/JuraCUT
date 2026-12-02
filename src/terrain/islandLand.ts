@@ -112,7 +112,9 @@ export function keepLand(isLand: Uint8Array, nx: number, ny: number, land: Islan
   const spec = { land };
   const masses = stretches(nx, ny, (c) => isLand[c] === 1);
   if (!masses.count) throw new Error("There's no land in this area — it's all sea.");
-  if (only && only.keep.length && keepOnly(isLand, nx, ny, only, warnings, heightOf)) return;
+  // A listed island: just it ("biggest"), or it and the islands round it ("islands", cut free of the mainland and of land
+  // only the height data joins to it); "all" keeps everything as it is.
+  if (only && only.keep.length && spec.land !== "all" && keepOnly(isLand, nx, ny, only, warnings, heightOf, spec.land === "islands")) return;
   if (spec.land !== "all") {
     const size = new Int32Array(masses.count);
     const edge = new Uint8Array(masses.count);
@@ -207,6 +209,11 @@ export function keepOnly(
   warnings: string[],
   /** Each cell's height (m): when the land is too broadly joined to cut free by shape alone, low ground is tried too. */
   heightOf?: (c: number) => number,
+  /**
+   * Keep the other islands too: land cut free is only parted from the island (a strip of it made sea) rather than
+   * dropped, and afterwards only land touching the area's edge (the mainland) goes.
+   */
+  others = false,
 ): boolean {
   const N = nx * ny;
   const keep = only.keep.map((p) => landNear(isLand, nx, ny, p, only.reach)).filter((c) => c >= 0);
@@ -312,7 +319,20 @@ export function keepOnly(
     let mineCount = 0;
     for (let c = 0; c < N; c++) if (side[c] === 1) mineCount++;
     if ((only.cellArea !== undefined && handed * only.cellArea > MOST_HANDED) || handed > MOST_HANDED_SHARE * mineCount) handedAway = true;
-    for (let c = 0; c < N; c++) if (side[c] === 2) isLand[c] = 0;
+    if (others) {
+      // Only the other side's cells beside the island go, so the two no longer touch.
+      const gone: number[] = [];
+      for (let c = 0; c < N; c++) {
+        if (side[c] !== 2) continue;
+        const [i, j] = [c % nx, Math.floor(c / nx)];
+        if (STEPS.some(([di, dj]) => {
+          const [a, b] = [i + di, j + dj];
+          return a >= 0 && b >= 0 && a < nx && b < ny && side[b * nx + a] === 1;
+        }))
+          gone.push(c);
+      }
+      for (const c of gone) isLand[c] = 0;
+    } else for (let c = 0; c < N; c++) if (side[c] === 2) isLand[c] = 0;
     parted = true;
   }
   if (parted) warnings.push("The island is joined to other land in the height data (at a bridge or narrow strait), so it was cut free there.");
@@ -323,6 +343,25 @@ export function keepOnly(
   if (joined) warnings.push("The island is joined to other land too broadly to cut it free, so that land is kept too.");
   if (parted) masses = stretches(nx, ny, (c) => isLand[c] === 1);
   const kept = new Set(keep.map((c) => masses.id[c]));
+  if (others) {
+    // Every other island stays; land on the area's edge (the mainland) goes.
+    const ed = only.edges;
+    const mainland = new Set<number>();
+    for (let c = 0; c < N; c++) {
+      if (!isLand[c] || kept.has(masses.id[c])) continue;
+      const [i, j] = [c % nx, Math.floor(c / nx)];
+      const onEdge = ed ? (j === 0 && ed.s) || (j === ny - 1 && ed.n) || (i === 0 && ed.w) || (i === nx - 1 && ed.e) : i === 0 || j === 0 || i === nx - 1 || j === ny - 1;
+      if (onEdge) mainland.add(masses.id[c]);
+    }
+    let dropped = false;
+    for (let c = 0; c < N; c++)
+      if (isLand[c] && mainland.has(masses.id[c])) {
+        isLand[c] = 0;
+        dropped = true;
+      }
+    if (dropped) warnings.push("Land running off the edge of the area (the mainland, say) is left out.");
+    return true;
+  }
   let dropped = false;
   for (let c = 0; c < N; c++)
     if (isLand[c] && !kept.has(masses.id[c])) {

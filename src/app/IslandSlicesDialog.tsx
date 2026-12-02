@@ -9,7 +9,7 @@ import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
 import { sliceItems } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
-import { exaggerationFor, makeSlices, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type Slices, type SliceSpec } from "../terrain/slices";
+import { baseTurn, exaggerationFor, makeSlices, squareTo, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type Slices, type SliceSpec } from "../terrain/slices";
 import { Icons } from "./icons";
 import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
@@ -231,6 +231,19 @@ export function IslandSlicesDialog() {
             <Num label="Island size" value={spec.size} onChange={(v) => set("size", v)} unit="mm" min={50} max={1000} hint="The island's longer side." />
             <Num label="Margin" value={spec.margin} onChange={(v) => set("margin", v)} unit="mm" min={3} max={60} hint="How far the base reaches past the coast." />
           </div>
+          {spec.base === "rect" && (
+            <div className="field-row">
+              <Num label="Turn the base" value={spec.baseAngle ?? 0} onChange={(v) => set("baseAngle", baseTurn(v))} unit="°" min={-180} max={180} hint="Degrees anticlockwise. The board stays just big enough for the island and the margin, and the name turns with it." />
+              <button type="button" className="text-button make-button" onClick={() => set("baseAngle", squareTo(spec.angle))} title="Turn the base (by the least it can) so the fins run along its edges">
+                Square to the fins
+              </button>
+              {(spec.baseAngle ?? 0) !== 0 && (
+                <button type="button" className="text-button make-button" onClick={() => set("baseAngle", 0)} title="Back to square with the map, north at the top">
+                  Level
+                </button>
+              )}
+            </div>
+          )}
           {spec.base !== "coast" && (
             <label className="field">
               <span>Name on the base</span>
