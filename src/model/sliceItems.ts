@@ -38,7 +38,12 @@ export function sliceItems(sl: Slices, s: SliceSpec, name: string, freshId: () =
   for (const f of sl.fins) {
     const group = freshId();
     const fin: Item[] = [makeShape(freshId(), `${label} — fin ${f.label}`, [loop(f.outline)])];
-    if (s.numbers && size) fin.push({ ...makeText(freshId(), 1.2, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
+    // Its number at its foot, in the first place clear of its joints (notches reach down or up there).
+    const wide = f.label.length * size * 0.72;
+    const keep = (s.thickness + s.fit) / 2 + 0.6;
+    let x = 1.2;
+    while (x + wide < f.length - 1 && f.crossings.some((c) => c + keep > x && c - keep < x + wide)) x += 0.5;
+    if (s.numbers && size && x + wide < f.length - 1) fin.push({ ...makeText(freshId(), x, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
     pieces.push(fin.map((it) => ({ ...it, group })));
   }
   return inRows(pieces, 4, Math.max(100, bedWidth - 20)).map((it) => movedItem(it, corner[0], corner[1]));

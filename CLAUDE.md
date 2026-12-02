@@ -151,7 +151,12 @@
   (base group + one group per fin, `inRows` from library/kit). UI `src/app/IslandSlicesDialog.tsx` (dialog "slices"; until the
   height is typed, `USUAL_TALLEST` 35 mm sets the multiplier) over `src/app/islandPlace.tsx` (`useIslandPlace` — the
   island chooser and height fetching, shared with Island relief; `pretendHeights`, `Num`). LibraryDialog `MAP_CARDS`.
-  Tests: tests/slices; the smoke test makes NW–SE slices on pretend heights.
+  Tests: tests/slices; the smoke test makes crossed NW–SE slices on pretend heights.
+  v0.34 `SliceSpec.crossed` (missing = false): a second set at angle + 90°, the same spacing (`lines(1)`); `Fin.set`/
+  `crossings`; crossings within T/2 + 1.5 of a fin's end trim that end back clear of the other fin (`start`/`end`), the
+  rest are halving joints at m = min(both tops)/2 — set 0 notched from the top down to m, set 1 from the bottom up to m,
+  notch T + fit wide; set 1's tabs avoid its notches (`free`, may have none — warned); labels A…/B…; sliceView splits
+  fins at crossings so the grid draws far to near; sliceItems places a fin's number clear of its joints.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed

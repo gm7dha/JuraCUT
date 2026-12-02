@@ -117,3 +117,58 @@ describe("putting the slices on the bed", () => {
     expect(Math.abs(lifted.tallest - flat.tallest)).toBeLessThan(2);
   });
 });
+
+describe("crossed fins (an egg-crate grid)", () => {
+  const s = { ...spec, crossed: true, fins: 20 };
+  const sl = makeSlices(grid, area, s);
+  const A = sl.fins.filter((f) => f.set === 0);
+  const B = sl.fins.filter((f) => f.set === 1);
+  const cross = (f: (typeof sl.fins)[number], g: (typeof sl.fins)[number]) => {
+    const d1: Pt = [(f.to[0] - f.from[0]) / f.length, (f.to[1] - f.from[1]) / f.length];
+    const d2: Pt = [(g.to[0] - g.from[0]) / g.length, (g.to[1] - g.from[1]) / g.length];
+    const den = d1[0] * d2[1] - d1[1] * d2[0];
+    const [dx, dy] = [g.from[0] - f.from[0], g.from[1] - f.from[1]];
+    return { t: (dx * d2[1] - dy * d2[0]) / den, u: (dx * d1[1] - dy * d1[0]) / den };
+  };
+  it("makes a second set square to the first, labelled A… and B…", () => {
+    expect(A.length).toBeGreaterThan(15);
+    expect(B.length).toBeGreaterThan(15);
+    expect(A[0].label.startsWith("A") && B[0].label.startsWith("B")).toBe(true);
+    const way = (f: (typeof sl.fins)[number]) => Math.atan2(f.to[1] - f.from[1], f.to[0] - f.from[0]);
+    expect(Math.abs(Math.cos(way(A[0]) - way(B[0])))).toBeLessThan(1e-9);
+  });
+  it("joins every crossing with halving joints that interlock: the A fin solid below the half, the B fin above it", () => {
+    let joints = 0;
+    for (const f of A)
+      for (const g of B) {
+        const { t, u } = cross(f, g);
+        if (t < 0 || t > f.length || u < 0 || u > g.length) continue;
+        joints++;
+        // Both fins list it…
+        expect(f.crossings.some((x) => Math.abs(x - t) < 1e-6)).toBe(true);
+        expect(g.crossings.some((x) => Math.abs(x - u) < 1e-6)).toBe(true);
+        // …and between them fill the height there exactly once.
+        const inF = (z: number) => pointInPolygon([t, z], f.outline);
+        const inG = (z: number) => pointInPolygon([u, z], g.outline);
+        // g's top edge exactly at the joint (its profile, read between points).
+        const k = g.profile.findIndex((p) => p[0] >= u);
+        const [p0, p1] = [g.profile[Math.max(0, k - 1)], g.profile[Math.max(0, k)]];
+        const topG = p1[0] === p0[0] ? p1[1] : p0[1] + ((p1[1] - p0[1]) * (u - p0[0])) / (p1[0] - p0[0]);
+        for (let z = 0.3; z < topG - 0.3; z += 0.25) expect(inF(z) !== inG(z), `fin ${f.label} × ${g.label} at ${z.toFixed(2)} mm`).toBe(true);
+      }
+    expect(joints).toBeGreaterThan(100);
+  });
+  it("stops a fin short of another where they'd meet at its end, and keeps tabs clear of the joints", () => {
+    for (const f of sl.fins)
+      for (const g of sl.fins) {
+        if (f.set === g.set) continue;
+        const { t, u } = cross(f, g);
+        if (u < -0.01 || u > g.length + 0.01) continue;
+        // Where g passes f's line, f either has a joint (well inside) or ends clear of g's face.
+        const atEnd = Math.min(Math.abs(t), Math.abs(t - f.length));
+        const joint = f.crossings.some((x) => Math.abs(x - t) < 1e-6);
+        if (!joint && t > -2 && t < f.length + 2) expect(atEnd, `${f.label} ends ${atEnd} mm from ${g.label}`).toBeGreaterThanOrEqual(s.thickness / 2 + s.fit);
+      }
+    for (const f of B) for (const c of f.tabs) for (const x of f.crossings) expect(Math.abs(c - x)).toBeGreaterThanOrEqual(s.tab / 2 + (s.thickness + s.fit) / 2 + 1 - 1e-9);
+  });
+});
