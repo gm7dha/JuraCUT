@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
-import { baseTurn, exaggerationFor, makeSlices, rectCorners, simplifyLine, SLICE_DEFAULTS, sliceProblems, sliceView, squareTo, TAB_END } from "../src/terrain/slices";
+import { baseTurn, exaggerationFor, latLonText, makeSlices, rectCorners, simplifyLine, SLICE_DEFAULTS, sliceProblems, sliceView, squareTo, TAB_END } from "../src/terrain/slices";
 import { keepLand, stretches } from "../src/terrain/islandLand";
 import { pointInPolygon, type Pt } from "../src/geometry/segments";
 import type { ReliefArea } from "../src/terrain/relief";
@@ -274,5 +274,73 @@ describe("turning a shape about a point", () => {
         expect(p[1]).toBeCloseTo(want[i][1], 6);
       });
     }
+  });
+});
+
+describe("choosing islands, lone islands' fins, and the base's details", () => {
+  const names = [
+    { name: "Little Isle", e: 116500, n: 208300, place: "islet" },
+    { name: "Big Isle", e: 109000, n: 208000, place: "island" },
+    { name: "Ben Big", e: 109100, n: 208050, place: "peak", ele: 503 },
+  ];
+  it("lists the islands with their names, and leaves out the ones unticked", () => {
+    const s = { ...spec, land: "islands" as const };
+    const sl = makeSlices(grid, area, s, null, names);
+    expect(sl.islands.map((x) => [x.name, x.main, x.kept])).toEqual([
+      ["Big Isle", true, true],
+      ["Little Isle", false, true],
+    ]);
+    expect(sl.coastRings.length).toBe(2);
+    const small = sl.islands[1];
+    const without = makeSlices(grid, area, { ...s, leaveOut: [small.key] }, null, names);
+    expect(without.coastRings.length).toBe(1);
+    expect(without.islands[1].kept).toBe(false);
+    expect(without.islands[1].why).toBe("chosen");
+    // The key stays the same as the settings change.
+    expect(makeSlices(grid, area, { ...s, size: 150, fins: 12 }, null, names).islands[1].key).toBe(small.key);
+    // Leaving out every island leaves them all (there'd be nothing to make).
+    expect(makeSlices(grid, area, { ...s, leaveOut: sl.islands.map((x) => x.key) }, null, names).coastRings.length).toBe(2);
+  });
+  it("gives an island the fin lines miss a fin of its own", () => {
+    for (const fins of [3, 4, 5, 6]) {
+      const sl = makeSlices(grid, area, { ...spec, land: "islands", fins }, null, names);
+      for (const x of sl.islands) expect(x.fins, `${x.name} with ${fins} fins`).toBeGreaterThan(0);
+      for (const f of sl.fins) expect(f.length).toBeGreaterThanOrEqual(9 - 1e-9);
+    }
+  });
+  it("puts the details and a north arrow on a rectangular base, all inside it", async () => {
+    const { sliceItems } = await import("../src/model/sliceItems");
+    const { itemBox } = await import("../src/model/shapes");
+    expect(latLonText(55.5833, -5.2)).toBe("55°35' N  5°12' W");
+    expect(latLonText(-0.999, 0.5)).toBe("1°00' S  0°30' E");
+    for (const baseAngle of [0, 30]) {
+      const s = { ...spec, base: "rect" as const, name: "Big Isle", details: true, baseAngle };
+      const sl = makeSlices(grid, area, s, null, names);
+      expect(sl.info?.text).toMatch(/Highest point: Ben Big, 503 m/);
+      expect(sl.info?.text).toMatch(/Heights ×/);
+      expect(sl.compass).not.toBeNull();
+      const b = sl.base;
+      if (b.kind !== "rect") throw new Error("rect");
+      const corners = rectCorners(b);
+      for (const p of [sl.info!.at, sl.name!.at, sl.compass!.at]) expect(pointInPolygon(p, corners)).toBe(true);
+      // On the bed (laid square), the details, arrow and name sit inside the board and clear of each other.
+      let k = 0;
+      const items = sliceItems(sl, s, "Big Isle", () => `i${k++}`, 600);
+      const box = itemBox(items.find((it) => it.name.endsWith("— base"))!)!;
+      const boxes = ["— details", "— name", "— north arrow", "— north"].map((n) => itemBox(items.find((it) => it.name.endsWith(n))!)!);
+      for (const q of boxes) {
+        expect(q[0]).toBeGreaterThan(box[0]);
+        expect(q[2]).toBeLessThan(box[2]);
+        expect(q[1]).toBeGreaterThan(box[1]);
+      }
+      const [details, title, arrow] = boxes;
+      expect(details[3]).toBeLessThan(title[1]);
+      expect(Math.max(details[2], title[2])).toBeLessThan(arrow[0]);
+    }
+    // Without the tick, no details (and the base as before).
+    const plain = makeSlices(grid, area, { ...spec, base: "rect", name: "Big Isle" }, null, names);
+    expect(plain.info).toBeNull();
+    expect(plain.compass).toBeNull();
+    expect(plain.base).toEqual(makeSlices(grid, area, { ...spec, base: "rect", name: "Big Isle" }).base);
   });
 });

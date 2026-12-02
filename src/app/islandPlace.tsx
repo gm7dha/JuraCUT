@@ -7,8 +7,10 @@ import { useEffect, useMemo, useState } from "react";
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
 import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
 import { ISLANDS } from "../terrain/islands";
-import { parseGridRef } from "../terrain/osGrid";
+import { latLonToGrid, parseGridRef } from "../terrain/osGrid";
 import type { ReliefArea } from "../terrain/relief";
+import { islandNamesQuery, readIslandNames } from "../terrain/coastOsm";
+import type { NamedPoint } from "../terrain/islandList";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
 import { keepCoast, keptCoast } from "./coastKeep";
 import { loadTerrainTile } from "./terrainTiles";
@@ -23,6 +25,10 @@ export const pretendCoasts = new Map<string, [number, number][][]>();
 const CUSTOM = "custom";
 
 type XY = [number, number];
+/** Island and hill names fetched this session, by area. */
+const namesKept = new Map<string, NamedPoint[]>();
+const NO_NAMES: NamedPoint[] = [];
+
 /** Coastlines fetched this session, by area ([] = none there). */
 const coastsKept = new Map<string, XY[][]>();
 
@@ -179,6 +185,39 @@ export function useIslandPlace() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [areaKey, problem, coastTry]);
+  // The names of islands and hill tops round the area (small and quick; without them, islands are named by where they lie).
+  const [names, setNames] = useState<{ key: string; list: NamedPoint[] } | null>(null);
+  useEffect(() => {
+    if (!area || problem || pretendHeights.has(placeId)) return;
+    const key = areaKey;
+    const kept = namesKept.get(key);
+    if (kept) {
+      setNames({ key, list: kept });
+      return;
+    }
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 45000);
+    askOverpass(islandNamesQuery(area.sw, area.width, area.height), "island names", browserAsk(stop.signal, () => {}), readIslandNames)
+      .then((found) => {
+        const list = found.map((p): NamedPoint => {
+          const g = latLonToGrid(p.at);
+          return { name: p.name, e: g.e, n: g.n, place: p.place, ...(p.ele !== undefined ? { ele: p.ele } : {}) };
+        });
+        namesKept.set(key, list);
+        if (!stop.signal.aborted) setNames({ key, list });
+      })
+      .catch(() => {
+        // Without names the islands are listed by where they lie: nothing to say.
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaKey, problem]);
+  const placeNames = names && names.key === areaKey ? names.list : NO_NAMES;
+
   const fetchingCoast = coastState?.status === "fetching";
   useEffect(() => {
     if (!fetchingCoast) return;
@@ -235,5 +274,5 @@ export function useIslandPlace() {
           )}
     </>
   );
-  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote };
+  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names: placeNames };
 }

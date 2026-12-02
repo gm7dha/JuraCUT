@@ -176,6 +176,15 @@
   "juracut-puzzles:", key `juracut.puzzlesUnlocked`; never write the password anywhere), `src/app/puzzleLockState.ts`;
   LibraryDialog shows `UnlockBox` in place of the Maps cards and search skips them while locked; App opens the
   "island"/"slices" dialogs only when unlocked. The smoke test unlocks by setting the kept hash.
+- v0.37 (Island in slices): pure `src/terrain/islandList.ts` (`listIslands` — every piece of land after keepLand/fill,
+  key = its highest cell to 100 m (`islandKey`), km², named by the nearest island/islet name within 400 m —,
+  `leaveOutIslands`, `islandLabel`). `SliceSpec.leaveOut` (keys), `Slices.islands` (`SliceIsland`: kept/why/fins);
+  makeSlices' 5th argument `names` (`NamedPoint`, from coastOsm's `islandNamesQuery`/`readIslandNames` — islands, islets
+  and named peaks with `ele` — fetched by useIslandPlace, session only; askOverpass/overpassAnswer take a `read`). An
+  outer coast ring with no fin gets one (`Run.island`): its longest line the fins' way, else square to it, ≥ `ISLAND_FIN`
+  9 mm. `SliceSpec.details` (missing = off; the dialog starts it on) on a rect base: a wider band, `Slices.info` (the
+  `detailsText` line: `latLonText` of the land's middle, highest point named by a peak within 800 m, heights ×) and
+  `Slices.compass` (a kite pointing +y = north and an N, engraved, at the band's right end). UI `IslandChoice`.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed

@@ -33,6 +33,20 @@ export function sliceItems(sl: Slices, s: SliceSpec, name: string, freshId: () =
       base.push({ ...makeText(freshId(), at[0], at[1], l.text, size), name: `${label} — number ${l.text}`, align: "right", angle: l.angle, font: "inter-bold" });
     }
   if (sl.name && s.name.trim()) base.push({ ...makeText(freshId(), sl.name.at[0], sl.name.at[1], s.name.trim(), sl.name.size), name: `${label} — name`, align: "centre", font: "inter-bold", ...(sl.name.curve !== undefined ? { curve: sl.name.curve } : {}), ...(sl.name.angle ? { angle: sl.name.angle } : {}) });
+  if (sl.info) base.push({ ...makeText(freshId(), sl.info.at[0], sl.info.at[1], sl.info.text, sl.info.size), name: `${label} — details`, align: "centre", ...(sl.info.angle ? { angle: sl.info.angle } : {}) });
+  if (sl.compass) {
+    // A north arrow: a kite pointing up the board (north), engraved, with an N over its tip.
+    const { at: [cx, cy], r } = sl.compass;
+    const kite: Pt[] = [
+      [cx, cy + r],
+      [cx - r * 0.38, cy - r * 0.62],
+      [cx, cy - r * 0.3],
+      [cx + r * 0.38, cy - r * 0.62],
+    ];
+    base.push({ ...makeShape(freshId(), `${label} — north arrow`, [loop(kite)]), op: "engrave" });
+    const size = Math.max(2, r * 0.42);
+    base.push({ ...makeText(freshId(), cx, cy + r + 0.8, "N", size), name: `${label} — north`, align: "centre", font: "inter-bold" });
+  }
   // A turned base is laid square to the bed (turned back about its middle), so it takes no more room than it needs.
   const straight = b.kind === "rect" && b.angle ? base.map((it) => rotatedItemAbout(it, -b.angle, [b.x + b.w / 2, b.y + b.h / 2])) : base;
   const pieces: Item[][] = [straight.map((it) => ({ ...it, group: baseGroup }))];
