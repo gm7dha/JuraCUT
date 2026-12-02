@@ -36,13 +36,12 @@ export class OverpassError extends Error {
   }
 }
 
-const EMPTY: CoastData = {};
 
 /**
  * What the service answered (`status`, `text`), as a map — or an OverpassError. It answers 200 even when a query ran
  * out of time or memory, with a <remark> saying so instead of the map.
  */
-export function overpassAnswer(status: number, text: string, what: string): CoastData {
+export function overpassAnswer<T = CoastData>(status: number, text: string, what: string, read: (text: string) => T = readCoastline as unknown as (text: string) => T): T {
   if (status === 429 || status === 504 || status === 502 || status === 503)
     throw new OverpassError(`OpenStreetMap's map service is busy — try again in a minute, or use a map file.`, true);
   if (status === 400) throw new OverpassError(`OpenStreetMap's map service couldn't make sense of the request for ${what}. Please use a map file instead.`, false, true);
@@ -53,9 +52,9 @@ export function overpassAnswer(status: number, text: string, what: string): Coas
   // A query timing out is usually a busy server: another may manage it.
   if (/timed out|timeout/i.test(remark))
     throw new OverpassError(`OpenStreetMap's map service ran out of time sending the ${what}. Try again in a minute, or use a map file.`, true);
-  if (remark && !/<node\b/.test(text)) throw new OverpassError(`OpenStreetMap's map service couldn't send the ${what} (${remark.trim().slice(0, 120)}). Try again later, or use a map file.`, true);
-  if (!/<node\b/.test(text)) return EMPTY;
-  return readCoastline(text);
+  if (remark && !/<(node|way|relation)\b/.test(text)) throw new OverpassError(`OpenStreetMap's map service couldn't send the ${what} (${remark.trim().slice(0, 120)}). Try again later, or use a map file.`, true);
+  // Nothing found is an empty map, not an error.
+  return read(/<(node|way|relation)\b/.test(text) ? text : "");
 }
 
 export interface OverpassAsk {
@@ -80,7 +79,8 @@ export interface OverpassAsk {
 }
 
 /** The map from the query, asked of every server at once (see OVERPASS_LANES): the first good answer. The last error when every ask failed. */
-export async function askOverpass(query: string, what: string, ask: OverpassAsk): Promise<CoastData> {
+/** `read`: what to take out of the answer (missing: the coastline). */
+export async function askOverpass<T = CoastData>(query: string, what: string, ask: OverpassAsk, read: (text: string) => T = readCoastline as unknown as (text: string) => T): Promise<T> {
   const lanes = ask.lanes ?? OVERPASS_LANES;
   const servers = ask.servers ?? OVERPASS_SERVERS;
   const attempts = Math.max(1, ask.attempts ?? OVERPASS_ATTEMPTS);
@@ -94,7 +94,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
   let asks = 0;
 
   /** One ask of one server; `limited`: cut off after tryLimit. */
-  const once = async (url: string, limited: boolean): Promise<CoastData> => {
+  const once = async (url: string, limited: boolean): Promise<T> => {
     const one = new AbortController();
     const stopOne = () => one.abort();
     all.signal.addEventListener("abort", stopOne);
@@ -120,7 +120,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
         throw slow || ask.signal?.aborted ? tooLong() : new OverpassError(`OpenStreetMap's map service stopped part-way through sending the ${what}.`, true);
       }
       if (all.signal.aborted) throw tooLong();
-      return overpassAnswer(res.status, text, what);
+      return overpassAnswer(res.status, text, what, read);
     } finally {
       if (timer !== null) clearTimeout(timer);
       all.signal.removeEventListener("abort", stopOne);
@@ -128,7 +128,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
   };
 
   /** One server: asked, and asked again while it's busy, unreachable or out of time. */
-  const lane = async (l: { server: number; start: number }): Promise<CoastData> => {
+  const lane = async (l: { server: number; start: number }): Promise<T> => {
     const url = servers[l.server % servers.length];
     if (l.start > 0) await ask.sleep(l.start);
     let last: OverpassError = new OverpassError(`Couldn't reach OpenStreetMap's map service for the ${what}.`, true);
@@ -152,7 +152,7 @@ export async function askOverpass(query: string, what: string, ask: OverpassAsk)
   };
 
   try {
-    return await new Promise<CoastData>((win, lose) => {
+    return await new Promise<T>((win, lose) => {
       let left = lanes.length;
       let last: unknown = new OverpassError(`Couldn't reach OpenStreetMap's map service for the ${what}.`, true);
       if (!left) lose(last);

@@ -2029,3 +2029,16 @@ kbd {
   flex: 1;
   min-width: 0;
 }
+
+/* Island in slices: the list of islands to include. */
+.island-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.island-row {
+  align-items: flex-start;
+}

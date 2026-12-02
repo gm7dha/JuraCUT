@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.36 — The real coastline for island designs; the Maps section locked
+## v0.37 — Choose the islands; every island gets a fin; details on the base
+
+- **Which islands to include** (Island in slices, "Include them"): a list of the islands round the main one, named
+  from OpenStreetMap where it names them (else by where they lie, "Island 3 km east"), with their size and how many
+  fins each gets. Untick any to leave it out; "Include them all" and "Leave them all out" do just that.
+- **Every island you keep gets a fin.** A small island the fin lines passed by (Arran's Holy Isle, say) used to show only
+  as an outline on the base. It now gets a fin of its own along its longest line. If it's too small even for a short fin,
+  the window says so.
+- **Details on a rectangular base**: under the name, where the island is (degrees and minutes), its highest point —
+  named from the map where it can be, with its height — and how much the heights are stretched, plus an engraved north
+  arrow in the corner. Untick "Add the details and a north arrow" for just the name.
+
+## v0.36 — The real coastline for island designs; the Maps section locked · commit `c2246a1`
 
 - **Real coastlines** (Island relief, Island in slices): the coast now comes from OpenStreetMap's own coastline, so sea
   lochs, headlands, bays and skerries keep their true shape. Before, it was traced from the height data, which is

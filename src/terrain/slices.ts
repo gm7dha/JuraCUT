@@ -6,9 +6,11 @@
  * Board coordinates are mm, x right (east), y up (north). A fin is cut flat: x along it, y up from the board's surface,
  * its tabs reaching down through the base's slots.
  */
-import { pathPoints, type Pt, type Segment } from "../geometry/segments";
+import { pathPoints, pointInPolygon, type Pt, type Segment } from "../geometry/segments";
 import { heightAt, type HeightGrid } from "./elevation";
 import { distanceTransform, fillEnclosed, keepLand, onlyCells, stretches, type IslandLand } from "./islandLand";
+import { leaveOutIslands, listIslands, type IslandInfo, type NamedPoint } from "./islandList";
+import { gridToLatLon } from "./osGrid";
 import { clipToRings, RingIndex, traceMask, type ReliefArea } from "./relief";
 import { COAST_NOT_USED, COAST_TOLERANCE, keptRings, landFromCoast, ringSegments } from "./coastShape";
 
@@ -40,6 +42,8 @@ export interface SliceSpec {
   land: IslandLand;
   /** Islands smaller than this across (mm on the board) are left out; 0 keeps every one big enough to cut. */
   smallest: number;
+  /** Islands left out by hand (their keys, islandList.ts); missing = none. */
+  leaveOut?: string[];
   /** The base's shape: the island's own outline grown by `margin`, a rectangle, or round. */
   base: SliceBase;
   /** How far the base reaches past the coast (mm). */
@@ -59,6 +63,11 @@ export interface SliceSpec {
   crossed: boolean;
   /** Engrave each fin's number on it and beside its slots, so they go back in the right order. */
   numbers: boolean;
+  /**
+   * A rectangular base also gets a line of details under the name — where it is, its highest point and how much the
+   * heights are stretched — and a north arrow (missing = no).
+   */
+  details?: boolean;
   /** Words engraved along the bottom of a rectangular or round base. */
   name: string;
 }
@@ -84,6 +93,9 @@ export const SLICE_DEFAULTS: SliceSpec = {
   numbers: true,
   name: "",
 };
+
+/** The shortest fin an island the fin lines missed may have (mm): room for a 3 mm tab and the ends beside it. */
+export const ISLAND_FIN = 9;
 
 /** Room left uncut at each end of a fin, beside its outer tabs (mm). */
 export const TAB_END = 3;
@@ -121,6 +133,13 @@ export interface Fin {
   tallest: number;
 }
 
+export interface SliceIsland extends IslandInfo {
+  /** On the board, or why not. */
+  kept: boolean;
+  why?: "chosen" | "small";
+  fins: number;
+}
+
 export interface Slices {
   /** The land's box on the board (mm, from 0, 0). */
   width: number;
@@ -129,6 +148,11 @@ export interface Slices {
   coast: Segment[][];
   /** Where the coast came from: OpenStreetMap's coastline, or traced round the heights. */
   coastFrom: "map" | "heights";
+  /**
+   * Every separate island the usual rules kept, biggest first: whether it's on the board (left out by hand — `chosen` —,
+   * or too small — `small`) and how many fins stand on it.
+   */
+  islands: SliceIsland[];
   coastRings: Pt[][];
   /** The base: its outer loops (a coast-shaped base may be several), or a rectangle, or a circle. */
   base: { kind: "coast"; loops: Pt[][] } | { kind: "rect"; x: number; y: number; w: number; h: number; angle: number } | { kind: "round"; cx: number; cy: number; r: number };
@@ -139,6 +163,10 @@ export interface Slices {
   labels: { at: Pt; text: string; angle: number }[];
   /** The name along the base's bottom, or null; a round base bends it (curve: TextItem.curve). */
   name: { at: Pt; size: number; curve?: number; angle?: number } | null;
+  /** The details line under the name (a rectangular base with `details`), centred on `at`. */
+  info: { at: Pt; size: number; text: string; angle?: number } | null;
+  /** The north arrow (a rectangular base with `details`): its middle and length; it points up the board (north). */
+  compass: { at: Pt; r: number } | null;
   /** Highest ground (m), mm of board per m across, and mm of fin per m up. */
   highest: number;
   scale: number;
@@ -231,8 +259,9 @@ function smoothed(v: number[], step: number, reach: number): number[] {
 /**
  * `coast`: OpenStreetMap's coastline round the area (OS grid m, as fetched — coastline.ts), which, when it fits the
  * heights, decides where the land is and gives the coast its real shape (coastShape.ts); missing = the heights alone.
+ * `names`: islands named on the map (OS grid m), for the list of islands.
  */
-export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coast?: [number, number][][] | null): Slices {
+export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coast?: [number, number][][] | null, names?: NamedPoint[]): Slices {
   const warnings: string[] = [];
   const cellM = Math.max(area.width, area.height) / GRID_CELLS;
   const nx = Math.max(2, Math.ceil(area.width / cellM));
@@ -265,6 +294,9 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   }
   // With the map's coastline, sea it closes in is real sea (a lagoon): only pinholes are filled.
   fillEnclosed(isLand, nx, ny, heightOf, (cells, lowest) => (fromCoast ? cells.length * (cellM * k) ** 2 < 4 : !cells.some((c) => seaPoints.has(c)) && (lowest > s.sea || cells.length * (cellM * k) ** 2 < 20)));
+  // The islands, listed; those left out by hand go first.
+  const listed = listIslands(isLand, nx, ny, heightOf, area.sw, cellM, names);
+  const chosenOut = new Set(leaveOutIslands(isLand, listed.ids, listed.islands, s.leaveOut) ? s.leaveOut : []);
   // Small islands left out when asked (by their size on the board).
   const least = Math.max(6, s.smallest * s.smallest);
   const masses = stretches(nx, ny, (c) => isLand[c] === 1);
@@ -332,7 +364,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   // to the first, the same distance apart.
   const T = s.thickness;
   const notchW = T + s.fit;
-  type Run = { set: 0 | 1; row: number; part: number; parts: number; a: Pt; b: Pt; dir: Pt; L: number; start: number; end: number };
+  type Run = { set: 0 | 1; row: number; part: number; parts: number; a: Pt; b: Pt; dir: Pt; L: number; start: number; end: number; island?: boolean };
   let spacing = 0;
   let tooShort = 0;
   const lines = (set: 0 | 1): Run[] => {
@@ -368,6 +400,41 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   };
   const runs = lines(0);
   if (s.crossed) runs.push(...lines(1));
+  // An island the lines missed (smaller than the gap between them, or too narrow for a full-length fin) gets one fin of
+  // its own: along its longest line the way the fins run — or, when that's too short to hold a tab, square to it.
+  const outers = coastRings.filter((r, i) => coastRings.filter((q, j) => j !== i && pointInPolygon(r[0], q)).length % 2 === 0);
+  let lonely = 0;
+  for (const ring of outers) {
+    if (runs.some((r) => pointInPolygon([(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2], ring))) continue;
+    const own = new RingIndex([ring], 4);
+    let best = null as { set: 0 | 1; a: Pt; b: Pt; L: number } | null;
+    for (const set of [0, 1] as const) {
+      const A = ((s.angle + (set ? 90 : 0)) * Math.PI) / 180;
+      const [ca, sa] = [Math.cos(A), Math.sin(A)];
+      const us = ring.map((p) => p[0] * ca + p[1] * sa);
+      const vs = ring.map((p) => -p[0] * sa + p[1] * ca);
+      const [umin, umax, vmin, vmax] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+      const at = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
+      const tries = Math.max(8, Math.min(200, Math.ceil((vmax - vmin) / 0.25)));
+      for (let t = 0; t < tries; t++) {
+        const v = vmin + ((t + 0.5) / tries) * (vmax - vmin);
+        for (const r of clipToRings([at(umin - 5, v), at(umax + 5, v)], own, 0)) {
+          if (r.length < 2) continue;
+          const [p, q] = [r[0], r[r.length - 1]];
+          const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (!best || L > best.L) best = { set, a: p, b: q, L };
+        }
+      }
+      if (best && best.L >= ISLAND_FIN) break;
+    }
+    if (!best || best.L < ISLAND_FIN) {
+      lonely++;
+      continue;
+    }
+    const row = Math.max(0, ...runs.filter((r) => r.set === best!.set).map((r) => r.row)) + 1;
+    runs.push({ set: best.set, row, part: 0, parts: 1, a: best.a, b: best.b, dir: [(best.b[0] - best.a[0]) / best.L, (best.b[1] - best.a[1]) / best.L], L: best.L, start: 0, end: best.L, island: true });
+  }
+  if (lonely) warnings.push(`${lonely} ${lonely === 1 ? "island is" : "islands are"} too small to stand even a short fin (${ISLAND_FIN} mm): only ${lonely === 1 ? "its" : "their"} coastline is scored on the base. Make the board bigger, or leave ${lonely === 1 ? "it" : "them"} out (untick ${lonely === 1 ? "it" : "them"} in the list, or raise "Leave out islands smaller than").`);
   if (spacing < T + LEAST_WEB) warnings.push(`The fins are only ${spacing.toFixed(1)} mm apart — little more than the plywood — so the base will be weak between the slots. Use fewer fins.`);
 
   // Where fins of the two sets cross (mm along each). A crossing close to a fin's end would leave a sliver past the
@@ -406,7 +473,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   const built = new Map<Run, Built>();
   for (const r of runs) {
     const L = r.end - r.start;
-    if (L < SHORTEST_FIN) {
+    if (L < (r.island ? ISLAND_FIN : SHORTEST_FIN)) {
       tooShort++;
       continue;
     }
@@ -518,8 +585,11 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   let name: Slices["name"] = null;
   const m = s.margin;
   const words = s.name.trim();
+  let info: Slices["info"] = null;
+  let compass: Slices["compass"] = null;
+  const details = s.base === "rect" && !!s.details;
   if (s.base === "rect") {
-    const band = words ? Math.max(m, 14) : 0;
+    const band = details ? Math.max(m, words ? 22 : 15) : words ? Math.max(m, 14) : 0;
     // Measured in the turned board's own directions (u along its bottom edge, v up it), then turned back.
     const turn = baseTurn(s.baseAngle);
     const B = (turn * Math.PI) / 180;
@@ -541,7 +611,21 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     const h = v1 - v0 + 2 * m + band;
     const [cx, cy] = back((u0 + u1) / 2, (v0 - m - band + v1 + m) / 2);
     base = { kind: "rect", x: cx - w / 2, y: cy - h / 2, w, h, angle: turn };
-    if (words) {
+    if (details) {
+      // The band: the north arrow at its right-hand end, the name above the details line in the room left of it.
+      const bottom = v0 - m - band;
+      const r = Math.min(band * 0.32, 9);
+      compass = { at: back(u1 + m - band * 0.15 - r * 0.6, bottom + band / 2 - r * 0.15), r };
+      const room = w - 2 * (band * 0.15 + r * 1.3) - 4;
+      const mid = (u0 + u1) / 2 - (r * 0.6 + band * 0.15) / 2;
+      const text = detailsText(s, area, cellM, isLand, nx, ny, hs, names, i0, i1, j0, j1);
+      const infoSize = Math.max(1.8, Math.min(3.5, band * 0.16, room / (text.length * 0.56)));
+      info = { at: back(mid, bottom + band * 0.2), size: infoSize, text, ...(turn ? { angle: turn } : {}) };
+      if (words) {
+        const size = Math.max(2.5, Math.min(band * 0.32, 9, room / (words.length * 0.66)));
+        name = { at: back(mid, bottom + band * 0.2 + infoSize + Math.max(2, band * 0.14)), size, ...(turn ? { angle: turn } : {}) };
+      }
+    } else if (words) {
       const size = Math.min(band * 0.45, 10);
       name = { at: back((u0 + u1) / 2, v0 - m - band / 2 - size / 2), size, ...(turn ? { angle: turn } : {}) };
     }
@@ -573,6 +657,23 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     if (loops.length > 1) warnings.push(`The base comes in ${loops.length} pieces, as the islands are far apart — make the margin bigger, or choose a rectangular or round base.`);
     if (words) warnings.push("The name goes on a rectangular or round base: an island-shaped base has no room for it.");
   }
+  // The islands listed: on the board or not (and why), and how many fins stand on each.
+  const islands: SliceIsland[] = listed.islands.map((x) => ({ ...x, kept: false, fins: 0 }));
+  for (let c = 0; c < N; c++) if (isLand[c] && listed.ids[c] >= 0) islands[listed.ids[c]].kept = true;
+  for (const x of islands) if (!x.kept) x.why = chosenOut.has(x.key) ? "chosen" : "small";
+  for (const f of fins) {
+    const [px, py] = [(f.from[0] + f.to[0]) / 2, (f.from[1] + f.to[1]) / 2];
+    const [i, j] = [Math.floor((e0 + px / k - area.sw.e) / cellM), Math.floor((n0 + py / k - area.sw.n) / cellM)];
+    let found = -1;
+    for (let r = 0; r <= 3 && found < 0; r++)
+      for (let dj = -r; dj <= r && found < 0; dj++)
+        for (let di = -r; di <= r && found < 0; di++) {
+          const [a, b] = [i + di, j + dj];
+          if (a >= 0 && b >= 0 && a < nx && b < ny && isLand[b * nx + a] && listed.ids[b * nx + a] >= 0) found = listed.ids[b * nx + a];
+        }
+    if (found >= 0) islands[found].fins++;
+  }
+  islands.sort((p, q) => q.km2 - p.km2);
   return {
     width: x1 - x0,
     height: y1 - y0,
@@ -584,6 +685,9 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     fins,
     labels,
     name,
+    info,
+    compass,
+    islands,
     highest,
     scale: k,
     upScale,
@@ -592,6 +696,36 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     warnings,
   };
 }
+
+/** Degrees and minutes, as on a map: 55°35' N 5°12' W. */
+export function latLonText(lat: number, lon: number): string {
+  const part = (x: number, pos: string, neg: string) => {
+    const a = Math.abs(x);
+    let d = Math.floor(a);
+    let mm = Math.round((a - d) * 60);
+    if (mm === 60) [d, mm] = [d + 1, 0];
+    return `${d}°${String(mm).padStart(2, "0")}' ${x >= 0 ? pos : neg}`;
+  };
+  return `${part(lat, "N", "S")}  ${part(lon, "E", "W")}`;
+}
+
+/** The base's details line: where the land's middle is, its highest point (named when the map names a hill top there) and the height multiplier. */
+function detailsText(s: SliceSpec, area: ReliefArea, cellM: number, isLand: Uint8Array, nx: number, ny: number, hs: Float32Array, names: NamedPoint[] | undefined, i0: number, i1: number, j0: number, j1: number): string {
+  const mid = gridToLatLon({ e: area.sw.e + ((i0 + i1 + 1) / 2) * cellM, n: area.sw.n + ((j0 + j1 + 1) / 2) * cellM });
+  let top = -1;
+  for (let c = 0; c < nx * ny; c++) if (isLand[c] && (top < 0 || hs[c] > hs[top])) top = c;
+  const [et, nt] = [area.sw.e + ((top % nx) + 0.5) * cellM, area.sw.n + (Math.floor(top / nx) + 0.5) * cellM];
+  // A named hill top within PEAK_REACH of the highest ground (the highest of them, if several).
+  let peak: NamedPoint | null = null;
+  for (const p of names ?? [])
+    if (p.place === "peak" && Math.hypot(p.e - et, p.n - nt) <= PEAK_REACH && (!peak || (p.ele ?? 0) > (peak.ele ?? 0))) peak = p;
+  const height = Math.round(peak?.ele ?? hs[top]);
+  const x = Math.round(s.exaggeration * 10) / 10;
+  return `${latLonText(mid.lat, mid.lon)} · Highest point${peak ? `: ${peak.name},` : ""} ${height} m · Heights ×${x}`;
+}
+
+/** How far (m) from the highest ground a named hill top may be and still be taken as it. */
+const PEAK_REACH = 800;
 
 /** The exaggeration that makes the highest ground stand `tallest` mm above the fins' sea level. */
 export function exaggerationFor(tallest: number, highest: number, scale: number): number {

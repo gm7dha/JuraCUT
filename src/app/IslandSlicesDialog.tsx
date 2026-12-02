@@ -9,7 +9,8 @@ import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
 import { sliceItems } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
-import { baseTurn, exaggerationFor, makeSlices, squareTo, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type Slices, type SliceSpec } from "../terrain/slices";
+import { baseTurn, exaggerationFor, makeSlices, squareTo, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
+import { islandLabel } from "../terrain/islandList";
 import { Icons } from "./icons";
 import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
@@ -67,13 +68,59 @@ function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
   );
 }
 
+const NONE: string[] = [];
+/** How many islands are listed before the rest are folded away. */
+const LISTED = 12;
+
+/** The islands besides the main one, each with a tick box: unticked ones are left out. */
+function IslandChoice({ islands, leaveOut, onChange }: { islands: SliceIsland[]; leaveOut: string[]; onChange: (v: string[]) => void }) {
+  const main = islands.find((x) => x.main);
+  const others = islands.filter((x) => !x.main);
+  if (!others.length) return <p className="small muted">There are no other islands in this area.</p>;
+  const row = (x: SliceIsland) => {
+    const out = leaveOut.includes(x.key);
+    const size = x.km2 >= 1 ? `${Math.round(x.km2 * 10) / 10} km²` : `${Math.round(x.km2 * 100) || "<1"} ha`.replace("<1 ha", "under 1 ha");
+    const state = out ? "left out" : x.why === "small" ? "smaller than your limit below" : x.fins ? `${x.fins} ${x.fins === 1 ? "fin" : "fins"}` : "too small for a fin — coast only";
+    return (
+      <label key={x.key} className="check-row island-row" title={`Highest point ${x.high} m`}>
+        <input type="checkbox" checked={!out && x.why !== "small"} disabled={x.why === "small"} onChange={(e) => onChange(e.target.checked ? leaveOut.filter((k) => k !== x.key) : [...leaveOut, x.key])} />
+        <span>
+          {islandLabel(x, main)} <span className="muted">· {size} · {state}</span>
+        </span>
+      </label>
+    );
+  };
+  return (
+    <div className="island-choice">
+      <div className="small">Which islands to include:</div>
+      {others.slice(0, LISTED).map(row)}
+      {others.length > LISTED && (
+        <details>
+          <summary className="small">{others.length - LISTED} smaller ones</summary>
+          {others.slice(LISTED).map(row)}
+        </details>
+      )}
+      <div className="small">
+        <button type="button" className="text-button" onClick={() => onChange(NONE)}>
+          Include them all
+        </button>{" "}
+        ·{" "}
+        <button type="button" className="text-button" onClick={() => onChange(others.map((x) => x.key))}>
+          Leave them all out
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names } = useIslandPlace();
   const [spec, setSpec] = useState<SliceSpec>(() => ({
     ...SLICE_DEFAULTS,
+    details: true,
     thickness: doc.material.thickness > 0 ? doc.material.thickness : SLICE_DEFAULTS.thickness,
     size: Math.min(SLICE_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)),
   }));
@@ -89,12 +136,12 @@ export function IslandSlicesDialog() {
   const made = useMemo((): { sl: Slices | null; error: string | null } => {
     if (!grid || !area || problems.length) return { sl: null, error: null };
     try {
-      return { sl: makeSlices(grid, area, later, coast), error: null };
+      return { sl: makeSlices(grid, area, later, coast, names), error: null };
     } catch (e) {
       return { sl: null, error: e instanceof Error ? e.message : "This area couldn't be sliced." };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid, areaKey, later, problems.length, coast]);
+  }, [grid, areaKey, later, problems.length, coast, names]);
   const sl = made.sl;
 
   // Until the height is set by hand, the highest ground stands USUAL_TALLEST mm above the fins' sea level.
@@ -158,6 +205,7 @@ export function IslandSlicesDialog() {
               </button>
             ))}
           </div>
+          {spec.land !== "biggest" && sl && <IslandChoice islands={sl.islands} leaveOut={spec.leaveOut ?? NONE} onChange={(v) => set("leaveOut", v)} />}
           {spec.land !== "biggest" && <Num label="Leave out islands smaller than" value={spec.smallest} onChange={(v) => set("smallest", v)} unit="mm" min={0} max={200} hint="Islands smaller than this across, on the board, are left out (0: keep every one big enough to cut)." />}
 
           <div className="field-label">Fins</div>
@@ -258,6 +306,12 @@ export function IslandSlicesDialog() {
                   set("name", e.target.value);
                 }}
               />
+            </label>
+          )}
+          {spec.base === "rect" && (
+            <label className="check-row" title="Under the name: where the island is, its highest point and how much the heights are stretched — and a north arrow in the corner.">
+              <input type="checkbox" checked={!!spec.details} onChange={(e) => set("details", e.target.checked)} />
+              Add the details and a north arrow
             </label>
           )}
           <label className="check-row">
