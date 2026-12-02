@@ -294,11 +294,12 @@ const norm = (a: number) => ((a % 360) + 360) % 360;
 export function rotatedItemAbout(item: Item, angle: number, about: Pt): Item {
   const box = itemBox(item);
   if (!box || !angle) return item;
+  // rotatedItem turns about the box's middle, which stays where it was; it then moves to where `about` takes it. (The
+  // turned shape's own box middle is somewhere else unless it's a quarter turn or the shape is symmetric.)
   const turned = rotatedItem(item, angle);
   const was = boxCentre(box);
-  const now = boxCentre(itemBox(turned) ?? box);
   const to = applyAffine(rotation(angle, about), was);
-  return movedItem(turned, to[0] - now[0], to[1] - now[1]);
+  return movedItem(turned, to[0] - was[0], to[1] - was[1]);
 }
 
 /**

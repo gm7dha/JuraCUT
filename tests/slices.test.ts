@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
-import { exaggerationFor, makeSlices, simplifyLine, SLICE_DEFAULTS, sliceProblems, sliceView, TAB_END } from "../src/terrain/slices";
+import { baseTurn, exaggerationFor, makeSlices, rectCorners, simplifyLine, SLICE_DEFAULTS, sliceProblems, sliceView, squareTo, TAB_END } from "../src/terrain/slices";
+import { keepLand, stretches } from "../src/terrain/islandLand";
 import { pointInPolygon, type Pt } from "../src/geometry/segments";
 import type { ReliefArea } from "../src/terrain/relief";
 
@@ -170,5 +171,108 @@ describe("crossed fins (an egg-crate grid)", () => {
         if (!joint && t > -2 && t < f.length + 2) expect(atEnd, `${f.label} ends ${atEnd} mm from ${g.label}`).toBeGreaterThanOrEqual(s.thickness / 2 + s.fit);
       }
     for (const f of B) for (const c of f.tabs) for (const x of f.crossings) expect(Math.abs(c - x)).toBeGreaterThanOrEqual(s.tab / 2 + (s.thickness + s.fit) / 2 + 1 - 1e-9);
+  });
+  it("turns a rectangular base: just big enough for the coast and margin, name turned with it, laid square on the bed", async () => {
+    const { sliceItems } = await import("../src/model/sliceItems");
+    const { itemBox, itemOutlines } = await import("../src/model/shapes");
+    expect(baseTurn(370)).toBeCloseTo(10);
+    expect(baseTurn(-190)).toBeCloseTo(170);
+    expect(baseTurn(undefined)).toBe(0);
+    expect(squareTo(135)).toBeCloseTo(-45);
+    expect(squareTo(90)).toBe(0);
+    expect(squareTo(30)).toBeCloseTo(30);
+    const plain = makeSlices(grid, area, { ...spec, base: "rect", name: "Round Island" });
+    // Missing and 0 are the same as before.
+    expect(makeSlices(grid, area, { ...spec, base: "rect", name: "Round Island", baseAngle: 0 }).base).toEqual(plain.base);
+    for (const turn of [30, -60, 125]) {
+      const s = { ...spec, base: "rect" as const, name: "Round Island", baseAngle: turn };
+      const sl = makeSlices(grid, area, s);
+      const b = sl.base;
+      expect(b.kind).toBe("rect");
+      if (b.kind !== "rect") continue;
+      expect(b.angle).toBeCloseTo(turn);
+      // Every coast point inside, at least the margin from each side; the sides touch the margin (tight).
+      const corners = rectCorners(b);
+      const B = (turn * Math.PI) / 180;
+      const [ux, uy, vx, vy] = [Math.cos(B), Math.sin(B), -Math.sin(B), Math.cos(B)];
+      const us = corners.map(([x, y]) => x * ux + y * uy);
+      const vs = corners.map(([x, y]) => x * vx + y * vy);
+      const pts = sl.coastRings.flat();
+      const pu = pts.map(([x, y]) => x * ux + y * uy);
+      const pv = pts.map(([x, y]) => x * vx + y * vy);
+      expect(Math.min(...pu) - Math.min(...us)).toBeCloseTo(s.margin, 6);
+      expect(Math.max(...us) - Math.max(...pu)).toBeCloseTo(s.margin, 6);
+      expect(Math.max(...vs) - Math.max(...pv)).toBeCloseTo(s.margin, 6);
+      // The name's band at the turned bottom, the name turned too and inside the board.
+      expect(Math.min(...pv) - Math.min(...vs)).toBeGreaterThan(s.margin + 5);
+      expect(sl.name?.angle).toBeCloseTo(turn);
+      expect(pointInPolygon(sl.name!.at, corners)).toBe(true);
+      // Every slot sits inside the board.
+      for (const slot of sl.slots) for (const p of slot) expect(pointInPolygon(p, corners)).toBe(true);
+      // On the bed the base is laid square: its box is just w × h, and the slots stay inside it.
+      let k = 0;
+      const items = sliceItems(sl, s, "Round Island", () => `i${k++}`, 600);
+      const board = items.find((it) => it.name.endsWith("— base"))!;
+      const box = itemBox(board)!;
+      expect(box[2] - box[0]).toBeCloseTo(b.w, 3);
+      expect(box[3] - box[1]).toBeCloseTo(b.h, 3);
+      const slots = items.find((it) => it.name.endsWith("— slots"))!;
+      const sb = itemBox(slots)!;
+      expect(sb[0]).toBeGreaterThan(box[0]);
+      expect(sb[2]).toBeLessThan(box[2]);
+      const name = items.find((it) => it.kind === "text" && it.text === "Round Island");
+      expect(name?.kind === "text" && Math.abs(name.angle)).toBeLessThan(1e-6);
+      expect(itemOutlines(board).length).toBe(1);
+    }
+  });
+  it("for a listed island: 'main island only' cuts off islets the heights join to it; 'include them' keeps islands but not the mainland", () => {
+    // An island (round, middle 20, 20) joined to the mainland (off the east edge) by a strip, a free islet to the north,
+    // and an islet to the south joined to it by a thin neck (listed as other land).
+    const [nx, ny] = [60, 42];
+    const make = () => {
+      const g = new Uint8Array(nx * ny);
+      for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++) {
+          const [x, y] = [i + 0.5, j + 0.5];
+          const on = Math.hypot(x - 20, y - 20) < 10 || x > 54 || (y > 19 && y < 21 && x > 28) || Math.hypot(x - 20, y - 37) < 2.5 || Math.hypot(x - 20, y - 4) < 2.5 || (x > 19.5 && x < 21 && y > 5 && y < 11);
+          g[j * nx + i] = on ? 1 : 0;
+        }
+      return g;
+    };
+    const only = { keep: [[20.5, 20.5] as Pt], apart: [[20.5, 4.5] as Pt], reach: 3, apartReach: 3, widest: 6 };
+    const count = (g: Uint8Array) => stretches(nx, ny, (c) => g[c] === 1).count;
+    const at = (g: Uint8Array, x: number, y: number) => g[Math.floor(y) * nx + Math.floor(x)];
+    const biggest = make();
+    keepLand(biggest, nx, ny, "biggest", [], only);
+    expect(count(biggest)).toBe(1);
+    expect([at(biggest, 20, 20), at(biggest, 20, 4), at(biggest, 20, 37), at(biggest, 58, 20)]).toEqual([1, 0, 0, 0]);
+    const islands = make();
+    const words: string[] = [];
+    keepLand(islands, nx, ny, "islands", words, only);
+    expect([at(islands, 20, 20), at(islands, 20, 4), at(islands, 20, 37), at(islands, 58, 20)]).toEqual([1, 1, 1, 0]);
+    expect(count(islands)).toBe(3);
+    expect(words.join(" ")).toMatch(/mainland/);
+    const all = make();
+    keepLand(all, nx, ny, "all", [], only);
+    expect(all).toEqual(make());
+  });
+});
+
+describe("turning a shape about a point", () => {
+  it("turns every point rigidly, for a lopsided shape at any angle", async () => {
+    const { makeShape, rotatedItemAbout, itemOutlines } = await import("../src/model/shapes");
+    const tri: Pt[] = [[0, 0], [30, 0], [2, 10]];
+    const shape = makeShape("t", "t", [{ closed: true, segments: tri.map((p, i) => ({ kind: "line" as const, from: p, to: tri[(i + 1) % 3] })) }]);
+    const about: Pt = [50, -20];
+    for (const a of [15, 37, -120, 90]) {
+      const turned = rotatedItemAbout(shape, a, about);
+      const r = (a * Math.PI) / 180;
+      const want = tri.map(([x, y]): Pt => [about[0] + (x - about[0]) * Math.cos(r) - (y - about[1]) * Math.sin(r), about[1] + (x - about[0]) * Math.sin(r) + (y - about[1]) * Math.cos(r)]);
+      const got = itemOutlines(turned)[0].segments.map((s) => (s as { from: Pt }).from);
+      got.forEach((p, i) => {
+        expect(p[0]).toBeCloseTo(want[i][0], 6);
+        expect(p[1]).toBeCloseTo(want[i][1], 6);
+      });
+    }
   });
 });

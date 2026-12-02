@@ -83,7 +83,9 @@ export const ISLANDS: IslandPlace[] = [
   around("jura", "Jura", 55.98, -5.89, 40, 48, [[55.89, -5.97], [56.05, -5.83]]),
   // Skye without the mainland, which the height data joins to it at the Skye Bridge (Kyle Akin) and Kylerhea, or the
   // Small Isles: points in the Cuillin, Trotternish, Duirinish, Sleat, the Kyleakin hills and Beinn na Caillich (so
-  // east Skye, beside the joins, is kept whatever its own waist); others on Lochalsh, Glenelg, Applecross and Knoydart.
+  // east Skye, beside the joins, is kept whatever its own waist); others on Lochalsh, Glenelg, Applecross and Knoydart,
+  // and on Raasay (three: it's long, and the heights can join it to Skye across the Sound of Raasay), Rona, Scalpay
+  // (300 m off Skye), Pabay and Soay, so "main island only" leaves them out.
   around(
     "skye",
     "Isle of Skye",
@@ -92,7 +94,7 @@ export const ISLANDS: IslandPlace[] = [
     90,
     92,
     [[57.23, -6.2], [57.507, -6.183], [57.4, -6.65], [57.1, -5.94], [57.245, -5.75], [57.235, -5.975]],
-    [[57.31, -5.6], [57.2, -5.58], [57.45, -5.7], [57.07, -5.6]],
+    [[57.31, -5.6], [57.2, -5.58], [57.45, -5.7], [57.07, -5.6], [57.4, -6.03], [57.48, -6.03], [57.35, -6.06], [57.55, -5.98], [57.296, -5.975], [57.267, -5.853], [57.147, -6.226]],
   ),
   // Lewis and Harris, the one main island, alone (the owner's wish): without Scalpay (bridged across a 300 m narrows),
   // Great Bernera (bridged in Loch Roag), Little Bernera, Vacasay (Loch Roag), Scarp (the Kyle of Scarp off Huisinis),

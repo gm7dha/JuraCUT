@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.34 — Crossed fins for Island in slices
+## v0.35 — Turn the rectangular base; Skye without Raasay
+
+- **Turn the base** (Island in slices, rectangular base): turn the board to any angle round the island. It stays just
+  big enough for the coast and the margin, and the name turns with it. **Square to the fins** turns it so the fins run
+  along its edges; **Level** puts it back. On the bed the turned board is laid square, so it takes no extra room.
+- **Skye, main island only** now leaves out Raasay, Rona, Scalpay, Pabay and Soay. The height data joins them to Skye
+  across the narrow sounds, so they used to stay on.
+- **Include them** (nearby islands) now really keeps the islands round Skye, Mull, Arran and the others in the list,
+  and leaves out only the mainland. Before, it gave the main island alone, the same as "Main island only".
+- Fixed: turning a lopsided shape or group by an angle other than a quarter turn (the turn handle, or a group turned
+  together) could shift it slightly off where it should be.
+
+## v0.34 — Crossed fins for Island in slices · commit `54a9bb3`
 
 - **Crossed**: a second set of fins at right angles to the first, slotted together where they cross like the dividers
   in an egg box. The island is outlined from both ways, so the coastline comes out much more clearly. At every crossing

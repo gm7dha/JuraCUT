@@ -157,6 +157,12 @@
   rest are halving joints at m = min(both tops)/2 — set 0 notched from the top down to m, set 1 from the bottom up to m,
   notch T + fit wide; set 1's tabs avoid its notches (`free`, may have none — warned); labels A…/B…; sliceView splits
   fins at crossings so the grid draws far to near; sliceItems places a fin's number clear of its joints.
+  v0.35 `SliceSpec.baseAngle` (missing = 0, byte for byte as before): a turned rect base — the coast's bounds in the
+  turned frame + margin (+ name band at its turned bottom), `base.angle`, `name.angle`; `baseTurn` (−180…180), `squareTo`
+  (least turn putting edges along the fins), `rectCorners`; sliceItems lays a turned base square on the bed. islandLand's
+  `keepLand` with `only`: "biggest" = keepOnly as before, "islands" = keepOnly(…, others) (land cut free only parted from
+  the island, then just land on the area's edge dropped), "all" = no keepOnly. `rotatedItemAbout` moves by where the box
+  middle goes (rotatedItem turns about it), not by the turned box's middle.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed
