@@ -185,6 +185,15 @@
   9 mm. `SliceSpec.details` (missing = off; the dialog starts it on) on a rect base: a wider band, `Slices.info` (the
   `detailsText` line: `latLonText` of the land's middle, highest point named by a peak within 800 m, heights ×) and
   `Slices.compass` (a kite pointing +y = north and an N, engraved, at the band's right end). UI `IslandChoice`.
+- v0.38 Coast & Contour branding (the owner's business; continuity with its box and insert cards): `public/brand/<island
+  id>.json` (13 isles) = `BrandArt` {logo, card} — even–odd loops in mm, y up — made from the owner's pack
+  (coast-contour-final-all-isles-v3.zip: each isle's `box-logos-110mm/*BX4-ruled-name.svg` at 110 mm, and the island
+  block on the left of page 2 of `insert-cards/*card-rules-A6.pdf`, via pdftocairo -svg; Béziers flattened, simplified
+  0.012 mm). To redo or add an isle, convert the same way. `SliceSpec.brand` (missing = off; the dialog starts it on) +
+  makeSlices' 6th argument `art` (`isBrandArt`; the dialog's `useBrandArt` fetches it by island id): rect base gets a
+  bottom strip max(logo, card × `CARD_SCALE` 0.75) + 2·pad, logo bottom right, card bottom left (base widened to fit),
+  no name/details text, the compass in the top corner further from the coast (`COMPASS_R` 7; top raised if both are
+  near it); `Slices.brand` → sliceItems' engraved "Coast & Contour logo" and "island card" shapes.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed
