@@ -2012,3 +2012,20 @@ kbd {
     flex-wrap: wrap;
   }
 }
+
+/* The Maps section's lock (as JuraCAD's). */
+.library-padlock {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.library-lock {
+  max-width: 420px;
+}
+.library-lock-row {
+  display: flex;
+  gap: 8px;
+}
+.library-lock-row input {
+  flex: 1;
+  min-width: 0;
+}

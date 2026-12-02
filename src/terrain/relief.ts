@@ -9,6 +9,7 @@
  * In: heights on the OS grid (elevation.ts) and the area chosen; out: millimetres on the bed, y up, (0, 0) the land's
  * bottom-left corner.
  */
+import { COAST_NOT_USED, COAST_TOLERANCE, keptRings, landFromCoast, ringSegments } from "./coastShape";
 import { pathPoints, pointInPolygon, type Pt, type Segment } from "../geometry/segments";
 import { loopArea, simplifyLoop, smoothLoop, traceBitmap } from "../geometry/trace";
 import { edgePolyline, makePuzzle, puzzleProblems, seeded, type P2 } from "../library/puzzle";
@@ -115,6 +116,8 @@ export interface Relief {
   gh: number;
   /** The coastline (closed loops), the jigsaw cuts (open runs), contour lines (closed loops), mm. */
   coast: Segment[][];
+  /** Where the coast came from: OpenStreetMap's coastline, or traced round the heights. */
+  coastFrom: "map" | "heights";
   cuts: Segment[][];
   contours: Segment[][];
   /** The frame's outside (mm; same origin) and where its name goes; null without a frame. */
@@ -350,8 +353,12 @@ export function traceMask(bits: Uint8Array, w: number, h: number, mm: number, le
   return { loops, specks };
 }
 
-/** The relief from heights covering `area`. Throws (a plain message) when there's no land. */
-export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec): Relief {
+/**
+ * The relief from heights covering `area`. Throws (a plain message) when there's no land. `coast`: OpenStreetMap's
+ * coastline round the area (OS grid m), which, when it fits the heights, decides the land and gives the coast its real
+ * shape (coastShape.ts); missing = the heights alone.
+ */
+export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, coast?: [number, number][][] | null): Relief {
   const warnings: string[] = [];
   // The land on a grid of cells over the whole area.
   const cellM = Math.max(area.width, area.height) / GRID_CELLS;
@@ -363,6 +370,9 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec): R
   const heightOf = (c: number) => hs[c];
   const isLand = new Uint8Array(N);
   for (let c = 0; c < N; c++) isLand[c] = hs[c] > s.sea ? 1 : 0;
+  const fromCoast = landFromCoast(coast, area.sw, cellM, nx, ny, heightOf);
+  if (fromCoast) isLand.set(fromCoast.mask);
+  else if (coast?.length) warnings.push(COAST_NOT_USED);
   keepLand(isLand, nx, ny, s.land, warnings, area.only ? onlyCells(area.only, area.sw, cellM) : undefined, heightOf);
   // The land's box, and so the scale.
   let [i0, i1, j0, j1] = [nx, -1, ny, -1];
@@ -383,7 +393,8 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec): R
     const [i, j] = [Math.floor((p.e - area.sw.e) / cellM), Math.floor((p.n - area.sw.n) / cellM)];
     if (i >= 0 && j >= 0 && i < nx && j < ny) seaPoints.add(j * nx + i);
   }
-  fillEnclosed(isLand, nx, ny, heightOf, (cells, lowest) => !cells.some((c) => seaPoints.has(c)) && (lowest > s.sea || cells.length * cellMm * cellMm < SMALL_HOLE));
+  // With the map's coastline, sea it closes in is real sea (a lagoon): only pinholes are filled.
+  fillEnclosed(isLand, nx, ny, heightOf, (cells, lowest) => (fromCoast ? cells.length * cellMm * cellMm < 4 : !cells.some((c) => seaPoints.has(c)) && (lowest > s.sea || cells.length * cellMm * cellMm < SMALL_HOLE)));
   // The land's own grid (with a cell of sea round it), row 0 = north.
   const [a0, b0] = [Math.max(0, i0 - 1), Math.max(0, j0 - 1)];
   const [a1, b1] = [Math.min(nx - 1, i1 + 1), Math.min(ny - 1, j1 + 1)];
@@ -397,7 +408,21 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec): R
       bits[y * w + x] = isLand[c];
       if (isLand[c]) highest = Math.max(highest, hs[c]);
     }
-  const coastTrace = traceMask(bits, w, h, cellMm, LEAST_ISLET);
+  // The coast: the map's own lines for the land kept, else traced round the cells.
+  const mapRings = fromCoast
+    ? keptRings(
+        fromCoast.rings,
+        (e, n) => {
+          const [i, j] = [Math.floor((e - area.sw.e) / cellM), Math.floor((n - area.sw.n) / cellM)];
+          return i >= 0 && j >= 0 && i < nx && j < ny && isLand[j * nx + i] === 1;
+        },
+        cellM,
+        (e, n) => [(e - (area.sw.e + a0 * cellM)) * k, (n - (area.sw.n + b0 * cellM)) * k],
+        COAST_TOLERANCE,
+        LEAST_ISLET,
+      )
+    : [];
+  const coastTrace = mapRings.length ? { loops: mapRings.map(ringSegments), specks: 0 } : traceMask(bits, w, h, cellMm, LEAST_ISLET);
   if (!coastTrace.loops.length) throw new Error("The land here is too small to cut at this size — make it bigger.");
   if (coastTrace.specks) warnings.push(`${coastTrace.specks} tiny ${coastTrace.specks === 1 ? "islet is" : "islets are"} left out: too small to cut out at this size.`);
   const width = w * cellMm;
@@ -428,7 +453,7 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec): R
     }
   }
   // Jigsaw cuts, cut back to the coast.
-  const rings = coastTrace.loops.map((l) => pathPoints(l, true, 0.02));
+  const rings = mapRings.length ? mapRings : coastTrace.loops.map((l) => pathPoints(l, true, 0.02));
   const index = new RingIndex(rings, 4);
   const pattern = patternLines(s.puzzle, width, height, s.pieces, s.seed, Math.max(2, s.thickness * 0.6));
   for (const p of pattern.problems) warnings.push(p);
@@ -502,6 +527,7 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec): R
     gw,
     gh,
     coast: coastTrace.loops,
+    coastFrom: mapRings.length ? "map" : "heights",
     cuts,
     contours,
     frame,

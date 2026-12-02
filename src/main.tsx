@@ -1,4 +1,4 @@
-import { pretendHeights } from "./app/islandPlace";
+import { pretendCoasts, pretendHeights } from "./app/islandPlace";
 import { gridFrom } from "./terrain/elevation";
 import { ISLANDS } from "./terrain/islands";
 import { StrictMode } from "react";
@@ -26,7 +26,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 if (new URLSearchParams(window.location.search).has("smoke")) {
   (window as unknown as { juracutStore: typeof useStore }).juracutStore = useStore;
   (window as unknown as { juracutBox: typeof itemBox }).juracutBox = itemBox;
-  (window as unknown as { juracutRelief: unknown }).juracutRelief = { pretendHeights, gridFrom, islands: ISLANDS };
+  (window as unknown as { juracutRelief: unknown }).juracutRelief = { pretendHeights, pretendCoasts, gridFrom, islands: ISLANDS };
 }
 
 // Light or dark, before the first paint.

@@ -163,6 +163,19 @@
   `keepLand` with `only`: "biggest" = keepOnly as before, "islands" = keepOnly(…, others) (land cut free only parted from
   the island, then just land on the area's edge dropped), "all" = no keepOnly. `rotatedItemAbout` moves by where the box
   middle goes (rotatedItem turns about it), not by the turned box's middle.
+- Real coastlines (v0.36): JuraCAD's `src/terrain/coastline.ts` and `coastStore.ts` unchanged, `src/app/coastKeep.ts`
+  (IndexedDB "juracut.coastlines"), `src/terrain/overpass.ts` (JuraCAD's, reading only the coastline via the small
+  `coastOsm.ts` `readCoastline`). `useIslandPlace` fetches the coast once per area (`coastsKept`, kept in the browser a
+  month; `pretendCoasts` with `pretendHeights` for the smoke test) and gives `coast` + `coastNote(from)`. Pure
+  `src/terrain/coastShape.ts`: `landFromCoast` (coastMask + coastAgrees, else null → heights, `COAST_NOT_USED` warned)
+  replaces isLand before keepLand, enclosed sea is then only filled below 4 mm²; `keptRings` = the map's rings whose
+  left side (sampled ¾ cell in at 64 places) is mostly kept land, on the board, `simplifyRing` at `COAST_TOLERANCE`
+  0.05 mm, small ones dropped — used as the coast (cut, clip, fins) in makeRelief/makeSlices (`coast` 4th argument;
+  `coastFrom` "map" | "heights"). Tests: tests/coastShape, tests/overpass.
+- Maps section lock (v0.36, the owner's wish, as JuraCAD's): `src/library/puzzleLock.ts` (JuraCAD's with salt
+  "juracut-puzzles:", key `juracut.puzzlesUnlocked`; never write the password anywhere), `src/app/puzzleLockState.ts`;
+  LibraryDialog shows `UnlockBox` in place of the Maps cards and search skips them while locked; App opens the
+  "island"/"slices" dialogs only when unlocked. The smoke test unlocks by setting the kept hash.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed

@@ -10,6 +10,7 @@ import { pathPoints, type Pt, type Segment } from "../geometry/segments";
 import { heightAt, type HeightGrid } from "./elevation";
 import { distanceTransform, fillEnclosed, keepLand, onlyCells, stretches, type IslandLand } from "./islandLand";
 import { clipToRings, RingIndex, traceMask, type ReliefArea } from "./relief";
+import { COAST_NOT_USED, COAST_TOLERANCE, keptRings, landFromCoast, ringSegments } from "./coastShape";
 
 export type SliceBase = "coast" | "rect" | "round";
 
@@ -126,6 +127,8 @@ export interface Slices {
   height: number;
   /** The kept coast, as loops (mm). */
   coast: Segment[][];
+  /** Where the coast came from: OpenStreetMap's coastline, or traced round the heights. */
+  coastFrom: "map" | "heights";
   coastRings: Pt[][];
   /** The base: its outer loops (a coast-shaped base may be several), or a rectangle, or a circle. */
   base: { kind: "coast"; loops: Pt[][] } | { kind: "rect"; x: number; y: number; w: number; h: number; angle: number } | { kind: "round"; cx: number; cy: number; r: number };
@@ -225,7 +228,11 @@ function smoothed(v: number[], step: number, reach: number): number[] {
 }
 
 /** The slices from heights covering `area`. Throws (a plain message) when there's no land. */
-export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Slices {
+/**
+ * `coast`: OpenStreetMap's coastline round the area (OS grid m, as fetched — coastline.ts), which, when it fits the
+ * heights, decides where the land is and gives the coast its real shape (coastShape.ts); missing = the heights alone.
+ */
+export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coast?: [number, number][][] | null): Slices {
   const warnings: string[] = [];
   const cellM = Math.max(area.width, area.height) / GRID_CELLS;
   const nx = Math.max(2, Math.ceil(area.width / cellM));
@@ -236,6 +243,9 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Sl
   const heightOf = (c: number) => hs[c];
   const isLand = new Uint8Array(N);
   for (let c = 0; c < N; c++) isLand[c] = hs[c] > s.sea ? 1 : 0;
+  const fromCoast = landFromCoast(coast, area.sw, cellM, nx, ny, heightOf);
+  if (fromCoast) isLand.set(fromCoast.mask);
+  else if (coast?.length) warnings.push(COAST_NOT_USED);
   keepLand(isLand, nx, ny, s.land, warnings, area.only ? onlyCells(area.only, area.sw, cellM) : undefined, heightOf);
   // Small lochs closed in by the land are filled (fins run across them); big ones at sea level stay water.
   const box = () => {
@@ -253,7 +263,8 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Sl
     const [i, j] = [Math.floor((p.e - area.sw.e) / cellM), Math.floor((p.n - area.sw.n) / cellM)];
     if (i >= 0 && j >= 0 && i < nx && j < ny) seaPoints.add(j * nx + i);
   }
-  fillEnclosed(isLand, nx, ny, heightOf, (cells, lowest) => !cells.some((c) => seaPoints.has(c)) && (lowest > s.sea || cells.length * (cellM * k) ** 2 < 20));
+  // With the map's coastline, sea it closes in is real sea (a lagoon): only pinholes are filled.
+  fillEnclosed(isLand, nx, ny, heightOf, (cells, lowest) => (fromCoast ? cells.length * (cellM * k) ** 2 < 4 : !cells.some((c) => seaPoints.has(c)) && (lowest > s.sea || cells.length * (cellM * k) ** 2 < 20)));
   // Small islands left out when asked (by their size on the board).
   const least = Math.max(6, s.smallest * s.smallest);
   const masses = stretches(nx, ny, (c) => isLand[c] === 1);
@@ -284,13 +295,27 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Sl
       bits[y * w + x] = isLand[c];
       if (isLand[c]) highest = Math.max(highest, hs[c]);
     }
-  const trace = traceMask(bits, w, h, cellMm, 6);
-  if (!trace.loops.length) throw new Error("The land here is too small at this size — make it bigger.");
-  const coastRings = trace.loops.map((l) => pathPoints(l, true, 0.02));
-  const index = new RingIndex(coastRings, 4);
-  const upScale = k * s.exaggeration;
   const e0 = area.sw.e + a0 * cellM;
   const n0 = area.sw.n + b0 * cellM;
+  // The coast: the map's own lines for the land kept, else traced round the cells.
+  const mapRings = fromCoast
+    ? keptRings(
+        fromCoast.rings,
+        (e, n) => {
+          const [i, j] = [Math.floor((e - area.sw.e) / cellM), Math.floor((n - area.sw.n) / cellM)];
+          return i >= 0 && j >= 0 && i < nx && j < ny && isLand[j * nx + i] === 1;
+        },
+        cellM,
+        (e, n) => [(e - e0) * k, (n - n0) * k],
+        COAST_TOLERANCE,
+        6,
+      )
+    : [];
+  const trace = mapRings.length ? { loops: mapRings.map(ringSegments) } : traceMask(bits, w, h, cellMm, 6);
+  if (!trace.loops.length) throw new Error("The land here is too small at this size — make it bigger.");
+  const coastRings = mapRings.length ? mapRings : trace.loops.map((l) => pathPoints(l, true, 0.02));
+  const index = new RingIndex(coastRings, 4);
+  const upScale = k * s.exaggeration;
   // Height above the sea (m), shaped by the curve: the highest ground stays where it is.
   const top = Math.max(1e-9, highest - s.sea);
   const curve = s.curve > 0 ? s.curve : 1;
@@ -552,6 +577,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Sl
     width: x1 - x0,
     height: y1 - y0,
     coast: trace.loops,
+    coastFrom: mapRings.length ? "map" : "heights",
     coastRings,
     base,
     slots,
