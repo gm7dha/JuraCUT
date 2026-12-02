@@ -682,6 +682,27 @@ button:disabled {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.segmented.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Island in slices: the preview fills its side, its view controls under it. */
+.slices-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+}
+
+.slices-preview {
+  flex: 1;
+  min-height: 300px;
+  width: 100%;
+  background: var(--viewport-bg);
+  border-radius: 6px;
+}
+
 .check-row {
   display: flex;
   gap: 8px;

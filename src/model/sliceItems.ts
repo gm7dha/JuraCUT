@@ -1,0 +1,45 @@
+/**
+ * An island in slices put on the bed (pure): the base (cut, with a slot for every tab, the coast scored on it, the fins'
+ * numbers and the name engraved) and every fin laid flat (cut, its number engraved near its foot), each its own group,
+ * in rows from `corner`.
+ */
+import type { Pt } from "../geometry/segments";
+import { inRows } from "../library/kit";
+import type { Slices, SliceSpec } from "../terrain/slices";
+import { makeCircle, makeRect, makeShape, makeText, movedItem } from "./shapes";
+import type { Item, Outline } from "./types";
+
+const loop = (pts: Pt[]): Outline => ({ closed: true, segments: pts.map((p, i) => ({ kind: "line" as const, from: p, to: pts[(i + 1) % pts.length] })) });
+
+/** How big the numbers on the fins are (mm), or 0 when there's no room at the coast. */
+export const finNumberSize = (lift: number) => (lift >= 3.6 ? Math.min(3, lift - 1.2) : 0);
+
+export function sliceItems(sl: Slices, s: SliceSpec, name: string, freshId: () => string, bedWidth = 600, corner: [number, number] = [10, 10]): Item[] {
+  const label = name.trim() || "Island";
+  const baseGroup = freshId();
+  const base: Item[] = [];
+  const b = sl.base;
+  if (b.kind === "rect") base.push({ ...makeRect(freshId(), b.x, b.y, b.w, b.h), name: `${label} — base`, radius: 4 });
+  else if (b.kind === "round") base.push({ ...makeCircle(freshId(), b.cx, b.cy, b.r), name: `${label} — base` });
+  else base.push(makeShape(freshId(), `${label} — base`, b.loops.map(loop)));
+  base.push(makeShape(freshId(), `${label} — slots`, sl.slots.map(loop)));
+  if (s.coastOnBase) base.push({ ...makeShape(freshId(), `${label} — coast`, sl.coastRings.map(loop)), op: "score" });
+  if (s.numbers)
+    for (const l of sl.labels) {
+      // Centred across the fin's line, reading along it, ending just before its first slot.
+      const size = 2.5;
+      const a = (l.angle * Math.PI) / 180;
+      const at: Pt = [l.at[0] + Math.sin(a) * (size / 2), l.at[1] - Math.cos(a) * (size / 2)];
+      base.push({ ...makeText(freshId(), at[0], at[1], l.text, size), name: `${label} — number ${l.text}`, align: "right", angle: l.angle, font: "inter-bold" });
+    }
+  if (sl.name && s.name.trim()) base.push({ ...makeText(freshId(), sl.name.at[0], sl.name.at[1], s.name.trim(), sl.name.size), name: `${label} — name`, align: "centre", font: "inter-bold", ...(sl.name.curve !== undefined ? { curve: sl.name.curve } : {}) });
+  const pieces: Item[][] = [base.map((it) => ({ ...it, group: baseGroup }))];
+  const size = finNumberSize(s.lift);
+  for (const f of sl.fins) {
+    const group = freshId();
+    const fin: Item[] = [makeShape(freshId(), `${label} — fin ${f.label}`, [loop(f.outline)])];
+    if (s.numbers && size) fin.push({ ...makeText(freshId(), 1.2, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
+    pieces.push(fin.map((it) => ({ ...it, group })));
+  }
+  return inRows(pieces, 4, Math.max(100, bedWidth - 20)).map((it) => movedItem(it, corner[0], corner[1]));
+}

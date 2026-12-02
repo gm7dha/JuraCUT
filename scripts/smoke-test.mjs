@@ -266,6 +266,21 @@ try {
   list = await items();
   expect(list.length === 8, "the island and the strip undone");
 
+  step = "island in slices: NW–SE fins on an island-shaped base";
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "slices");
+  await page.click(".library-card:has-text('Island in slices')");
+  await page.waitForSelector(".slices-preview path");
+  await page.click("button[role=radio]:has-text('NW–SE')");
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
+  await page.click("button:has-text('Put on the bed')");
+  list = await items();
+  const fins = list.filter((i) => / — fin \d+[a-z]?$/.test(i.name));
+  expect(fins.length > 15 && list.some((i) => i.name.endsWith("— slots")) && list.some((i) => i.name.endsWith("— base")), `fins and a slotted base (got ${fins.length} fins)`);
+  await page.evaluate(() => window.juracutStore.getState().undo());
+  list = await items();
+  expect(list.length === 8, "the slices undone");
+
   step = "group, line up and space out";
   await page.evaluate(() => {
     const s = window.juracutStore.getState();

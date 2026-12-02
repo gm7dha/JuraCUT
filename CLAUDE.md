@@ -139,6 +139,19 @@
   `ditherWith` (floyd/atkinson/jarvis; `PictureItem.dither`, missing = floyd). corners.ts `roundOutline(…, chamfer)` →
   store `roundCornersSelected(r, chamfer)` (rects become shapes when chamfered). Point editing: BedView's `editing` and a
   store subscription drop `pointsOf` when the shape isn't all lines/Béziers; `nearestOn` gives Infinity for other pieces.
+- Island in slices (v0.33, the owner's wish: standing plywood fins showing an island's shape and relief):
+  pure `src/terrain/slices.ts` (`SliceSpec`: size, thickness, fins, angle — 0 W–E, 90 S–N, 45 SW–NE, 135 NW–SE —,
+  exaggeration, lift, curve, smooth, sea, land, smallest (mm across), base coast|rect|round, margin, tab, fit, coastOnBase,
+  numbers, name; `makeSlices(grid, area, spec)` — land as relief.ts does it (keepLand, fillEnclosed), small islands dropped
+  by area, coast traced with relief's exported `traceMask`, lines `spacing` apart across the land clipped to the coast by
+  relief's `RingIndex`/`clipToRings`, each run ≥ `SHORTEST_FIN` a `Fin` (flat outline with tabs down to −thickness, about one
+  per `TAB_EVERY`, `TAB_END` clear of the ends; profile smoothed then `simplifyLine`d), a slot per tab, numbers beside the
+  first slot; base = the land grown by the margin (distanceTransform, holes filled, traced) / rectangle (+ a name band) /
+  circle (name curved); `exaggerationFor`; `sliceView` — the oblique preview, fins far to near). `src/model/sliceItems.ts`
+  (base group + one group per fin, `inRows` from library/kit). UI `src/app/IslandSlicesDialog.tsx` (dialog "slices"; until the
+  height is typed, `USUAL_TALLEST` 35 mm sets the multiplier) over `src/app/islandPlace.tsx` (`useIslandPlace` — the
+  island chooser and height fetching, shared with Island relief; `pretendHeights`, `Num`). LibraryDialog `MAP_CARDS`.
+  Tests: tests/slices; the smoke test makes NW–SE slices on pretend heights.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed

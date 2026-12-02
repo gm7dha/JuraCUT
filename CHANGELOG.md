@@ -6,7 +6,23 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.32 — Round island plaques, photo dot patterns, chamfered corners, and fixes
+## v0.33 — Island in slices
+
+- **Island in slices** (in the Design library, under Maps, or search "slices"): a real island as a row of standing
+  plywood fins slotted into a base board. Each fin is one slice of the land, its top edge following the hills along
+  that line and its ends the coast, so together the fins show the island's own shape and its relief.
+- **Nearby islands**: include them or keep only the main island, and leave out islands smaller than a size you choose.
+- **Fins**: how many, and which way they run — west–east, south–north, south-west to north-east or north-west to
+  south-east, any angle you type, or a quarter turn from how they run now. A row that crosses water becomes separate
+  pieces (12a, 12b…); slivers too small to stand are left out.
+- **Height**: a height multiplier, or just say how tall the tallest fin should be; the height where fins meet the sea,
+  a Hills slider to lift the low ground or sharpen the peaks, and smoothing.
+- **The base**: the island's own shape grown by a margin (nearby islands join it when close), a rectangle or a round
+  board with the name engraved; the coastline scored onto it, and every fin numbered at its foot and beside its slots
+  so it goes back in the right place. Tab length and slot room are adjustable.
+- A preview from above at a slant, which you can turn and tilt, shows how it will look made up.
+
+## v0.32 — Round island plaques, photo dot patterns, chamfered corners, and fixes · commit `3e27980`
 
 - **Round frames for island reliefs**: a round plaque or coaster, the circle ringing the whole coast and the island's
   name curved along its bottom edge. Choose Rectangle or Round under the frame.

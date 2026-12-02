@@ -1,0 +1,291 @@
+/**
+ * The Island in slices window: a real island as a row of standing plywood fins, each a slice of the land along a line
+ * — its top edge the hills, its ends the coast — slotted into a base board, so the fins together show the island's shape
+ * and its relief. The maths is terrain/slices.ts; it goes on the bed through model/sliceItems.ts.
+ */
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
+
+import type { Pt } from "../geometry/segments";
+import { newId } from "../model/document";
+import { sliceItems } from "../model/sliceItems";
+import { useDocument, useStore } from "../model/store";
+import { exaggerationFor, makeSlices, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type Slices, type SliceSpec } from "../terrain/slices";
+import { Icons } from "./icons";
+import { Num, useIslandPlace } from "./islandPlace";
+import { Modal } from "./Modal";
+
+/** The fins' usual heights: the highest ground this far above the fins' sea level (mm), until the height is set by hand. */
+const USUAL_TALLEST = 35;
+
+const DIRECTIONS: { angle: number; label: string; hint: string }[] = [
+  { angle: 0, label: "W–E", hint: "Fins running west to east" },
+  { angle: 90, label: "S–N", hint: "Fins running south to north" },
+  { angle: 45, label: "SW–NE", hint: "Fins running south-west to north-east" },
+  { angle: 135, label: "NW–SE", hint: "Fins running north-west to south-east" },
+];
+
+const BASES: { value: SliceBase; label: string; hint: string }[] = [
+  { value: "coast", label: "Island shape", hint: "The base follows the coast, grown by the margin" },
+  { value: "rect", label: "Rectangle", hint: "A rectangular board, with room for the name" },
+  { value: "round", label: "Round", hint: "A round board, the name curved along its bottom" },
+];
+
+/** The preview: the island from above at a slant, the base in walnut, the fins in birch plywood. */
+function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
+  const [turn, setTurn] = useState(-20);
+  const [tilt, setTilt] = useState(40);
+  const v = useMemo(() => sliceView(sl, turn, tilt, thickness), [sl, turn, tilt, thickness]);
+  const all: Pt[] = [...v.base.flat(), ...v.fins.flatMap((f) => f.face)];
+  const xs = all.map((p) => p[0]);
+  const ys = all.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.03;
+  const d = (pts: Pt[], close = true) => "M" + pts.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join("L") + (close ? "Z" : "");
+  return (
+    <div className="slices-preview-wrap">
+      <svg viewBox={`${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`} preserveAspectRatio="xMidYMid meet" className="slices-preview" role="img" aria-label="Preview of the island in slices">
+        <path d={v.base.map((l) => d(l)).join(" ")} fill="#6b4425" stroke="#3e2714" strokeWidth={0.6} vectorEffect="non-scaling-stroke" fillRule="evenodd" />
+        <path d={v.coast.map((l) => d(l)).join(" ")} fill="none" stroke="#a37a52" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+        {v.fins.map((f, i) => (
+          <g key={i}>
+            <path d={d(f.face)} fill="#ecd3a6" stroke="#9b7246" strokeWidth={0.7} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            <path d={d(f.top, false)} fill="none" stroke="#7a5230" strokeWidth={1.2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </g>
+        ))}
+      </svg>
+      <div className="field-row slices-view-controls">
+        <label className="field">
+          <span>Turn the view</span>
+          <input type="range" min={-180} max={180} step={5} value={turn} aria-label="Turn the view" onChange={(e) => setTurn(Number(e.target.value))} />
+        </label>
+        <label className="field">
+          <span>Look from higher</span>
+          <input type="range" min={10} max={85} step={5} value={tilt} aria-label="Look from higher" onChange={(e) => setTilt(Number(e.target.value))} />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+export function IslandSlicesDialog() {
+  const openDialog = useStore((s) => s.openDialog);
+  const doc = useDocument();
+  const close = () => openDialog(null);
+  const { area, areaKey, problem, placeName, grid, loading, error, picker } = useIslandPlace();
+  const [spec, setSpec] = useState<SliceSpec>(() => ({
+    ...SLICE_DEFAULTS,
+    thickness: doc.material.thickness > 0 ? doc.material.thickness : SLICE_DEFAULTS.thickness,
+    size: Math.min(SLICE_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)),
+  }));
+  const set = <K extends keyof SliceSpec>(k: K, v: SliceSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
+  const [heightTyped, setHeightTyped] = useState(false);
+  const [nameTyped, setNameTyped] = useState(false);
+  useEffect(() => {
+    if (!nameTyped) setSpec((s) => ({ ...s, name: placeName }));
+  }, [placeName, nameTyped]);
+
+  const later = useDeferredValue(spec);
+  const problems = sliceProblems(later);
+  const made = useMemo((): { sl: Slices | null; error: string | null } => {
+    if (!grid || !area || problems.length) return { sl: null, error: null };
+    try {
+      return { sl: makeSlices(grid, area, later), error: null };
+    } catch (e) {
+      return { sl: null, error: e instanceof Error ? e.message : "This area couldn't be sliced." };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grid, areaKey, later, problems.length]);
+  const sl = made.sl;
+
+  // Until the height is set by hand, the highest ground stands USUAL_TALLEST mm above the fins' sea level.
+  useEffect(() => {
+    if (!sl || heightTyped) return;
+    const x = Math.round(exaggerationFor(USUAL_TALLEST, sl.highest, sl.scale) * 10) / 10;
+    if (Math.abs(x - spec.exaggeration) > 0.05) setSpec((s) => ({ ...s, exaggeration: x }));
+  }, [sl, heightTyped, spec.exaggeration]);
+
+  const baseBox = sl ? (sl.base.kind === "rect" ? [sl.base.w, sl.base.h] : sl.base.kind === "round" ? [2 * sl.base.r, 2 * sl.base.r] : [sl.width + 2 * spec.margin, sl.height + 2 * spec.margin]) : [0, 0];
+  const longest = sl ? Math.max(...sl.fins.map((f) => f.length)) : 0;
+  const bedProblems: string[] = [];
+  if (sl) {
+    const fits = (w: number, h: number) => (w + 10 <= doc.bed[0] && h + 10 <= doc.bed[1]) || (h + 10 <= doc.bed[0] && w + 10 <= doc.bed[1]);
+    if (!fits(baseBox[0], baseBox[1])) bedProblems.push("The base is bigger than the bed: make the island smaller.");
+    if (!fits(longest, sl.tallest + spec.thickness)) bedProblems.push("The longest fin doesn't fit on the bed: make the island smaller, or the fins lower.");
+  }
+  const allProblems = [...sliceProblems(spec), ...bedProblems];
+
+  const insert = () => {
+    if (!sl) return;
+    const s = useStore.getState();
+    const taken = new Set(doc.items.map((it) => it.id));
+    const freshId = () => {
+      const id = newId(taken);
+      taken.add(id);
+      return id;
+    };
+    const items = sliceItems(sl, spec, spec.name || placeName || "Island", freshId, doc.bed[0]);
+    s.addItems(items);
+    close();
+    s.requestFit();
+    s.showToast(`Put ${sl.fins.length} fins and the base on the bed. Arrange › Pack tightly fits them onto fewer sheets.`, "success");
+  };
+
+  const angle = ((spec.angle % 180) + 180) % 180;
+  const fmt = (n: number) => Math.round(n * 10) / 10;
+
+  return (
+    <Modal title="Island in slices" onClose={close} width={1020}>
+      <p className="small" style={{ marginTop: 0 }}>
+        A real island as a row of standing plywood fins. Each fin is one slice of the land, its top edge following the hills along that line and its ends the coast, so together they show the island's shape and its relief. They slot into a base board.
+      </p>
+      <div className="trace-layout slices-layout">
+        <div className="trace-preview">
+          {sl ? <SlicesPreview sl={sl} thickness={spec.thickness} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems[0] || "Working it out…")}</p>}
+        </div>
+        <div className="trace-side slices-side">
+          {picker}
+          <div className="field-label">Nearby islands</div>
+          <div className="segmented two" role="radiogroup" aria-label="Nearby islands">
+            {(
+              [
+                ["islands", "Include them"],
+                ["biggest", "Main island only"],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} type="button" role="radio" aria-checked={spec.land === k} className={spec.land === k ? "selected" : ""} onClick={() => set("land", k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {spec.land !== "biggest" && <Num label="Leave out islands smaller than" value={spec.smallest} onChange={(v) => set("smallest", v)} unit="mm" min={0} max={200} hint="Islands smaller than this across, on the board, are left out (0: keep every one big enough to cut)." />}
+
+          <div className="field-label">Fins</div>
+          <div className="field-row">
+            <Num label="How many" value={spec.fins} onChange={(v) => set("fins", Math.round(v))} min={3} max={200} hint="Lines of fins across the island. More fins show more detail; fewer are quicker to cut and stronger." />
+            <Num label="Plywood" value={spec.thickness} onChange={(v) => set("thickness", v)} unit="mm" min={0.5} max={20} step={0.5} hint="The plywood's thickness: fins and base." />
+          </div>
+          <div className="segmented four" role="radiogroup" aria-label="Fins run">
+            {DIRECTIONS.map((d) => (
+              <button key={d.angle} type="button" role="radio" aria-checked={angle === d.angle} className={angle === d.angle ? "selected" : ""} title={d.hint} onClick={() => set("angle", d.angle)}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+          <div className="field-row">
+            <Num label="Or any angle" value={spec.angle} onChange={(v) => set("angle", v)} unit="°" min={-180} max={180} hint="Degrees anticlockwise from west–east." />
+            <button type="button" className="text-button make-button" onClick={() => set("angle", ((spec.angle + 90 + 180) % 360) - 180)} title="Turn the fins a quarter turn, square to how they run now">
+              Turn a quarter turn
+            </button>
+          </div>
+
+          <div className="field-label">Height</div>
+          <div className="field-row">
+            <Num
+              label="Height ×"
+              value={spec.exaggeration}
+              onChange={(v) => {
+                setHeightTyped(true);
+                set("exaggeration", v);
+              }}
+              min={0.1}
+              max={200}
+              step={0.5}
+              hint="How many times taller than real the hills are."
+            />
+            <Num
+              label="Tallest fin"
+              value={sl ? fmt(sl.tallest - spec.lift) : USUAL_TALLEST}
+              onChange={(v) => {
+                if (!sl) return;
+                setHeightTyped(true);
+                set("exaggeration", Math.round(exaggerationFor(v, sl.highest, sl.scale) * 100) / 100);
+              }}
+              unit="mm"
+              min={2}
+              max={280}
+              hint="How tall the highest ground stands above the fins' sea level — sets the height multiplier for you."
+            />
+          </div>
+          <label className="field" title="Left lifts the lower ground so more of the island stands up; right makes the peaks stand out.">
+            <span>Hills {spec.curve < 0.95 ? "(low ground lifted)" : spec.curve > 1.05 ? "(peaks sharpened)" : "(as they are)"}</span>
+            <input type="range" min={0.4} max={2} step={0.05} value={spec.curve} aria-label="Hills" onChange={(e) => set("curve", Number(e.target.value))} />
+          </label>
+          <div className="field-row">
+            <Num label="Height at the coast" value={spec.lift} onChange={(v) => set("lift", v)} unit="mm" min={1} max={40} step={0.5} hint="How high the fins stand where they meet the sea, so even the coast ends stand up." />
+            <Num label="Smoothing" value={spec.smooth} onChange={(v) => set("smooth", v)} unit="mm" min={0} max={10} step={0.5} hint="Evens out small bumps along each fin (0: every bump kept)." />
+          </div>
+
+          <div className="field-label">The base</div>
+          <div className="segmented three" role="radiogroup" aria-label="Base shape">
+            {BASES.map((b) => (
+              <button key={b.value} type="button" role="radio" aria-checked={spec.base === b.value} className={spec.base === b.value ? "selected" : ""} title={b.hint} onClick={() => set("base", b.value)}>
+                {b.label}
+              </button>
+            ))}
+          </div>
+          <div className="field-row">
+            <Num label="Island size" value={spec.size} onChange={(v) => set("size", v)} unit="mm" min={50} max={1000} hint="The island's longer side." />
+            <Num label="Margin" value={spec.margin} onChange={(v) => set("margin", v)} unit="mm" min={3} max={60} hint="How far the base reaches past the coast." />
+          </div>
+          {spec.base !== "coast" && (
+            <label className="field">
+              <span>Name on the base</span>
+              <input
+                type="text"
+                value={spec.name}
+                maxLength={60}
+                aria-label="Name on the base"
+                onChange={(e) => {
+                  setNameTyped(true);
+                  set("name", e.target.value);
+                }}
+              />
+            </label>
+          )}
+          <label className="check-row">
+            <input type="checkbox" checked={spec.coastOnBase} onChange={(e) => set("coastOnBase", e.target.checked)} />
+            Score the coastline onto the base
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={spec.numbers} onChange={(e) => set("numbers", e.target.checked)} />
+            Number the fins and their slots
+          </label>
+          <details>
+            <summary className="small">Tabs and slots</summary>
+            <div className="field-row">
+              <Num label="Tab length" value={spec.tab} onChange={(v) => set("tab", v)} unit="mm" min={3} max={40} hint="Each tab's length along its fin." />
+              <Num label="Slot room" value={spec.fit} onChange={(v) => set("fit", v)} unit="mm" min={0} max={1} step={0.05} hint="Extra room in each slot, on top of the kerf allowance Export adds." />
+            </div>
+          </details>
+
+          {sl && (
+            <p className="dialog-hint" aria-live="polite">
+              {new Set(sl.fins.map((f) => f.number)).size} rows of fins{sl.fins.length > new Set(sl.fins.map((f) => f.number)).size ? ` (${sl.fins.length} pieces, as some rows cross water)` : ""}, {fmt(sl.spacing)} mm apart · tallest {fmt(sl.tallest)} mm · highest ground {Math.round(sl.highest)} m · hills ×{fmt(spec.exaggeration)} · base {fmt(baseBox[0])} × {fmt(baseBox[1])} mm
+            </p>
+          )}
+          {[...allProblems, ...(sl?.warnings ?? [])].map((w) => (
+            <p key={w} className="dialog-hint attention">
+              <Icons.Warning size={14} /> {w}
+            </p>
+          ))}
+        </div>
+      </div>
+      <details className="relief-how">
+        <summary>How to make it</summary>
+        <ol className="small">
+          <li>Cut the base and the fins from the same plywood. Export with the kerf allowance on, so the tabs fit their slots snugly.</li>
+          <li>Each fin has its number at its foot, and the base has the same number beside its slots: push each fin into its slots, its numbered end at the numbered slot.</li>
+          <li>A dab of wood glue in the slots holds them for good. A darker stain on the base, as in walnut, makes the fins stand out.</li>
+        </ol>
+      </details>
+      <div className="modal-actions">
+        <button type="button" className="text-button" onClick={close}>
+          Cancel
+        </button>
+        <button type="button" className="primary-button" disabled={!sl || allProblems.length > 0} onClick={insert}>
+          <Icons.Plus size={18} /> Put on the bed
+        </button>
+      </div>
+    </Modal>
+  );
+}
