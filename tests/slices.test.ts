@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
 import { baseTurn, exaggerationFor, latLonText, makeSlices, rectCorners, simplifyLine, SLICE_DEFAULTS, sliceProblems, sliceView, squareTo, TAB_END } from "../src/terrain/slices";
 import { keepLand, stretches } from "../src/terrain/islandLand";
+import * as fs from "node:fs";
+import { ISLANDS } from "../src/terrain/islands";
+import { CARD_SCALE, isBrandArt } from "../src/terrain/slices";
 import { pointInPolygon, type Pt } from "../src/geometry/segments";
 import type { ReliefArea } from "../src/terrain/relief";
 
@@ -342,5 +345,55 @@ describe("choosing islands, lone islands' fins, and the base's details", () => {
     expect(plain.info).toBeNull();
     expect(plain.compass).toBeNull();
     expect(plain.base).toEqual(makeSlices(grid, area, { ...spec, base: "rect", name: "Big Isle" }).base);
+  });
+});
+
+describe("Coast & Contour's logo and insert-card block on the base", () => {
+  const read = (id: string) => JSON.parse(fs.readFileSync(new URL(`../public/brand/${id}.json`, import.meta.url), "utf8"));
+  it("has artwork for the packaged isles, each a 110 mm logo and a card block", () => {
+    const files = fs.readdirSync(new URL("../public/brand/", import.meta.url)).filter((f: string) => f.endsWith(".json"));
+    expect(files.length).toBe(13);
+    for (const f of files) {
+      const id = f.replace(/\.json$/, "");
+      expect(ISLANDS.some((p) => p.id === id), id).toBe(true);
+      const a = read(id);
+      expect(isBrandArt(a), id).toBe(true);
+      const xs = a.logo.loops.flat().map((p: number[]) => p[0]);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(105);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(110.01);
+    }
+    expect(isBrandArt({ logo: { loops: [[[0, 0], [1, "x"]]] }, card: { loops: [] } })).toBe(false);
+  });
+  it("puts the logo bottom right, the card block bottom left and the arrow in a top corner, all on the board and clear of each other", async () => {
+    const { sliceItems } = await import("../src/model/sliceItems");
+    const { itemBox } = await import("../src/model/shapes");
+    const art = read("arran");
+    for (const [size, baseAngle] of [[200, 0], [120, 0], [200, 25]] as const) {
+      const s = { ...spec, size, base: "rect" as const, name: "Isle of Arran", details: true, brand: true, baseAngle };
+      const sl = makeSlices(grid, area, s, null, [], art);
+      expect(sl.brand).not.toBeNull();
+      expect(sl.name).toBeNull();
+      expect(sl.info).toBeNull();
+      const b = sl.base;
+      if (b.kind !== "rect") throw new Error("rect");
+      const corners = rectCorners(b);
+      for (const p of [...sl.brand!.logo.flat(), ...sl.brand!.card.flat(), sl.compass!.at]) expect(pointInPolygon(p, corners)).toBe(true);
+      // Laid square on the bed: the logo is right of the card, both below the island's coast, the arrow above them.
+      let k = 0;
+      const items = sliceItems(sl, s, "Isle of Arran", () => `i${k++}`, 600);
+      const get = (n: string) => itemBox(items.find((it) => it.name.endsWith(n))!)!;
+      const [board, logo, card, arrow, coastBox] = [get("— base"), get("— Coast & Contour logo"), get("— island card"), get("— north arrow"), get("— coast")];
+      expect(logo[2] - logo[0]).toBeGreaterThan(105);
+      expect(card[2]).toBeLessThan(logo[0]);
+      expect(logo[2]).toBeLessThan(board[2]);
+      expect(card[0]).toBeGreaterThan(board[0]);
+      expect(Math.max(logo[3], card[3])).toBeLessThan(coastBox[1]);
+      expect(arrow[1]).toBeGreaterThan(Math.max(logo[3], card[3]));
+      expect(card[3] - card[1]).toBeCloseTo(art.card.h * CARD_SCALE, 0);
+    }
+    // Without the artwork (an island not in the pack), the details layout as before.
+    const plain = makeSlices(grid, area, { ...spec, base: "rect", name: "Isle of Arran", details: true, brand: true }, null, []);
+    expect(plain.brand).toBeNull();
+    expect(plain.info).not.toBeNull();
   });
 });

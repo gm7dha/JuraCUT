@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.37 — Choose the islands; every island gets a fin; details on the base
+## v0.38 — Coast & Contour branding on the base
+
+- **Coast & Contour logo and insert-card details** (Island in slices, rectangular base): for the 13 isles in the
+  Coast & Contour range, the base now carries the BX4 box logo at its full 110 mm in the bottom right, and the island
+  outline, name, position and highest point from the back of the insert card in the bottom left, so the model matches
+  the box and the card. Both are engraved. The north arrow goes in whichever top corner is further from the coast.
+  The base is made wide enough for them when the island is narrow. Untick "Coast & Contour logo and insert-card details"
+  for the plain name and details instead; other places keep that layout.
+
+## v0.37 — Choose the islands; every island gets a fin; details on the base · commit `46a2e64`
 
 - **Which islands to include** (Island in slices, "Include them"): a list of the islands round the main one, named
   from OpenStreetMap where it names them (else by where they lie, "Island 3 km east"), with their size and how many

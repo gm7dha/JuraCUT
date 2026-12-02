@@ -9,7 +9,7 @@ import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
 import { sliceItems } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
-import { baseTurn, exaggerationFor, makeSlices, squareTo, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
+import { baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
 import { islandLabel } from "../terrain/islandList";
 import { Icons } from "./icons";
 import { Num, useIslandPlace } from "./islandPlace";
@@ -69,6 +69,31 @@ function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
 }
 
 const NONE: string[] = [];
+
+/** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
+const artKept = new Map<string, BrandArt | null>();
+function useBrandArt(id: string): BrandArt | null {
+  const [art, setArt] = useState<{ id: string; art: BrandArt | null } | null>(() => (artKept.has(id) ? { id, art: artKept.get(id)! } : null));
+  useEffect(() => {
+    if (artKept.has(id)) {
+      setArt({ id, art: artKept.get(id)! });
+      return;
+    }
+    let live = true;
+    fetch(`${import.meta.env.BASE_URL}brand/${encodeURIComponent(id)}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((v: unknown) => {
+        const a = isBrandArt(v) ? v : null;
+        artKept.set(id, a);
+        if (live) setArt({ id, art: a });
+      })
+      .catch(() => live && setArt({ id, art: null }));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return art && art.id === id ? art.art : null;
+}
 /** How many islands are listed before the rest are folded away. */
 const LISTED = 12;
 
@@ -117,13 +142,16 @@ export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId } = useIslandPlace();
+  const art = useBrandArt(placeId);
   const [spec, setSpec] = useState<SliceSpec>(() => ({
     ...SLICE_DEFAULTS,
     details: true,
+    brand: true,
     thickness: doc.material.thickness > 0 ? doc.material.thickness : SLICE_DEFAULTS.thickness,
     size: Math.min(SLICE_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)),
   }));
+  const branded = spec.base === "rect" && !!spec.brand && !!art;
   const set = <K extends keyof SliceSpec>(k: K, v: SliceSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
   const [heightTyped, setHeightTyped] = useState(false);
   const [nameTyped, setNameTyped] = useState(false);
@@ -136,12 +164,12 @@ export function IslandSlicesDialog() {
   const made = useMemo((): { sl: Slices | null; error: string | null } => {
     if (!grid || !area || problems.length) return { sl: null, error: null };
     try {
-      return { sl: makeSlices(grid, area, later, coast, names), error: null };
+      return { sl: makeSlices(grid, area, later, coast, names, art), error: null };
     } catch (e) {
       return { sl: null, error: e instanceof Error ? e.message : "This area couldn't be sliced." };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid, areaKey, later, problems.length, coast, names]);
+  }, [grid, areaKey, later, problems.length, coast, names, art]);
   const sl = made.sl;
 
   // Until the height is set by hand, the highest ground stands USUAL_TALLEST mm above the fins' sea level.
@@ -293,7 +321,13 @@ export function IslandSlicesDialog() {
               )}
             </div>
           )}
-          {spec.base !== "coast" && (
+          {spec.base === "rect" && art && (
+            <label className="check-row" title="The Coast & Contour logo from the box (110 mm, bottom right) and the island's outline and details from its insert card (bottom left), with a north arrow in a top corner.">
+              <input type="checkbox" checked={!!spec.brand} onChange={(e) => set("brand", e.target.checked)} />
+              Coast &amp; Contour logo and insert-card details
+            </label>
+          )}
+          {spec.base !== "coast" && !branded && (
             <label className="field">
               <span>Name on the base</span>
               <input
@@ -308,7 +342,7 @@ export function IslandSlicesDialog() {
               />
             </label>
           )}
-          {spec.base === "rect" && (
+          {spec.base === "rect" && !branded && (
             <label className="check-row" title="Under the name: where the island is, its highest point and how much the heights are stretched — and a north arrow in the corner.">
               <input type="checkbox" checked={!!spec.details} onChange={(e) => set("details", e.target.checked)} />
               Add the details and a north arrow
