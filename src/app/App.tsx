@@ -15,6 +15,7 @@ import { LibraryDialog } from "./LibraryDialog";
 import { TraceDialog } from "./TraceDialog";
 import { IslandReliefDialog } from "./IslandReliefDialog";
 import { IslandSlicesDialog } from "./IslandSlicesDialog";
+import { usePuzzleLock } from "./puzzleLockState";
 import { Icons } from "./icons";
 import { openFile, saveToFile, openFromFile } from "./fileActions";
 import { inPopup, inTextBox } from "./popupGuard";
@@ -25,6 +26,8 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 
 export function App() {
   const dialog = useStore((s) => s.dialog);
+  // The map windows open only while the library's Maps section is unlocked.
+  const mapsOpen = usePuzzleLock((s) => s.unlocked);
   useShortcuts();
   useKeepInBrowser();
   useFileDrop();
@@ -47,8 +50,8 @@ export function App() {
       {dialog === "material" && <MaterialsDialog />}
       {dialog === "library" && <LibraryDialog />}
       {dialog === "trace" && <TraceDialog />}
-      {dialog === "island" && <IslandReliefDialog />}
-      {dialog === "slices" && <IslandSlicesDialog />}
+      {dialog === "island" && mapsOpen && <IslandReliefDialog />}
+      {dialog === "slices" && mapsOpen && <IslandSlicesDialog />}
       {dialog === "whatsNew" && <WhatsNewDialog />}
     </div>
   );

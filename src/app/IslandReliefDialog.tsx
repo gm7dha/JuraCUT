@@ -41,7 +41,7 @@ export function IslandReliefDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote } = useIslandPlace();
   const [spec, setSpec] = useState<ReliefSpec>(() => {
     const thickness = doc.material.thickness > 0 ? doc.material.thickness : RELIEF_DEFAULTS.thickness;
     return { ...RELIEF_DEFAULTS, thickness, depth: Math.max(0.5, Math.min(RELIEF_DEFAULTS.depth, Math.round((thickness - 2) * 10) / 10)), size: Math.min(RELIEF_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)) };
@@ -58,12 +58,12 @@ export function IslandReliefDialog() {
   const made = useMemo((): { relief: Relief | null; error: string | null } => {
     if (!grid || !area || specProblems.length) return { relief: null, error: null };
     try {
-      return { relief: makeRelief(grid, area, later), error: null };
+      return { relief: makeRelief(grid, area, later, coast), error: null };
     } catch (e) {
       return { relief: null, error: e instanceof Error ? e.message : "This area couldn't be made into a relief." };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid, areaKey, later, specProblems.length]);
+  }, [grid, areaKey, later, specProblems.length, coast]);
   const relief = made.relief;
   const previewSrc = useMemo(() => (relief ? greysPicture(relief.greys, relief.gw, relief.gh, "image/png") : ""), [relief]);
   const preview = useMemo(() => (relief ? reliefItems(relief, later, "", later.name, (() => { let k = 0; return () => `p${k++}`; })(), relief.frame ? [relief.frame.x, relief.frame.y] : [0, 0]) : []), [relief, later]);
@@ -155,6 +155,7 @@ export function IslandReliefDialog() {
         </div>
         <div className="trace-side relief-side">
           {picker}
+          {coastNote(relief?.coastFrom)}
           <label className="field">
             <span>Land kept</span>
             <select value={spec.land} onChange={(e) => set("land", e.target.value as ReliefSpec["land"])} aria-label="Land kept">

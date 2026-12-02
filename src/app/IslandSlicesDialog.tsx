@@ -71,7 +71,7 @@ export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote } = useIslandPlace();
   const [spec, setSpec] = useState<SliceSpec>(() => ({
     ...SLICE_DEFAULTS,
     thickness: doc.material.thickness > 0 ? doc.material.thickness : SLICE_DEFAULTS.thickness,
@@ -89,12 +89,12 @@ export function IslandSlicesDialog() {
   const made = useMemo((): { sl: Slices | null; error: string | null } => {
     if (!grid || !area || problems.length) return { sl: null, error: null };
     try {
-      return { sl: makeSlices(grid, area, later), error: null };
+      return { sl: makeSlices(grid, area, later, coast), error: null };
     } catch (e) {
       return { sl: null, error: e instanceof Error ? e.message : "This area couldn't be sliced." };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid, areaKey, later, problems.length]);
+  }, [grid, areaKey, later, problems.length, coast]);
   const sl = made.sl;
 
   // Until the height is set by hand, the highest ground stands USUAL_TALLEST mm above the fins' sea level.
@@ -144,6 +144,7 @@ export function IslandSlicesDialog() {
         </div>
         <div className="trace-side slices-side">
           {picker}
+          {coastNote(sl?.coastFrom)}
           <div className="field-label">Nearby islands</div>
           <div className="segmented two" role="radiogroup" aria-label="Nearby islands">
             {(

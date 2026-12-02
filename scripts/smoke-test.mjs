@@ -234,17 +234,40 @@ try {
   list = await items();
   expect(list.length === 8, "the bird box undone");
 
+  step = "the library's Maps section is locked until the password is given";
+  await page.click(".tool-button:has-text('Library')");
+  await page.waitForSelector("text=This section is locked. Type the password to open it.");
+  expect(!(await page.locator(".library-card:has-text('Island relief')").count()), "the locked Maps section hides its cards");
+  await page.fill(".library-search", "island");
+  expect(!(await page.locator(".library-card:has-text('Island relief')").count()), "searching doesn't find the locked map designs");
+  await page.fill(".library-search", "");
+  await page.fill("input[aria-label='Password']", "not the password");
+  await page.press("input[aria-label='Password']", "Enter");
+  await page.waitForSelector("text=That's not the password.");
+  await page.keyboard.press("Escape");
+  // Unlocked the test's way (the kept hash, never the password itself).
+  await page.evaluate(() => localStorage.setItem("juracut.puzzlesUnlocked", "f77f87d35ba726ecdabafb9e391fb143f3da34e2867829bff9935bf51bcc9d49"));
+
   step = "island relief from the library (pretend heights, no network)";
   await page.evaluate(() => {
     const R = window.juracutRelief;
     const a = R.islands.find((i) => i.id === "arran");
     const [cx, cy] = [a.sw.e + a.width / 2, a.sw.n + a.height / 2];
     R.pretendHeights.set("arran", R.gridFrom(a.sw, a.width, a.height, 80, (e, n) => Math.max(-5, 700 * (1 - Math.hypot((e - cx) / 9000, (n - cy) / 14000)))));
+    // And a pretend coastline (land on its left), with a sea loch the heights don't show.
+    const ring = [];
+    for (let i = 0; i <= 200; i++) {
+      const t = (i / 200) * 2 * Math.PI;
+      const loch = Math.abs(Math.sin((t - Math.PI) / 2)) < 0.03 ? 0.6 : 1;
+      ring.push([cx + 9000 * loch * Math.cos(t), cy + 14000 * loch * Math.sin(t)]);
+    }
+    R.pretendCoasts.set("arran", [ring]);
   });
   await page.click(".tool-button:has-text('Library')");
   await page.fill(".library-search", "island");
   await page.click(".library-card:has-text('Island relief')");
   await page.waitForSelector(".relief-preview image");
+  await page.waitForSelector("text=Coastline from OpenStreetMap");
   await page.selectOption("select[aria-label='Pattern']", "classic");
   await page.fill("input[aria-label='Frame']", "12");
   await page.press("input[aria-label='Frame']", "Enter");

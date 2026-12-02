@@ -4,18 +4,49 @@
  */
 import { useEffect, useMemo, useState } from "react";
 
+import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
 import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
 import { ISLANDS } from "../terrain/islands";
 import { parseGridRef } from "../terrain/osGrid";
 import type { ReliefArea } from "../terrain/relief";
+import { askOverpass, type OverpassAsk } from "../terrain/overpass";
+import { keepCoast, keptCoast } from "./coastKeep";
 import { loadTerrainTile } from "./terrainTiles";
 
 /** Heights already fetched this session, by area. */
 const heightsKept = new Map<string, HeightGrid>();
 /** For the smoke test: heights given straight in (`?smoke`), so it needs no network. */
 export const pretendHeights = new Map<string, HeightGrid>();
+/** …and, with them, a pretend coastline (OS grid m, land on the left), by island id. */
+export const pretendCoasts = new Map<string, [number, number][][]>();
 
 const CUSTOM = "custom";
+
+type XY = [number, number];
+/** Coastlines fetched this session, by area ([] = none there). */
+const coastsKept = new Map<string, XY[][]>();
+
+/** The coastline of the area loaded: being fetched, fetched (null = none there), or not to be had. */
+export type CoastState = { key: string; status: "fetching"; since: number; wait: number; attempt?: number } | { key: string; status: "ready"; lines: XY[][] | null } | { key: string; status: "failed"; message: string };
+
+/** Asking OpenStreetMap's map service from the browser (overpass.ts): every server at once, tried again when busy. */
+const browserAsk = (signal: AbortSignal, retrying: (attempt: number) => void): OverpassAsk => ({
+  fetch: (url, init) => fetch(url, init),
+  sleep: (ms) =>
+    new Promise<void>((done) => {
+      const t = setTimeout(done, ms);
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(t);
+          done();
+        },
+        { once: true },
+      );
+    }),
+  signal,
+  retrying,
+});
 
 export function Num({ label, value, onChange, unit, min, max, step = 1, hint }: { label: string; value: number; onChange: (v: number) => void; unit?: string; min: number; max: number; step?: number; hint?: string }) {
   const [text, setText] = useState(String(value));
@@ -88,6 +119,95 @@ export function useIslandPlace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [areaKey, problem]);
 
+  // OpenStreetMap's coastline round the area (fetched once per area; kept in this browser for a month): it, not the
+  // heights, says exactly where the sea is.
+  const [coastState, setCoastState] = useState<CoastState | null>(null);
+  const [coastTry, setCoastTry] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!area || problem) {
+      setCoastState(null);
+      return;
+    }
+    const key = areaKey;
+    if (pretendHeights.has(placeId)) {
+      setCoastState({ key, status: "ready", lines: pretendCoasts.get(placeId) ?? null });
+      return;
+    }
+    const cached = coastsKept.get(key);
+    if (cached) {
+      setCoastState({ key, status: "ready", lines: cached.length ? cached : null });
+      return;
+    }
+    const { sw, width, height } = area;
+    const query = coastQuery(sw, width, height);
+    if (!query) {
+      setCoastState({ key, status: "ready", lines: null });
+      return;
+    }
+    const wait = coastWaitMs(width, height);
+    const since = Date.now();
+    setCoastState({ key, status: "fetching", since, wait });
+    let gone = false;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), wait);
+    const box = coastBox(sw, width, height) ?? key;
+    (async () => {
+      try {
+        const kept = await keptCoast(box, stop.signal);
+        if (gone) return;
+        if (kept) {
+          coastsKept.set(key, kept);
+          setCoastState({ key, status: "ready", lines: kept.length ? kept : null });
+          return;
+        }
+        const data = await askOverpass(query, "coastline", browserAsk(stop.signal, (attempt) => !gone && setCoastState({ key, status: "fetching", since, wait, attempt })));
+        const lines = data.coastline?.length ? coastOnGrid(data.coastline) : [];
+        coastsKept.set(key, lines);
+        void keepCoast(box, lines);
+        if (!gone) setCoastState({ key, status: "ready", lines: lines.length ? lines : null });
+      } catch (e) {
+        if (!gone) setCoastState({ key, status: "failed", message: e instanceof Error ? e.message : String(e) });
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+      stop.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaKey, problem, coastTry]);
+  const fetchingCoast = coastState?.status === "fetching";
+  useEffect(() => {
+    if (!fetchingCoast) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [fetchingCoast]);
+  const current = coastState && coastState.key === areaKey ? coastState : null;
+  const coast = current?.status === "ready" ? current.lines : null;
+  /** A line under the preview saying where the coast comes from, given what the design used (`from`). */
+  const coastNote = (from: "map" | "heights" | undefined) => {
+    if (!current) return null;
+    if (current.status === "fetching") {
+      const s = Math.round((now - current.since) / 1000);
+      return <p className="small muted">Getting the real coastline from OpenStreetMap ({s} s)… Until it comes, the coast is traced from the heights, so it's rounder than the real thing.{s >= 10 ? ` A big island's coast can take a minute or two; once it's here this browser keeps it for next time.` : ""}</p>;
+    }
+    if (current.status === "failed")
+      return (
+        <p className="small muted">
+          {current.message} The coast is traced from the heights for now, so it's rounder than the real thing.{" "}
+          <button type="button" className="text-button" onClick={() => setCoastTry((n) => n + 1)}>
+            Try again
+          </button>
+        </p>
+      );
+    if (!current.lines) return <p className="small muted">No coastline here on OpenStreetMap, so the heights decide where the sea is.</p>;
+    if (from === "map") return <p className="small muted">Coastline from OpenStreetMap (© OpenStreetMap contributors).</p>;
+    return null;
+  };
+
   const picker = (
     <>
           <label className="field">
@@ -115,5 +235,5 @@ export function useIslandPlace() {
           )}
     </>
   );
-  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker };
+  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote };
 }

@@ -3,7 +3,7 @@
  * designs as cards (a small drawing, name and description) under headings;
  * pick one to see its sizes beside a live preview, then put it on the bed.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { groupDesigns, searchDesigns } from "../library/browse";
 import { defaultValues, designProblems, LIBRARY, makeDesign, type DesignInput, type LibraryDesign, type Values } from "../library/designs";
@@ -13,6 +13,7 @@ import { useDocument, useStore } from "../model/store";
 import type { Item } from "../model/types";
 import { itemPathData } from "./BedView";
 import { Modal } from "./Modal";
+import { lockMapPuzzles, syncPuzzleLock, unlockMapPuzzles, usePuzzleLock } from "./puzzleLockState";
 
 /** A design's small drawing (fixed markup written in the code, never user data). */
 function DesignIcon({ design, size = 44 }: { design: LibraryDesign; size?: number }) {
@@ -132,7 +133,61 @@ function MapCard({ card }: { card: (typeof MAP_CARDS)[number] }) {
   );
 }
 
+function Padlock({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true" className="library-padlock">
+      <rect x="3" y="7" width="10" height="7" rx="1.5" />
+      <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
+    </svg>
+  );
+}
+
+/** The password box shown in place of the Maps section while it's locked (JuraCAD's). */
+function UnlockBox() {
+  const [typed, setTyped] = useState("");
+  const [wrong, setWrong] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const tryIt = async () => {
+    if (busy || !typed) return;
+    setBusy(true);
+    let ok = false;
+    try {
+      ok = await unlockMapPuzzles(typed);
+    } catch {
+      ok = false;
+    }
+    setBusy(false);
+    if (!ok) setWrong(true);
+  };
+  return (
+    <form
+      className="library-lock"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void tryIt();
+      }}
+    >
+      <p className="small">
+        <Padlock /> This section is locked. Type the password to open it.
+      </p>
+      <div className="library-lock-row">
+        <input type="password" aria-label="Password" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => (setTyped(e.target.value), setWrong(false))} />
+        <button type="submit" className="primary-button" disabled={busy || !typed}>
+          Unlock
+        </button>
+      </div>
+      {wrong && (
+        <p className="error-text small" role="alert">
+          That's not the password.
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function LibraryDialog() {
+  const mapsOpen = usePuzzleLock((s) => s.unlocked);
+  useEffect(() => syncPuzzleLock(), []);
   const doc = useDocument();
   const openDialog = useStore((s) => s.openDialog);
   const [search, setSearch] = useState("");
@@ -140,7 +195,7 @@ export function LibraryDialog() {
   const [values, setValues] = useState<Values>({});
   const found = useMemo(() => searchDesigns(search), [search]);
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const mapsFound = words.length > 0 ? MAP_CARDS.filter((c) => words.every((w) => c.words.some((k) => k.startsWith(w)))) : [];
+  const mapsFound = words.length > 0 && mapsOpen ? MAP_CARDS.filter((c) => words.every((w) => c.words.some((k) => k.startsWith(w)))) : [];
   const foundCount = found.length + mapsFound.length;
   const groups = useMemo(() => groupDesigns(LIBRARY), []);
 
@@ -192,12 +247,25 @@ export function LibraryDialog() {
           </section>
         ) : (
           <>
-          <h4 className="library-group">Maps</h4>
-          <div className="library-grid">
-            {MAP_CARDS.map((c) => (
-              <MapCard key={c.dialog} card={c} />
-            ))}
-          </div>
+          <h4 className="library-group">
+            {!mapsOpen && <Padlock />}Maps
+          </h4>
+          {mapsOpen ? (
+            <>
+              <div className="library-grid">
+                {MAP_CARDS.map((c) => (
+                  <MapCard key={c.dialog} card={c} />
+                ))}
+              </div>
+              <p className="small">
+                <button type="button" className="text-button" onClick={lockMapPuzzles}>
+                  Lock this section again
+                </button>
+              </p>
+            </>
+          ) : (
+            <UnlockBox />
+          )}
           {groups.map((g) => (
             <div key={g.group}>
               <h4 className="library-group">{g.group}</h4>

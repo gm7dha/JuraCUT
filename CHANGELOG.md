@@ -6,7 +6,18 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.35 — Turn the rectangular base; Skye without Raasay
+## v0.36 — The real coastline for island designs; the Maps section locked
+
+- **Real coastlines** (Island relief, Island in slices): the coast now comes from OpenStreetMap's own coastline, so sea
+  lochs, headlands, bays and skerries keep their true shape. Before, it was traced from the height data, which is
+  only a dot every 50 m or so for a big island like Mull and blurs where land meets sea, so coasts came out rounded.
+  The coastline is fetched once per island and kept in your browser for a month. A line under the island choice says
+  where the coast came from; if the map service is busy, the heights are used until it answers ("Try again" asks
+  once more).
+- **The Maps section of the library is locked**, as JuraCAD's map puzzles are: type the password once and this browser
+  remembers it. "Lock this section again" locks it.
+
+## v0.35 — Turn the rectangular base; Skye without Raasay · commit `28bf52d`
 
 - **Turn the base** (Island in slices, rectangular base): turn the board to any angle round the island. It stays just
   big enough for the coast and the margin, and the name turns with it. **Square to the fins** turns it so the fins run
