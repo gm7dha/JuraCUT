@@ -7,7 +7,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
-import { sliceItems } from "../model/sliceItems";
+import { sliceItems, sliceOnSheets, type SliceSheets } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
 import { baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
 import { islandLabel } from "../terrain/islandList";
@@ -69,6 +69,20 @@ function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
 }
 
 const NONE: string[] = [];
+
+/** The material's sheet sizes, kept in this browser. */
+const SHEETS_KEY = "juracut.slicesSheets";
+function readSheets(bed: [number, number]): { on: boolean; sizes: SliceSheets } {
+  const usual = { on: true, sizes: { base: [bed[0], bed[1]] as [number, number], fins: [bed[0], bed[1]] as [number, number] } };
+  try {
+    const v = JSON.parse(localStorage.getItem(SHEETS_KEY) ?? "null") as { on?: unknown; sizes?: { base?: unknown; fins?: unknown } } | null;
+    const size = (x: unknown, d: [number, number]): [number, number] => (Array.isArray(x) && x.length === 2 && x.every((n) => Number.isFinite(n) && n >= 50 && n <= 3000) ? [x[0], x[1]] : d);
+    if (!v || typeof v !== "object") return usual;
+    return { on: v.on !== false, sizes: { base: size(v.sizes?.base, usual.sizes.base), fins: size(v.sizes?.fins, usual.sizes.fins) } };
+  } catch {
+    return usual;
+  }
+}
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -187,7 +201,33 @@ export function IslandSlicesDialog() {
     if (!fits(baseBox[0], baseBox[1])) bedProblems.push("The base is bigger than the bed: make the island smaller.");
     if (!fits(longest, sl.tallest + spec.thickness)) bedProblems.push("The longest fin doesn't fit on the bed: make the island smaller, or the fins lower.");
   }
+  // The material: the pieces laid out on sheets of it (kept in this browser).
+  const [mat, setMat] = useState<{ on: boolean; sizes: SliceSheets }>(() => readSheets(doc.bed));
+  const setSheets = (m: { on: boolean; sizes: SliceSheets }) => {
+    setMat(m);
+    try {
+      localStorage.setItem(SHEETS_KEY, JSON.stringify(m));
+    } catch {
+      // Not kept: fine.
+    }
+  };
+  const laidOut = useMemo(() => {
+    if (!sl || !mat.on) return null;
+    let k = 0;
+    return sliceOnSheets(sl, later, later.name || "Island", () => `s${k++}`, mat.sizes);
+  }, [sl, later, mat]);
+  const tooBigForBed = mat.on
+    ? (["base", "fins"] as const).filter((k) => {
+        const [w, h] = mat.sizes[k];
+        return !((w <= doc.bed[0] + 1e-6 && h <= doc.bed[1] + 1e-6) || (h <= doc.bed[0] + 1e-6 && w <= doc.bed[1] + 1e-6));
+      })
+    : [];
+  if (mat.on) bedProblems.length = 0;
   const allProblems = [...sliceProblems(spec), ...bedProblems];
+  const sheetNotes = [
+    ...(laidOut?.problems ?? []),
+    ...tooBigForBed.map((k) => `The ${k === "base" ? "base" : "fin"} sheet is bigger than the laser's ${doc.bed[0]} × ${doc.bed[1]} mm bed: it won't go in the machine whole.`),
+  ];
 
   const insert = () => {
     if (!sl) return;
@@ -198,7 +238,16 @@ export function IslandSlicesDialog() {
       taken.add(id);
       return id;
     };
-    const items = sliceItems(sl, spec, spec.name || placeName || "Island", freshId, doc.bed[0]);
+    const label = spec.name || placeName || "Island";
+    if (mat.on) {
+      const laid = sliceOnSheets(sl, spec, label, freshId, mat.sizes);
+      s.addItems(laid.items);
+      close();
+      s.requestFit();
+      s.showToast(`Laid out on ${laid.sheets} sheets: the base on sheet 1, the fins on ${laid.finSheets === 1 ? "sheet 2" : `sheets 2–${laid.sheets}`}. To cut one, click any piece on it (the whole sheet is picked) and Export › Selected.`, "success");
+      return;
+    }
+    const items = sliceItems(sl, spec, label, freshId, doc.bed[0]);
     s.addItems(items);
     close();
     s.requestFit();
@@ -356,6 +405,28 @@ export function IslandSlicesDialog() {
             <input type="checkbox" checked={spec.numbers} onChange={(e) => set("numbers", e.target.checked)} />
             Number the fins and their slots
           </label>
+          <div className="field-label">Your material</div>
+          <label className="check-row" title="The base goes on a sheet of its own; the fins are packed onto as many sheets as they need. Each sheet exports as its own file, the pieces where they sit on it.">
+            <input type="checkbox" checked={mat.on} onChange={(e) => setSheets({ ...mat, on: e.target.checked })} />
+            Lay the pieces out on sheets of my material
+          </label>
+          {mat.on && (
+            <>
+              <div className="field-row">
+                <Num label="Base sheet width" value={mat.sizes.base[0]} onChange={(v) => setSheets({ ...mat, sizes: { ...mat.sizes, base: [v, mat.sizes.base[1]] } })} unit="mm" min={50} max={3000} hint="The board the base is cut from, as it lies on the laser's bed." />
+                <Num label="Base sheet height" value={mat.sizes.base[1]} onChange={(v) => setSheets({ ...mat, sizes: { ...mat.sizes, base: [mat.sizes.base[0], v] } })} unit="mm" min={50} max={3000} />
+              </div>
+              <div className="field-row">
+                <Num label="Fin sheet width" value={mat.sizes.fins[0]} onChange={(v) => setSheets({ ...mat, sizes: { ...mat.sizes, fins: [v, mat.sizes.fins[1]] } })} unit="mm" min={50} max={3000} hint="Each sheet the fins are cut from. They're packed onto as many as they need." />
+                <Num label="Fin sheet height" value={mat.sizes.fins[1]} onChange={(v) => setSheets({ ...mat, sizes: { ...mat.sizes, fins: [mat.sizes.fins[0], v] } })} unit="mm" min={50} max={3000} />
+              </div>
+              {laidOut && (
+                <p className="small muted">
+                  Needs {laidOut.sheets} {laidOut.sheets === 1 ? "sheet" : "sheets"}: 1 for the base, {laidOut.finSheets} for the fins.
+                </p>
+              )}
+            </>
+          )}
           <details>
             <summary className="small">Tabs and slots</summary>
             <div className="field-row">
@@ -369,7 +440,7 @@ export function IslandSlicesDialog() {
               {new Set(sl.fins.map((f) => f.number)).size} rows of fins{sl.fins.length > new Set(sl.fins.map((f) => f.number)).size ? ` (${sl.fins.length} pieces, as some rows cross water)` : ""}, {fmt(sl.spacing)} mm apart · tallest {fmt(sl.tallest)} mm · highest ground {Math.round(sl.highest)} m · hills ×{fmt(spec.exaggeration)} · base {fmt(baseBox[0])} × {fmt(baseBox[1])} mm
             </p>
           )}
-          {[...allProblems, ...(sl?.warnings ?? [])].map((w) => (
+          {[...allProblems, ...sheetNotes, ...(sl?.warnings ?? [])].map((w) => (
             <p key={w} className="dialog-hint attention">
               <Icons.Warning size={14} /> {w}
             </p>

@@ -11,6 +11,7 @@ import { CutOrder } from "./CutOrder";
 import { withoutShared } from "../laser/shared";
 import { sendToJuraCAD } from "./juraLinkApp";
 import { makeSheet, offBed } from "../laser/sheet";
+import { itemBox } from "../model/shapes";
 import { useDocument, useSelection, useStore } from "../model/store";
 import { downloadFile, safeFileName } from "./download";
 import { Icons } from "./icons";
@@ -30,7 +31,13 @@ export function ExportDialog() {
   const [useKerf, setUseKerf] = useState(kerf > 0);
   // Kept the same between redraws, so the sheet (and the photos drawn from it) only change when something does.
   const items = useMemo(() => (what === "selected" ? doc.items.filter((it) => selection.includes(it.id)) : doc.items), [what, doc.items, selection]);
-  const sheet = useMemo(() => makeSheet(doc, { items, mirror, wholeBed, kerf: useKerf ? kerf : 0, once }), [doc, items, mirror, wholeBed, useKerf, kerf, once]);
+  // A sheet of material among what's exported (Island in slices lays pieces out on sheets): its pieces go where they sit on it.
+  const sheets = useMemo(() => items.filter((it) => it.sheet && !it.hidden), [items]);
+  const allSheets = useMemo(() => doc.items.filter((it) => it.sheet).length, [doc.items]);
+  const onSheet = sheets.length === 1 ? sheets[0] : null;
+  const [keepSheet, setKeepSheet] = useState(true);
+  const sheetBox = onSheet && keepSheet ? (itemBox(onSheet) ?? undefined) : undefined;
+  const sheet = useMemo(() => makeSheet(doc, { items, mirror, wholeBed, kerf: useKerf ? kerf : 0, once, ...(sheetBox ? { sheetBox } : {}) }), [doc, items, mirror, wholeBed, useKerf, kerf, once, sheetBox?.join(",")]);
   // How much doubled line there is (cut lines lying on top of each other), so the box can say.
   const doubled = useMemo(() => {
     const twice = makeSheet(doc, { items, kerf: useKerf ? kerf : 0 }).paths.filter((p) => p.layer === "inner" || p.layer === "outer");
@@ -59,7 +66,7 @@ export function ExportDialog() {
   }, [sheet]);
   const imagesOf = (r: (RenderedPicture | null)[]) => sheet.pictures.flatMap((p, i) => (r[i] ? [{ box: p.box, href: r[i]!.url }] : []));
   const preview = useMemo(() => laserSvg(sheet, { preview: true, title: doc.name, images: imagesOf(small) }), [sheet, doc.name, small]);
-  const outside = offBed(doc).filter((it) => items.includes(it));
+  const outside = sheetBox ? [] : offBed(doc).filter((it) => items.includes(it));
   const photos = sheet.pictures.length;
   const photosReady = !photos || !!full;
   const empty = sheet.paths.length === 0 && !photos;
@@ -68,7 +75,8 @@ export function ExportDialog() {
 
   const save = (kind: "svg" | "dxf") => {
     const text = kind === "svg" ? laserSvg(sheet, { title: doc.name, images: imagesOf(full ?? []) }) : laserDxf(sheet);
-    const name = `${base}${mirror ? " (mirrored)" : ""}.${kind}`;
+    const sheetPart = sheetBox && onSheet ? (/sheet \d+/.exec(onSheet.name)?.[0] ?? "") : "";
+    const name = `${base}${sheetPart ? ` — ${sheetPart}` : ""}${mirror ? " (mirrored)" : ""}.${kind}`;
     downloadFile(new Blob([text], { type: kind === "svg" ? "image/svg+xml" : "application/dxf" }), name);
     const photoNote = photos ? (kind === "dxf" ? " DXF files can't hold photos: save them as PNG too." : " The photos are inside it as pictures.") : "";
     useStore.getState().showToast(`Saved ${name}. In Bambu Studio's laser mode, open it and set each colour as in the key.${photoNote}`, "success");
@@ -118,8 +126,17 @@ export function ExportDialog() {
               </div>
             </>
           )}
+          {onSheet && (
+            <label className="check-row" title="The file is the whole sheet, so each piece is cut where it sits on your material">
+              <input type="checkbox" checked={keepSheet} onChange={(e) => setKeepSheet(e.target.checked)} />
+              Lay it out as on {onSheet.name.replace(/^.*— /, "")}
+            </label>
+          )}
+          {!onSheet && allSheets > 1 && (
+            <p className="small muted">This design is laid out on {allSheets} sheets of material. For one file per sheet, click a piece on a sheet (the whole sheet is picked) and export Selected.</p>
+          )}
           <label className="check-row">
-            <input type="checkbox" checked={wholeBed} onChange={(e) => setWholeBed(e.target.checked)} />
+            <input type="checkbox" checked={wholeBed} disabled={!!sheetBox} onChange={(e) => setWholeBed(e.target.checked)} />
             Keep the bed layout (the file is the whole {doc.bed[0]} × {doc.bed[1]} mm bed)
           </label>
           <label className="check-row">

@@ -22,6 +22,8 @@ export interface SheetOptions {
   wholeBed?: boolean;
   /** Cut lines lying on top of each other (butted pieces' shared edges) only once. */
   once?: boolean;
+  /** Keep the shapes where they sit on this sheet of material (its box on the bed): the file is the whole sheet. */
+  sheetBox?: [number, number, number, number];
 }
 
 /** The laser paths of some shapes, on the bed, cuts sorted (and moved by half the kerf when one is given). */
@@ -35,7 +37,7 @@ export function laserPaths(items: readonly Item[], kerf = 0): LaserPath[] {
   const tabbed = new Map<Segment[], { count: number; width: number }>();
   for (const it of items) {
     // Pictures are engraved as images (see sheetPictures), not as outlines.
-    if (it.hidden || it.kind === "picture") continue;
+    if (it.hidden || it.sheet || it.kind === "picture") continue;
     for (const o of itemOutlines(it)) {
       if (!o.segments.length) continue;
       const layer = it.op === "cut" ? "inner" : it.op;
@@ -112,7 +114,7 @@ export function makeSheet(doc: JuraCUTDocument, opts: SheetOptions = {}): Sheet 
   const union: [number, number, number, number] = all.length
     ? [Math.min(...all.map((b) => b[0])), Math.min(...all.map((b) => b[1])), Math.max(...all.map((b) => b[2])), Math.max(...all.map((b) => b[3]))]
     : [0, 0, 0, 0];
-  const box = opts.wholeBed ? [0, 0, doc.bed[0], doc.bed[1]] : union;
+  const box = opts.sheetBox ?? (opts.wholeBed ? [0, 0, doc.bed[0], doc.bed[1]] : union);
   const W = box[2] - box[0];
   const H = box[3] - box[1];
   const m: [number, number, number, number, number, number] = opts.mirror ? [-1, 0, 0, 1, box[2], -box[1]] : [1, 0, 0, 1, -box[0], -box[1]];
@@ -130,7 +132,7 @@ export function makeSheet(doc: JuraCUTDocument, opts: SheetOptions = {}): Sheet 
 export function offBed(doc: JuraCUTDocument): Item[] {
   const [W, H] = doc.bed;
   return doc.items.filter((it) => {
-    if (it.hidden) return false;
+    if (it.hidden || it.sheet) return false;
     const box = pathsBox(itemOutlines(it).map((o) => ({ layer: "outer" as const, ...o })));
     return !!box && (box[0] < -1e-6 || box[1] < -1e-6 || box[2] > W + 1e-6 || box[3] > H + 1e-6);
   });

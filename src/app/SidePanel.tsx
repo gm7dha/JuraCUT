@@ -26,7 +26,7 @@ function OpChips({ items }: { items: readonly Item[] }) {
   return (
     <div className="op-chips" aria-label="Shapes by colour">
       {OPS.map((op) => {
-        const mine = items.filter((it) => it.op === op);
+        const mine = items.filter((it) => it.op === op && !it.sheet);
         if (!mine.length) return null;
         const hidden = mine.every((it) => it.hidden);
         const label = OP_INFO[op].label.toLowerCase();
