@@ -101,18 +101,32 @@ function InputRow({ input, value, onChange }: { input: DesignInput; value: Value
   );
 }
 
-const ISLAND_ICON = '<path d="M9 31c3-9 8-15 14-17 4-1 6 3 10 2 5-1 8 4 6 9-2 6-8 11-16 12-8 1-15-1-14-6z"/><path d="M17 27c3-4 6-7 9-7 3 0 4 3 7 3" stroke-dasharray="2 2"/><path d="M22 22l3-4 3 4" />';
-const ISLAND_WORDS = ["island", "map", "relief", "terrain", "carve", "carved", "contour", "contours", "jigsaw", "puzzle", "hill", "mountain", "3d", "topographic", "topo"];
+/** The map designs: each opens a window of its own rather than a design's sizes. */
+const MAP_CARDS: { dialog: "island" | "slices"; name: string; text: string; icon: string; words: string[] }[] = [
+  {
+    dialog: "island",
+    name: "Island relief",
+    text: "A real island carved into a board — the hills stand up from the sea — cut out in one piece or as a jigsaw, with a frame if you like.",
+    icon: '<path d="M9 31c3-9 8-15 14-17 4-1 6 3 10 2 5-1 8 4 6 9-2 6-8 11-16 12-8 1-15-1-14-6z"/><path d="M17 27c3-4 6-7 9-7 3 0 4 3 7 3" stroke-dasharray="2 2"/><path d="M22 22l3-4 3 4" />',
+    words: ["island", "map", "relief", "terrain", "carve", "carved", "contour", "contours", "jigsaw", "puzzle", "hill", "mountain", "3d", "topographic", "topo"],
+  },
+  {
+    dialog: "slices",
+    name: "Island in slices",
+    text: "A real island as standing plywood fins slotted into a base — each fin a slice of the land, its top edge the hills — the island's own shape, with nearby islands if you like.",
+    icon: '<path d="M8 38h32"/><path d="M11 38v-6c3-2 5-6 8-6s5 3 8 2 4-4 7-4 3 4 4 8v6"/><path d="M14 33v-4c3-2 5-6 8-5s4 2 7 1 4-2 6 0"/><path d="M18 28v-3c2-1 4-4 6-3s3 1 5 0"/>',
+    words: ["island", "map", "slice", "slices", "sliced", "fins", "fin", "layered", "relief", "terrain", "contour", "contours", "hill", "mountain", "3d", "topographic", "topo", "wall", "art", "profile", "ridge"],
+  },
+];
 
-/** The Island relief window's card (it opens a window of its own rather than a design's sizes). */
-function IslandCard() {
+function MapCard({ card }: { card: (typeof MAP_CARDS)[number] }) {
   const openDialog = useStore((s) => s.openDialog);
   return (
-    <button type="button" className="library-card" onClick={() => openDialog("island")} aria-label="Island relief: a real island carved into a board, the hills standing up from the sea, cut out in one piece or as a jigsaw.">
-      <svg width={44} height={44} viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ISLAND_ICON }} />
+    <button type="button" className="library-card" onClick={() => openDialog(card.dialog)} aria-label={`${card.name}: ${card.text}`}>
+      <svg width={44} height={44} viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: card.icon }} />
       <span className="library-card-text">
-        <b>Island relief</b>
-        <span className="muted small">A real island carved into a board — the hills stand up from the sea — cut out in one piece or as a jigsaw, with a frame if you like.</span>
+        <b>{card.name}</b>
+        <span className="muted small">{card.text}</span>
       </span>
     </button>
   );
@@ -126,8 +140,8 @@ export function LibraryDialog() {
   const [values, setValues] = useState<Values>({});
   const found = useMemo(() => searchDesigns(search), [search]);
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  const islandFound = words.length > 0 && words.every((w) => ISLAND_WORDS.some((k) => k.startsWith(w)));
-  const foundCount = found.length + (islandFound ? 1 : 0);
+  const mapsFound = words.length > 0 ? MAP_CARDS.filter((c) => words.every((w) => c.words.some((k) => k.startsWith(w)))) : [];
+  const foundCount = found.length + mapsFound.length;
   const groups = useMemo(() => groupDesigns(LIBRARY), []);
 
   const problems = design ? designProblems(design, doc.material, values) : [];
@@ -159,9 +173,11 @@ export function LibraryDialog() {
         {search.trim() ? (
           <section aria-live="polite">
             <h3 className="library-heading">{foundCount === 0 ? "Nothing found" : `Found ${foundCount} design${foundCount > 1 ? "s" : ""}`}</h3>
-            {islandFound && (
+            {mapsFound.length > 0 && (
               <div className="library-grid">
-                <IslandCard />
+                {mapsFound.map((c) => (
+                  <MapCard key={c.dialog} card={c} />
+                ))}
               </div>
             )}
             {foundCount === 0 ? (
@@ -178,7 +194,9 @@ export function LibraryDialog() {
           <>
           <h4 className="library-group">Maps</h4>
           <div className="library-grid">
-            <IslandCard />
+            {MAP_CARDS.map((c) => (
+              <MapCard key={c.dialog} card={c} />
+            ))}
           </div>
           {groups.map((g) => (
             <div key={g.group}>

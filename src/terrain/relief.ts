@@ -192,7 +192,7 @@ export function depthShare(h: number, highest: number, s: Pick<ReliefSpec, "curv
 type Ring = Pt[];
 
 /** Every crossing of segment a→b with the rings (as shares along a→b), using a grid of the rings' edges. */
-class RingIndex {
+export class RingIndex {
   private cell: number;
   private grid = new Map<string, [Pt, Pt][]>();
   constructor(
@@ -334,7 +334,7 @@ export function patternLines(pattern: PuzzlePattern, W: number, H: number, piece
 const asLine = (pts: Pt[]): Segment[] => pts.slice(1).map((p, i): Segment => ({ kind: "line", from: pts[i], to: p }));
 
 /** Loops traced round the 1-cells of a mask (cells `mm` across, row 0 = north), in mm, y up, smoothed. */
-function traceMask(bits: Uint8Array, w: number, h: number, mm: number, leastArea: number): { loops: Segment[][]; specks: number } {
+export function traceMask(bits: Uint8Array, w: number, h: number, mm: number, leastArea: number): { loops: Segment[][]; specks: number } {
   const raw = traceBitmap({ width: w, height: h, bits });
   const loops: Segment[][] = [];
   let specks = 0;

@@ -1,4 +1,4 @@
-import { pretendHeights } from "./app/IslandReliefDialog";
+import { pretendHeights } from "./app/islandPlace";
 import { gridFrom } from "./terrain/elevation";
 import { ISLANDS } from "./terrain/islands";
 import { StrictMode } from "react";
