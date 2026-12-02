@@ -49,6 +49,8 @@ export interface SliceSpec {
   fit: number;
   /** Score the coastline onto the base, between the fins. */
   coastOnBase: boolean;
+  /** A second set of fins square to the first, joined where they cross by halving joints (an egg-crate grid). */
+  crossed: boolean;
   /** Engrave each fin's number on it and beside its slots, so they go back in the right order. */
   numbers: boolean;
   /** Words engraved along the bottom of a rectangular or round base. */
@@ -72,6 +74,7 @@ export const SLICE_DEFAULTS: SliceSpec = {
   tab: 8,
   fit: 0.1,
   coastOnBase: true,
+  crossed: false,
   numbers: true,
   name: "",
 };
@@ -104,6 +107,10 @@ export interface Fin {
   profile: Pt[];
   /** The middles of its tabs, mm along it. */
   tabs: number[];
+  /** Which set (crossed fins): 0 the first, notched from the top where they cross; 1 the second, notched from below. */
+  set: 0 | 1;
+  /** Where other fins cross it (mm along it). */
+  crossings: number[];
   /** Its tallest point above the base (mm). */
   tallest: number;
 }
@@ -267,78 +274,186 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec): Sl
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const r of coastRings) for (const [x, y] of r) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
 
-  // The fins: lines `spacing` apart across the island, square to the way they run.
-  const A = (s.angle * Math.PI) / 180;
-  const [ca, sa] = [Math.cos(A), Math.sin(A)];
-  let [umin, umax, vmin, vmax] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const r of coastRings)
-    for (const p of r) {
-      // Along the fins (u) and across them (v).
-      const u = p[0] * ca + p[1] * sa;
-      const v = -p[0] * sa + p[1] * ca;
-      [umin, umax, vmin, vmax] = [Math.min(umin, u), Math.max(umax, u), Math.min(vmin, v), Math.max(vmax, v)];
+  // The fins: lines `spacing` apart across the island, square to the way they run — and, crossed, a second set square
+  // to the first, the same distance apart.
+  const T = s.thickness;
+  const notchW = T + s.fit;
+  type Run = { set: 0 | 1; row: number; part: number; parts: number; a: Pt; b: Pt; dir: Pt; L: number; start: number; end: number };
+  let spacing = 0;
+  let tooShort = 0;
+  const lines = (set: 0 | 1): Run[] => {
+    const A = ((s.angle + (set ? 90 : 0)) * Math.PI) / 180;
+    const [ca, sa] = [Math.cos(A), Math.sin(A)];
+    let [umin, umax, vmin, vmax] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const r of coastRings)
+      for (const p of r) {
+        // Along the fins (u) and across them (v).
+        const u = p[0] * ca + p[1] * sa;
+        const v = -p[0] * sa + p[1] * ca;
+        [umin, umax, vmin, vmax] = [Math.min(umin, u), Math.max(umax, u), Math.min(vmin, v), Math.max(vmax, v)];
+      }
+    const count = set ? Math.max(1, Math.round((vmax - vmin) / spacing)) : Math.max(1, Math.round(s.fins));
+    const gap = (vmax - vmin) / count;
+    if (!set) spacing = gap;
+    const at = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
+    const out: Run[] = [];
+    for (let i = 0; i < count; i++) {
+      const v = vmin + (i + 0.5) * gap;
+      const runs = clipToRings([at(umin - 5, v), at(umax + 5, v)], index, 0).filter((r) => r.length >= 2);
+      const parts = runs.map((r) => [r[0], r[r.length - 1]] as [Pt, Pt]).filter(([p, q]) => {
+        const long = Math.hypot(q[0] - p[0], q[1] - p[1]) >= SHORTEST_FIN;
+        if (!long) tooShort++;
+        return long;
+      });
+      parts.forEach(([p, q], n) => {
+        const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        out.push({ set, row: i + 1, part: n, parts: parts.length, a: p, b: q, dir: [(q[0] - p[0]) / L, (q[1] - p[1]) / L], L, start: 0, end: L });
+      });
     }
-  const count = Math.max(1, Math.round(s.fins));
-  const spacing = (vmax - vmin) / count;
-  if (spacing < s.thickness + LEAST_WEB) warnings.push(`The fins are only ${spacing.toFixed(1)} mm apart — little more than the plywood — so the base will be weak between the slots. Use fewer fins.`);
-  const at = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
+    return out;
+  };
+  const runs = lines(0);
+  if (s.crossed) runs.push(...lines(1));
+  if (spacing < T + LEAST_WEB) warnings.push(`The fins are only ${spacing.toFixed(1)} mm apart — little more than the plywood — so the base will be weak between the slots. Use fewer fins.`);
+
+  // Where fins of the two sets cross (mm along each). A crossing close to a fin's end would leave a sliver past the
+  // joint: that fin stops short of the other instead, clear by the slot room.
+  type Cross = { r: Run; q: Run; t: number; u: number };
+  let crosses: Cross[] = [];
+  if (s.crossed) {
+    const near = T / 2 + 1.5;
+    const all: Cross[] = [];
+    for (const r of runs)
+      if (r.set === 0)
+        for (const q of runs) {
+          if (q.set !== 1) continue;
+          const den = r.dir[0] * q.dir[1] - r.dir[1] * q.dir[0];
+          if (Math.abs(den) < 1e-9) continue;
+          const [dx, dy] = [q.a[0] - r.a[0], q.a[1] - r.a[1]];
+          const t = (dx * q.dir[1] - dy * q.dir[0]) / den;
+          const u = (dx * r.dir[1] - dy * r.dir[0]) / den;
+          if (t > -near && t < r.L + near && u > -near && u < q.L + near) all.push({ r, q, t, u });
+        }
+    const clear = T / 2 + s.fit + 0.3;
+    for (const c of all) {
+      for (const [run, x] of [
+        [c.r, c.t],
+        [c.q, c.u],
+      ] as [Run, number][]) {
+        if (x < near) run.start = Math.max(run.start, x + clear);
+        else if (x > run.L - near) run.end = Math.min(run.end, x - clear);
+      }
+    }
+    crosses = all.filter((c) => c.t > c.r.start + near && c.t < c.r.end - near && c.u > c.q.start + near && c.u < c.q.end - near);
+  }
+
+  // Each fin's ground, smoothed: its top edge everywhere along it.
+  type Built = { run: Run; L: number; a: Pt; step: number; hgt: number[] };
+  const built = new Map<Run, Built>();
+  for (const r of runs) {
+    const L = r.end - r.start;
+    if (L < SHORTEST_FIN) {
+      tooShort++;
+      continue;
+    }
+    const a: Pt = [r.a[0] + r.dir[0] * r.start, r.a[1] + r.dir[1] * r.start];
+    const n = Math.max(2, Math.ceil(L / STEP));
+    const step = L / n;
+    const raw: number[] = [];
+    for (let q = 0; q <= n; q++) raw.push(ground([a[0] + r.dir[0] * q * step, a[1] + r.dir[1] * q * step]));
+    built.set(r, { run: r, L, a, step, hgt: smoothed(raw, step, s.smooth) });
+  }
+  const topAt = (f: Built, x: number) => {
+    const q = Math.max(0, Math.min(f.hgt.length - 1, x / f.step));
+    const i = Math.min(f.hgt.length - 2, Math.floor(q));
+    return s.lift + (f.hgt[i] + (f.hgt[i + 1] - f.hgt[i]) * (q - i)) * upScale;
+  };
+  // Halving joints: the first set notched from the top, the second from the bottom, each half way up where they cross.
+  const notches = new Map<Run, { x: number; m: number }[]>();
+  for (const c of crosses) {
+    const [fr, fq] = [built.get(c.r), built.get(c.q)];
+    if (!fr || !fq) continue;
+    const [x, y] = [c.t - c.r.start, c.u - c.q.start];
+    const m = Math.min(topAt(fr, x), topAt(fq, y)) / 2;
+    notches.set(c.r, [...(notches.get(c.r) ?? []), { x, m }]);
+    notches.set(c.q, [...(notches.get(c.q) ?? []), { x: y, m }]);
+  }
+
   const fins: Fin[] = [];
   const slots: Pt[][] = [];
   const labels: Slices["labels"] = [];
-  let tooShort = 0;
-  const T = s.thickness;
-  for (let i = 0; i < count; i++) {
-    const v = vmin + (i + 0.5) * spacing;
-    const runs = clipToRings([at(umin - 5, v), at(umax + 5, v)], index, 0).filter((r) => r.length >= 2);
-    const parts: Pt[][] = [];
-    for (const r of runs) {
-      const [a, b] = [r[0], r[r.length - 1]];
-      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < SHORTEST_FIN) tooShort++;
-      else parts.push([a, b]);
+  for (const f of built.values()) {
+    const { run, L, a, step, hgt } = f;
+    const dir = run.dir;
+    const prefix = s.crossed ? (run.set ? "B" : "A") : "";
+    const label = `${prefix}${run.row}${run.parts > 1 ? String.fromCharCode(97 + run.part) : ""}`;
+    const cuts = (notches.get(run) ?? []).sort((p, q) => p.x - q.x);
+    const dense = hgt.map((m, q): Pt => [q * step, s.lift + m * upScale]);
+    const profile = simplifyLine(dense, 0.05);
+    // The top edge, with the first set's notches cut down into it (each stretch between them simplified on its own).
+    const topEdge: Pt[] = [];
+    let from = 0;
+    const stretch = (x0: number, x1: number) => {
+      const pts = dense.filter((p) => p[0] > x0 && p[0] < x1);
+      return simplifyLine([[x0, topAt(f, x0)], ...pts, [x1, topAt(f, x1)]], 0.05);
+    };
+    for (const c of run.set === 0 ? cuts : []) {
+      topEdge.push(...stretch(from, c.x - notchW / 2));
+      topEdge.push([c.x - notchW / 2, c.m], [c.x + notchW / 2, c.m]);
+      from = c.x + notchW / 2;
     }
-    parts.forEach(([a, b], n) => {
-      const number = i + 1;
-      const label = parts.length > 1 ? `${number}${String.fromCharCode(97 + n)}` : `${number}`;
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const dir: Pt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-      // The ground along it, smoothed, made into the top edge.
-      const n0s = Math.max(2, Math.ceil(L / STEP));
-      const step = L / n0s;
-      const raw: number[] = [];
-      for (let q = 0; q <= n0s; q++) raw.push(ground([a[0] + dir[0] * q * step, a[1] + dir[1] * q * step]));
-      const hgt = smoothed(raw, step, s.smooth);
-      const edge = simplifyLine(
-        hgt.map((m, q): Pt => [q * step, s.lift + m * upScale]),
-        0.05,
-      );
-      // Tabs: about one every TAB_EVERY mm, spread evenly, clear of the ends.
-      const tab = Math.min(s.tab, L - 2 * TAB_END);
-      const many = Math.max(1, Math.round(L / TAB_EVERY));
-      const room = L - 2 * TAB_END - tab;
-      const tabs = Array.from({ length: many }, (_, j) => TAB_END + tab / 2 + (many === 1 ? room / 2 : (room * j) / (many - 1)));
-      const outline: Pt[] = [[0, 0]];
-      for (const c of tabs) outline.push([c - tab / 2, 0], [c - tab / 2, -T], [c + tab / 2, -T], [c + tab / 2, 0]);
-      outline.push([L, 0]);
-      for (let q = edge.length - 1; q >= 0; q--) outline.push(edge[q]);
-      const tallest = Math.max(...edge.map((p) => p[1]));
-      fins.push({ number, label, from: a, to: b, length: L, outline, profile: edge, tabs, tallest });
-      // The slots through the base: each tab's footprint with `fit` round it.
-      const [hl, hw] = [(tab + s.fit) / 2, (T + s.fit) / 2];
-      const across: Pt = [-dir[1], dir[0]];
-      for (const c of tabs) {
-        const m: Pt = [a[0] + dir[0] * c, a[1] + dir[1] * c];
-        slots.push([
-          [m[0] - dir[0] * hl - across[0] * hw, m[1] - dir[1] * hl - across[1] * hw],
-          [m[0] + dir[0] * hl - across[0] * hw, m[1] + dir[1] * hl - across[1] * hw],
-          [m[0] + dir[0] * hl + across[0] * hw, m[1] + dir[1] * hl + across[1] * hw],
-          [m[0] - dir[0] * hl + across[0] * hw, m[1] - dir[1] * hl + across[1] * hw],
-        ]);
+    topEdge.push(...stretch(from, L));
+    // Tabs: about one every TAB_EVERY mm, spread evenly, clear of the ends — and of the second set's bottom notches.
+    const tab = Math.min(s.tab, L - 2 * TAB_END);
+    const many = Math.max(1, Math.round(L / TAB_EVERY));
+    const room = L - 2 * TAB_END - tab;
+    const wanted = Array.from({ length: many }, (_, j) => TAB_END + tab / 2 + (many === 1 ? room / 2 : (room * j) / (many - 1)));
+    const below = run.set === 1 ? cuts : [];
+    const free = (c: number) => below.every((n) => Math.abs(c - n.x) >= tab / 2 + notchW / 2 + 1);
+    const tabs: number[] = [];
+    for (const c0 of wanted) {
+      let best: number | null = null;
+      for (let d = 0; d <= L; d += 0.5) {
+        for (const c of [c0 - d, c0 + d])
+          if (c >= TAB_END + tab / 2 && c <= L - TAB_END - tab / 2 && free(c) && tabs.every((t) => Math.abs(t - c) >= tab + 2)) {
+            best = c;
+            break;
+          }
+        if (best !== null) break;
       }
-      // Its number on the base, just before its first slot, reading along the fin.
-      const first = tabs[0] - tab / 2 - 1.2;
-      labels.push({ at: [a[0] + dir[0] * first, a[1] + dir[1] * first], text: label, angle: (Math.atan2(dir[1], dir[0]) * 180) / Math.PI });
-    });
+      if (best !== null) tabs.push(best);
+    }
+    tabs.sort((p, q) => p - q);
+    // The bottom edge: tabs down through the base, the second set's notches up.
+    const bottom: Pt[] = [[0, 0]];
+    const marks = [...tabs.map((c) => ({ x: c, tab: true, m: 0 })), ...below.map((n) => ({ x: n.x, tab: false, m: n.m }))].sort((p, q) => p.x - q.x);
+    for (const k of marks)
+      if (k.tab) bottom.push([k.x - tab / 2, 0], [k.x - tab / 2, -T], [k.x + tab / 2, -T], [k.x + tab / 2, 0]);
+      else bottom.push([k.x - notchW / 2, 0], [k.x - notchW / 2, k.m], [k.x + notchW / 2, k.m], [k.x + notchW / 2, 0]);
+    bottom.push([L, 0]);
+    const outline = [...bottom, ...topEdge.slice().reverse()];
+    const tallest = Math.max(...profile.map((p) => p[1]));
+    const to: Pt = [a[0] + dir[0] * L, a[1] + dir[1] * L];
+    fins.push({ number: run.row, label, set: run.set, from: a, to, length: L, outline, profile, tabs, crossings: cuts.map((c) => c.x), tallest });
+    // The slots through the base: each tab's footprint with `fit` round it.
+    const [hl, hw] = [(tab + s.fit) / 2, (T + s.fit) / 2];
+    const across: Pt = [-dir[1], dir[0]];
+    for (const c of tabs) {
+      const m: Pt = [a[0] + dir[0] * c, a[1] + dir[1] * c];
+      slots.push([
+        [m[0] - dir[0] * hl - across[0] * hw, m[1] - dir[1] * hl - across[1] * hw],
+        [m[0] + dir[0] * hl - across[0] * hw, m[1] + dir[1] * hl - across[1] * hw],
+        [m[0] + dir[0] * hl + across[0] * hw, m[1] + dir[1] * hl + across[1] * hw],
+        [m[0] - dir[0] * hl + across[0] * hw, m[1] - dir[1] * hl + across[1] * hw],
+      ]);
+    }
+    // Its number on the base, just before its first slot (or its start), reading along the fin.
+    const first = (tabs.length ? tabs[0] - tab / 2 : 0) - 1.2;
+    labels.push({ at: [a[0] + dir[0] * first, a[1] + dir[1] * first], text: label, angle: (Math.atan2(dir[1], dir[0]) * 180) / Math.PI });
   }
+  fins.sort((p, q) => (p.set ?? 0) - (q.set ?? 0) || p.number - q.number || p.label.localeCompare(q.label));
+  const untabbed = fins.filter((f) => !f.tabs.length).length;
+  if (untabbed) warnings.push(`${untabbed} ${untabbed === 1 ? "fin has" : "fins have"} no room for a tab between the crossings: ${untabbed === 1 ? "it's" : "they're"} held by the fins ${untabbed === 1 ? "it crosses" : "they cross"} (a dab of glue keeps ${untabbed === 1 ? "it" : "them"} down).`);
   if (!fins.length) throw new Error("No fin is long enough to stand: make the island bigger or use fewer fins.");
   if (tooShort) warnings.push(`${tooShort} tiny ${tooShort === 1 ? "sliver" : "slivers"} along the coast ${tooShort === 1 ? "is" : "are"} left out — shorter than ${SHORTEST_FIN} mm, too small to stand in a slot.`);
   const tallest = Math.max(...fins.map((f) => f.tallest));
@@ -413,7 +528,7 @@ export function exaggerationFor(tallest: number, highest: number, scale: number)
  * (furthest first). `turn` spins the island (degrees), `tilt` is how far the eye is above the board (degrees; 90 =
  * straight down). Screen y grows downwards.
  */
-export function sliceView(sl: Slices, turn: number, tilt: number, thickness: number): { base: Pt[][]; coast: Pt[][]; fins: { face: Pt[]; top: Pt[]; label: string }[] } {
+export function sliceView(sl: Slices, turn: number, tilt: number, thickness: number): { base: Pt[][]; coast: Pt[][]; fins: { face: Pt[]; top: Pt[]; label: string; set: 0 | 1 }[] } {
   const [cx, cy] = [sl.width / 2, sl.height / 2];
   const t = (turn * Math.PI) / 180;
   const [ct, st] = [Math.cos(t), Math.sin(t)];
@@ -433,6 +548,21 @@ export function sliceView(sl: Slices, turn: number, tilt: number, thickness: num
   else if (b.kind === "rect") baseLoops = [[[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]];
   else baseLoops = [Array.from({ length: 72 }, (_, i): Pt => [b.cx + b.r * Math.cos((i / 72) * 2 * Math.PI), b.cy + b.r * Math.sin((i / 72) * 2 * Math.PI)])];
   const fins = sl.fins
+    .flatMap((f) => {
+      // Split at its joints, so each stretch between crossings is drawn in its own place in the order.
+      const cuts = [0, ...f.crossings.slice().sort((p, q) => p - q), f.length];
+      const topAt = (x: number) => {
+        const k = f.profile.findIndex((p) => p[0] >= x);
+        if (k <= 0) return f.profile[Math.max(0, k)][1];
+        const [p0, p1] = [f.profile[k - 1], f.profile[k]];
+        return p1[0] === p0[0] ? p1[1] : p0[1] + ((p1[1] - p0[1]) * (x - p0[0])) / (p1[0] - p0[0]);
+      };
+      return cuts.slice(1).map((x1, i) => {
+        const x0 = cuts[i];
+        const inner = f.profile.filter((p) => p[0] > x0 && p[0] < x1);
+        return { ...f, from: f.from, profile: [[x0, topAt(x0)] as Pt, ...inner, [x1, topAt(x1)] as Pt], span: [x0, x1] as [number, number] };
+      });
+    })
     .map((f) => {
       const dir: Pt = [(f.to[0] - f.from[0]) / f.length, (f.to[1] - f.from[1]) / f.length];
       // The fin's face nearer the eye.
@@ -443,11 +573,12 @@ export function sliceView(sl: Slices, turn: number, tilt: number, thickness: num
       const off: Pt = [(across[0] * facing * thickness) / 2, (across[1] * facing * thickness) / 2];
       const along = (x: number): Pt => [f.from[0] + dir[0] * x + off[0], f.from[1] + dir[1] * x + off[1]];
       const top = f.profile.map(([x, z]) => screen(along(x), z));
-      const face = [screen(along(0), 0), ...top, screen(along(f.length), 0)];
-      const depth = flat([(f.from[0] + f.to[0]) / 2, (f.from[1] + f.to[1]) / 2])[1];
-      return { face, top, label: f.label, depth };
+      const face = [screen(along(f.span[0]), 0), ...top, screen(along(f.span[1]), 0)];
+      const mid = (f.span[0] + f.span[1]) / 2;
+      const depth = flat([f.from[0] + dir[0] * mid, f.from[1] + dir[1] * mid])[1];
+      return { face, top, label: f.label, set: f.set, depth };
     })
     .sort((p, q) => q.depth - p.depth)
-    .map(({ face, top, label }) => ({ face, top, label }));
+    .map(({ face, top, label, set }) => ({ face, top, label, set }));
   return { base: baseLoops.map((l) => l.map((p) => screen(p, 0))), coast: sl.coastRings.map((r) => r.map((p) => screen(p, 0))), fins };
 }

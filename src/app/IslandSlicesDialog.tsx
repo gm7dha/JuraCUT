@@ -48,7 +48,7 @@ function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
         <path d={v.coast.map((l) => d(l)).join(" ")} fill="none" stroke="#a37a52" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
         {v.fins.map((f, i) => (
           <g key={i}>
-            <path d={d(f.face)} fill="#ecd3a6" stroke="#9b7246" strokeWidth={0.7} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+            <path d={d(f.face)} fill={f.set ? "#dcbf8e" : "#ecd3a6"} stroke="#9b7246" strokeWidth={0.7} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
             <path d={d(f.top, false)} fill="none" stroke="#7a5230" strokeWidth={1.2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           </g>
         ))}
@@ -171,6 +171,10 @@ export function IslandSlicesDialog() {
               </button>
             ))}
           </div>
+          <label className="check-row" title="A second set of fins square to the first, slotted together where they cross like an egg box's dividers: the coast is outlined from both ways.">
+            <input type="checkbox" checked={spec.crossed} onChange={(e) => set("crossed", e.target.checked)} />
+            Crossed: a second set of fins at right angles, slotted together
+          </label>
           <div className="field-row">
             <Num label="Or any angle" value={spec.angle} onChange={(v) => set("angle", v)} unit="°" min={-180} max={180} hint="Degrees anticlockwise from west–east." />
             <button type="button" className="text-button make-button" onClick={() => set("angle", ((spec.angle + 90 + 180) % 360) - 180)} title="Turn the fins a quarter turn, square to how they run now">

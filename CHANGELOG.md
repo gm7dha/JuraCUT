@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.33 — Island in slices
+## v0.34 — Crossed fins for Island in slices
+
+- **Crossed**: a second set of fins at right angles to the first, slotted together where they cross like the dividers
+  in an egg box. The island is outlined from both ways, so the coastline comes out much more clearly. At every crossing
+  both fins are notched half way — the first set from the top, the second from below — so they slide together and fill
+  the height exactly. Near the coast, a fin that would end right against another stops just short of it instead.
+  Fins are labelled A1, A2… and B1, B2…; tabs keep clear of the joints, and the preview shows the grid with the second
+  set a shade darker.
+
+## v0.33 — Island in slices · commit `d58620f`
 
 - **Island in slices** (in the Design library, under Maps, or search "slices"): a real island as a row of standing
   plywood fins slotted into a base board. Each fin is one slice of the land, its top edge following the hills along
