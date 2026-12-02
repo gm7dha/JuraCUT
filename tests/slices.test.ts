@@ -397,3 +397,76 @@ describe("Coast & Contour's logo and insert-card block on the base", () => {
     expect(plain.info).not.toBeNull();
   });
 });
+
+describe("laying the pieces out on sheets of material", () => {
+  it("puts the base on its own sheet and packs every fin onto fin sheets, inside their edges", async () => {
+    const { sliceOnSheets, SHEET_EDGE } = await import("../src/model/sliceItems");
+    const { itemBox } = await import("../src/model/shapes");
+    const s = { ...spec, base: "rect" as const, name: "Round Island" };
+    const sl = makeSlices(grid, area, s);
+    for (const fins of [[600, 300], [300, 200]] as [number, number][]) {
+      let k = 0;
+      const laid = sliceOnSheets(sl, s, "Round Island", () => `i${k++}`, { base: [600, 300], fins });
+      expect(laid.problems).toEqual([]);
+      const sheets = laid.items.filter((it) => it.sheet);
+      expect(sheets.length).toBe(laid.sheets);
+      expect(laid.sheets).toBe(1 + laid.finSheets);
+      // Every fin is there once, each piece inside its own sheet's edges and in its group.
+      expect(laid.items.filter((it) => it.kind === "shape" && / — fin [^ ]+$/.test(it.name)).length).toBe(sl.fins.length);
+      for (const sh of sheets) {
+        const sb = itemBox(sh)!;
+        const members = laid.items.filter((it) => it.group === sh.group && !it.sheet);
+        expect(members.length).toBeGreaterThan(0);
+        for (const it of members) {
+          const b = itemBox(it)!;
+          expect(b[0]).toBeGreaterThanOrEqual(sb[0] + SHEET_EDGE - 0.6);
+          expect(b[1]).toBeGreaterThanOrEqual(sb[1] + SHEET_EDGE - 0.6);
+          expect(b[2]).toBeLessThanOrEqual(sb[2] - SHEET_EDGE + 0.6);
+          expect(b[3]).toBeLessThanOrEqual(sb[3] - SHEET_EDGE + 0.6);
+        }
+      }
+      // The base sheet holds the base and nothing else.
+      expect(laid.items.filter((it) => it.group === sheets[0].group && it.name.endsWith("— base")).length).toBe(1);
+      expect(laid.items.some((it) => it.group === sheets[0].group && / — fin /.test(it.name))).toBe(false);
+    }
+    // Smaller fin sheets take more of them.
+    let k = 0;
+    const big = sliceOnSheets(sl, s, "R", () => `a${k++}`, { base: [600, 300], fins: [600, 300] }).finSheets;
+    const small = sliceOnSheets(sl, s, "R", () => `b${k++}`, { base: [600, 300], fins: [250, 150] }).finSheets;
+    expect(small).toBeGreaterThan(big);
+  });
+  it("turns the base when that's what fits, and says when something is too big", async () => {
+    const { sliceOnSheets } = await import("../src/model/sliceItems");
+    const s = { ...spec, base: "rect" as const, name: "" };
+    const sl = makeSlices(grid, area, s);
+    const b = sl.base.kind === "rect" ? sl.base : null;
+    if (!b) throw new Error("rect");
+    let k = 0;
+    // A sheet only big enough with the base turned a quarter turn.
+    const turned = sliceOnSheets(sl, s, "R", () => `c${k++}`, { base: [b.h + 12, b.w + 12], fins: [600, 300] });
+    expect(turned.problems).toEqual([]);
+    const small = sliceOnSheets(sl, s, "R", () => `d${k++}`, { base: [100, 100], fins: [60, 60] });
+    expect(small.problems.some((p) => /bigger than the base sheet/.test(p))).toBe(true);
+    expect(small.problems.some((p) => /too long for a 60 × 60 mm sheet/.test(p))).toBe(true);
+  });
+  it("never cuts a sheet's outline, and exports a sheet's pieces where they sit on it", async () => {
+    const { sliceOnSheets } = await import("../src/model/sliceItems");
+    const { makeSheet, laserPaths } = await import("../src/laser/sheet");
+    const { itemBox } = await import("../src/model/shapes");
+    const { newDocument, parseDocument, serializeDocument } = await import("../src/model/document");
+    const s = { ...spec, base: "rect" as const, name: "" };
+    const sl = makeSlices(grid, area, s);
+    let k = 0;
+    const laid = sliceOnSheets(sl, s, "R", () => `e${k++}`, { base: [600, 300], fins: [400, 250] });
+    const sheet2 = laid.items.filter((it) => it.sheet)[1];
+    const onIt = laid.items.filter((it) => it.group === sheet2.group);
+    expect(laserPaths([sheet2])).toEqual([]);
+    const doc = { ...newDocument(), items: laid.items };
+    const out = makeSheet(doc, { items: onIt, sheetBox: itemBox(sheet2)! });
+    expect(out.size[0]).toBeCloseTo(400, 6);
+    expect(out.size[1]).toBeCloseTo(250, 6);
+    // Saved and opened again, the sheet is still a sheet.
+    const back = parseDocument(JSON.parse(serializeDocument(doc)));
+    expect(back!.items.filter((it) => it.sheet).length).toBe(laid.sheets);
+  });
+});

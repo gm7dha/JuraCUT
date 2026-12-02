@@ -45,6 +45,11 @@ interface ItemBase {
   group?: string;
   /** Locked shapes can't be picked or moved on the bed (only from the shapes list). */
   locked?: boolean;
+  /**
+   * A sheet of material's outline (Island in slices lays its pieces out on sheets): drawn dashed on the bed, never
+   * cut or engraved; Export can place the shapes on it where they sit on the sheet.
+   */
+  sheet?: boolean;
   /** Holding tabs: so many small uncut gaps in each closed cut line, so the piece stays in the sheet until snapped out. */
   tabs?: number;
   /** How wide each tab is (mm; missing = `DEFAULT_TAB_WIDTH`). */

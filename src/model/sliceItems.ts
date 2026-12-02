@@ -6,7 +6,8 @@
 import type { Pt } from "../geometry/segments";
 import { inRows } from "../library/kit";
 import type { Slices, SliceSpec } from "../terrain/slices";
-import { makeCircle, makeRect, makeShape, makeText, movedItem, rotatedItemAbout } from "./shapes";
+import { packPieces } from "../geometry/pack";
+import { itemBox, itemOutlines, makeCircle, makeRect, makeShape, makeText, movedItem, rotatedItemAbout } from "./shapes";
 import type { Item, Outline } from "./types";
 
 const loop = (pts: Pt[]): Outline => ({ closed: true, segments: pts.map((p, i) => ({ kind: "line" as const, from: p, to: pts[(i + 1) % pts.length] })) });
@@ -15,6 +16,11 @@ const loop = (pts: Pt[]): Outline => ({ closed: true, segments: pts.map((p, i) =
 export const finNumberSize = (lift: number) => (lift >= 3.6 ? Math.min(3, lift - 1.2) : 0);
 
 export function sliceItems(sl: Slices, s: SliceSpec, name: string, freshId: () => string, bedWidth = 600, corner: [number, number] = [10, 10]): Item[] {
+  return inRows(slicePieces(sl, s, name, freshId), 4, Math.max(100, bedWidth - 20)).map((it) => movedItem(it, corner[0], corner[1]));
+}
+
+/** Every piece (the base first, then each fin), each its own group of shapes, where the maths put them. */
+export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () => string): Item[][] {
   const label = name.trim() || "Island";
   const baseGroup = freshId();
   const base: Item[] = [];
@@ -66,5 +72,104 @@ export function sliceItems(sl: Slices, s: SliceSpec, name: string, freshId: () =
     if (s.numbers && size && x + wide < f.length - 1) fin.push({ ...makeText(freshId(), x, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
     pieces.push(fin.map((it) => ({ ...it, group })));
   }
-  return inRows(pieces, 4, Math.max(100, bedWidth - 20)).map((it) => movedItem(it, corner[0], corner[1]));
+  return pieces;
 }
+
+/** The sizes of the material (mm, width × height as it lies on the bed): the base board's, and the sheets the fins are cut from. */
+export interface SliceSheets {
+  base: [number, number];
+  fins: [number, number];
+}
+
+/** Room kept clear round a sheet's edges, and between pieces (mm). */
+export const SHEET_EDGE = 5;
+export const SHEET_GAP = 3;
+/** Space between the sheets as they're laid out on the bed view (mm). */
+const SHEET_SPACE = 30;
+
+export interface OnSheets {
+  items: Item[];
+  /** How many sheets: the base's, then the fins'. */
+  sheets: number;
+  finSheets: number;
+  /** What doesn't fit (a base bigger than its sheet, a fin longer than a sheet). */
+  problems: string[];
+}
+
+/**
+ * The pieces laid out on sheets of material: the base on a sheet of its own (turned a quarter turn if that's what
+ * fits), the fins packed tightly onto as many fin sheets as they need. Each sheet is one group with a dashed outline
+ * (a `sheet` shape, never cut), so a click picks a whole sheet and Export places it as on the material. The first sheet
+ * sits on the bed's corner; the others above it.
+ */
+export function sliceOnSheets(sl: Slices, s: SliceSpec, name: string, freshId: () => string, sizes: SliceSheets): OnSheets {
+  const label = name.trim() || "Island";
+  const [base, ...fins] = slicePieces(sl, s, name, freshId);
+  const problems: string[] = [];
+  const out: Item[] = [];
+  let y = 0;
+  let count = 0;
+  const box = (items: Item[]) => {
+    const bs = items.map(itemBox).filter((b): b is [number, number, number, number] => !!b);
+    return [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))] as [number, number, number, number];
+  };
+  const sheet = (w: number, h: number, what: string, pieces: Item[][]) => {
+    count++;
+    const group = freshId();
+    out.push({ ...makeRect(freshId(), 0, y, w, h), name: `${label} — sheet ${count}: ${what} (${round(w)} × ${round(h)} mm)`, sheet: true, op: "score", group });
+    for (const p of pieces) for (const it of p) out.push({ ...it, group });
+    y += h + SHEET_SPACE;
+  };
+  // The base: as it is, or turned a quarter turn, whichever fits (else as it is, with a problem).
+  const [bw, bh] = sizes.base;
+  const room = (w: number, h: number) => w <= bw - 2 * SHEET_EDGE + 1e-6 && h <= bh - 2 * SHEET_EDGE + 1e-6;
+  let b = box(base);
+  let placed = base;
+  if (!room(b[2] - b[0], b[3] - b[1])) {
+    const c: Pt = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    const turned = base.map((it) => rotatedItemAbout(it, 90, c));
+    const t = box(turned);
+    if (room(t[2] - t[0], t[3] - t[1])) [placed, b] = [turned, t];
+    else problems.push(`The base (${round(b[2] - b[0])} × ${round(b[3] - b[1])} mm) is bigger than the base sheet (${round(bw)} × ${round(bh)} mm): use a bigger sheet or make the island smaller.`);
+  }
+  sheet(bw, bh, "base", [placed.map((it) => movedItem(it, SHEET_EDGE - b[0], y + SHEET_EDGE - b[1]))]);
+  // The fins: packed onto sheet after sheet until every one is placed.
+  const [fw, fh] = sizes.fins;
+  let left = fins.map((members, i) => ({ id: String(i), members }));
+  let finSheets = 0;
+  while (left.length) {
+    const result = packPieces(
+      left.map((p) => ({ id: p.id, outlines: p.members.flatMap((m) => itemOutlines(m)) })),
+      [fw, fh],
+      { gap: SHEET_GAP, turns: true, cell: 1, margin: SHEET_EDGE },
+    );
+    if (!result.places.length) {
+      // Nothing more fits even on an empty sheet: these fins are longer than a sheet.
+      const names = left.map((p) => p.members.find((it) => it.kind === "shape")?.name.replace(/^.*— fin /, "") ?? "?");
+      problems.push(`${names.length === 1 ? `Fin ${names[0]} is` : `Fins ${names.join(", ")} are`} too long for a ${round(fw)} × ${round(fh)} mm sheet: ${names.length === 1 ? "it's" : "they're"} put beside the sheets. Use bigger sheets, or make the island smaller.`);
+      let x = 0;
+      for (const p of left) {
+        const pb = box(p.members);
+        out.push(...p.members.map((it) => movedItem(it, x - pb[0], y - pb[1])));
+        x += pb[2] - pb[0] + SHEET_GAP;
+      }
+      break;
+    }
+    const byId = new Map(left.map((p) => [p.id, p.members]));
+    const pieces: Item[][] = [];
+    for (const place of result.places) {
+      const members = byId.get(place.id)!;
+      const pb = box(members);
+      const turned = place.turns ? members.map((m) => rotatedItemAbout(m, 90 * place.turns, [(pb[0] + pb[2]) / 2, (pb[1] + pb[3]) / 2])) : members;
+      const tb = box(turned);
+      pieces.push(turned.map((m) => movedItem(m, place.x - tb[0], y + place.y - tb[1])));
+    }
+    finSheets++;
+    sheet(fw, fh, `fins ${finSheets}`, pieces);
+    const placedIds = new Set(result.places.map((p) => p.id));
+    left = left.filter((p) => !placedIds.has(p.id));
+  }
+  return { items: out, sheets: count, finSheets, problems };
+}
+
+const round = (v: number) => Math.round(v * 10) / 10;

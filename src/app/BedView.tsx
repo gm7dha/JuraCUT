@@ -704,6 +704,12 @@ export function BedView() {
                   <path d={d} fill="none" stroke="var(--ink-3)" strokeWidth={px} strokeDasharray={`${3 * px} ${3 * px}`} />
                 </g>
               );
+            if (item.sheet)
+              return (
+                <g key={item.id} className={`shape sheet-outline${selected ? " selected" : ""}`}>
+                  <path d={d} fill="none" stroke="var(--ink-3)" strokeWidth={1.25 * px} strokeDasharray={`${8 * px} ${5 * px}`} />
+                </g>
+              );
             const colour = opColour(item.op, dark);
             const engrave = item.op === "engrave";
             return (

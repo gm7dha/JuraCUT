@@ -105,6 +105,7 @@ function parseItem(v: unknown, taken: Set<string>): Item | null {
     ...(it.hidden === true ? { hidden: true } : {}),
     ...(typeof it.group === "string" && it.group ? { group: it.group.slice(0, 40) } : {}),
     ...(it.locked === true ? { locked: true } : {}),
+    ...(it.sheet === true ? { sheet: true } : {}),
     ...(num(it.tabs) >= 1 ? { tabs: Math.round(Math.min(MOST_TABS, num(it.tabs))) } : {}),
     ...(num(it.tabWidth) > 0 ? { tabWidth: Math.min(20, num(it.tabWidth)) } : {}),
   };

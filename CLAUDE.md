@@ -194,6 +194,14 @@
   bottom strip max(logo, card × `CARD_SCALE` 0.75) + 2·pad, logo bottom right, card bottom left (base widened to fit),
   no name/details text, the compass in the top corner further from the coast (`COMPASS_R` 7; top raised if both are
   near it); `Slices.brand` → sliceItems' engraved "Coast & Contour logo" and "island card" shapes.
+- v0.39 sheets of material: `Item.sheet` (base field, parsed; a material outline — BedView draws it dashed, `laserPaths`
+  and `offBed` skip it, OpChips don't count it); `SheetOptions.sheetBox` (makeSheet's box = the sheet). sliceItems.ts
+  `slicePieces` (the pieces, base first), `sliceOnSheets(sl, s, name, freshId, {base, fins})` → base on sheet 1 (turned 90°
+  if only that fits), fins by `packPieces` (gap `SHEET_GAP` 3, margin `SHEET_EDGE` 5, quarter turns) sheet after sheet; each
+  sheet one group with its `sheet` rect (named "<island> — sheet N: …"), sheet 1 at (0, 0), the rest above it; `problems`
+  (too big base / too long fins — put beside). Dialog "Your material" (localStorage `juracut.slicesSheets`, on by
+  default, sizes default to the bed). ExportDialog: exactly one sheet among the shapes exported → "Lay it out as on …"
+  (sheetBox; name "— sheet N"); several sheets with Everything → a note to export one at a time.
 - Mountain puzzle: there is none here. A layered laser version lived here in v0.8–v0.11.1 and was taken out at the
   owner's request (v0.12); the mountain puzzle is JuraCAD's, 3D printed only. Don't bring it back unless asked.
 - Handles, clipboard, menu (v0.13): `src/model/resize.ts` (pure: `scaledItem` — rects stay rects when square to the bed

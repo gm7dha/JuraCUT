@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.38 — Coast & Contour branding on the base
+## v0.39 — Lay Island in slices out on your sheets of material
+
+- **Your material** (Island in slices): give the size of the board the base is cut from and of the sheets the fins are
+  cut from. The base goes on a sheet of its own (turned a quarter turn if that's what fits) and the fins are packed
+  tightly onto as many fin sheets as they need. The window says how many sheets it takes, and warns when the base or a
+  fin is too big for its sheet, or a sheet too big for the laser. The sizes are remembered in this browser.
+- Each sheet is drawn on the bed as a dashed outline (never cut) and its pieces are grouped with it, so one click picks a
+  whole sheet. **Export › Selected** then offers "Lay it out as on sheet N": the file is the whole sheet, each piece where it
+  sits on your material, and the file name says which sheet it is.
+
+## v0.38 — Coast & Contour branding on the base · commit `89c87a0`
 
 - **Coast & Contour logo and insert-card details** (Island in slices, rectangular base): for the 13 isles in the
   Coast & Contour range, the base now carries the BX4 box logo at its full 110 mm in the bottom right, and the island
