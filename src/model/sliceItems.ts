@@ -30,7 +30,8 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
   else base.push(makeShape(freshId(), `${label} — base`, b.loops.map(loop)));
   base.push(makeShape(freshId(), `${label} — slots`, sl.slots.map(loop)));
   if (s.coastOnBase) base.push({ ...makeShape(freshId(), `${label} — coast`, sl.coastRings.map(loop)), op: "score" });
-  if (s.numbers)
+  // Keyed fins need no number: only the ones that couldn't be keyed are numbered (labels holds just those).
+  if (s.numbers || s.keyed)
     for (const l of sl.labels) {
       // Centred across the fin's line, reading along it, ending just before its first slot.
       const size = 2.5;
@@ -71,7 +72,7 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
     const keep = (s.thickness + s.fit) / 2 + 0.6;
     let x = 1.2;
     while (x + wide < f.length - 1 && f.crossings.some((c) => c + keep > x && c - keep < x + wide)) x += 0.5;
-    if (s.numbers && size && x + wide < f.length - 1) fin.push({ ...makeText(freshId(), x, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
+    if ((s.keyed ? !f.keyed : s.numbers) && size && x + wide < f.length - 1) fin.push({ ...makeText(freshId(), x, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
     pieces.push(fin.map((it) => ({ ...it, group })));
   }
   return pieces;

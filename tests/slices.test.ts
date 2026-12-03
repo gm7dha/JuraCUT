@@ -507,3 +507,78 @@ describe("laying the pieces out on sheets of material", () => {
     expect(back!.items.filter((it) => it.sheet).length).toBe(laid.sheets);
   });
 });
+
+import { fitsWrongly } from "../src/terrain/finKeys";
+
+describe("keyed tabs on a real board", () => {
+  for (const crossed of [false, true]) {
+    it(`makes each fin fit only its own slots, the right way round (${crossed ? "crossed" : "one set"}), so they need no numbers`, async () => {
+      const s = { ...spec, keyed: true, crossed, numbers: false };
+      const sl = makeSlices(grid, area, s);
+      const fit = s.fit;
+      // The slots as cut in the base, sorted into rows along each fin's line (worked out from the shapes alone).
+      const rows = new Map<string, { x: number; v: number }[]>();
+      const lineOf = (f: (typeof sl.fins)[number]) => {
+        const L = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
+        const dir: Pt = [(f.to[0] - f.from[0]) / L, (f.to[1] - f.from[1]) / L];
+        return { dir, key: `${f.set}:${f.number}` };
+      };
+      for (const slot of sl.slots) {
+        const c: Pt = [slot.reduce((a, p) => a + p[0], 0) / 4, slot.reduce((a, p) => a + p[1], 0) / 4];
+        const f = sl.fins.find((g) => {
+          const { dir } = lineOf(g);
+          const off = (c[0] - g.from[0]) * -dir[1] + (c[1] - g.from[1]) * dir[0];
+          const along = (c[0] - g.from[0]) * dir[0] + (c[1] - g.from[1]) * dir[1];
+          return Math.abs(off) < 0.01 && along > 0 && along < g.length;
+        })!;
+        const { dir, key } = lineOf(f);
+        const lens = [0, 1, 2, 3].map((k) => {
+          const [p, q] = [slot[k], slot[(k + 1) % 4]];
+          return Math.abs((q[0] - p[0]) * dir[0] + (q[1] - p[1]) * dir[1]);
+        });
+        rows.set(key, [...(rows.get(key) ?? []), { x: c[0] * dir[0] + c[1] * dir[1], v: Math.max(...lens) - fit }]);
+      }
+      let keyed = 0;
+      for (const f of sl.fins) {
+        // The fin's tabs as cut: matching its slots' sizes.
+        expect(f.tabWidths.length).toBe(f.tabs.length);
+        if (!f.keyed) continue;
+        keyed++;
+        const { dir, key } = lineOf(f);
+        const tabs = f.tabs.map((c, k) => ({ c, w: f.tabWidths[k] }));
+        const home = f.from[0] * dir[0] + f.from[1] * dir[1];
+        for (const [line, row] of rows) {
+          if (crossed || keyed > 6) {
+            // The exact check (tested against brute force in tests/finKeys); brute force for the first few only, as all of
+            // them would take minutes.
+            expect(fitsWrongly(tabs, f.length, row, fit, line === key ? home : null), `fin ${f.label} into row ${line}`).toBe(false);
+            continue;
+          }
+          const turnedToo = (shift: number, turned: boolean) =>
+            tabs.every((t) => {
+              const c = shift + (turned ? f.length - t.c : t.c);
+              return row.some((m) => c - t.w / 2 >= m.x - (m.v + fit + 0.4) / 2 - 1e-6 && c + t.w / 2 <= m.x + (m.v + fit + 0.4) / 2 + 1e-6);
+            });
+          const xs = row.map((m) => m.x);
+          for (const turned of [false, true])
+            for (let shift = Math.min(...xs) - f.length - 10; shift <= Math.max(...xs) + 10; shift += 0.1) {
+              if (!turned && line === key && Math.abs(shift - home) <= fit + 0.4) continue;
+              expect(turnedToo(shift, turned), `fin ${f.label} into row ${line}${turned ? " turned round" : ""} at ${shift.toFixed(2)}`).toBe(false);
+            }
+        }
+      }
+      // Every fin with room for two tabs of the usual sizes is keyed, on this round (symmetrical, so hard) island; the
+      // rest — slivers with room for one tab, and crossed fins whose foot is all joints — keep their numbers.
+      for (const f of sl.fins) if (!f.keyed) expect(f.tabs.length < 2 || f.length < 30, `fin ${f.label} (${f.length.toFixed(0)} mm, ${f.tabs.length} tabs)`).toBe(true);
+      expect(keyed).toBeGreaterThan(crossed ? 25 : 30);
+      const { sliceItems } = await import("../src/model/sliceItems");
+      let k = 0;
+      const items = sliceItems(sl, s, "Round Isle", () => `i${k++}`, 600);
+      const numbered = items.filter((it) => / — fin \S+ number$/.test(it.name)).length;
+      const unkeyed = sl.fins.filter((f) => !f.keyed);
+      expect(numbered).toBeLessThanOrEqual(unkeyed.length);
+      expect(sl.labels.length).toBe(unkeyed.length);
+
+    });
+  }
+});

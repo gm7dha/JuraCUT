@@ -199,6 +199,14 @@
   base: name (× `NAME_SCALE` 3) over info (× `INFO_SCALE` 2), centred under the island; the logo top left, `LOGO_HIGH` × `COMPASS_R`
   tall (convert.py keeps only what lies above its lower full-width rule — no island name), the north arrow always top right; the top raised until the coast is 2 mm clear under both. `Slices.brand`
   {name, info, logo} → items "— island name", "— island details", "— Coast & Contour logo".
+- v0.43 keyed tabs: `SliceSpec.keyed` (missing = off, tabs as before; the dialog starts it on and hides the numbers
+  tick). Pure `src/terrain/finKeys.ts`: 1D per line — `slides` (where every tab lies in a slot, `SQUEEZE` 0.4 mm of
+  forgiveness), `fitsWrongly` (another row, own row slid, or turned end for end), `keyTabs` (longest first; usual
+  layout, then up to `TRIES` seeded random sizes `tab + WIDTH_STEPS` and places; each must fit nowhere else and no keyed
+  fin may then fit its row; a final pass un-keys any that still do). makeSlices works out every fin's usual tabs
+  (`KeyFin`: line = set:row, start along it, `free`) before building; `Fin.tabWidths`/`keyed`; slots per tab width;
+  `labels` only for unkeyed fins, and sliceItems numbers only those. Short fins (one tab) and crossed set-1 fins with no
+  room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
 - v0.42: `BrandArt` {logo, name, info, outline}: `name` = the BX3 logo's bottom line (the full isle name in the logos'
   bold capitals, at the box's 6.5 mm), `info` = the "peak" insert card's details line, `outline` = that card's island
   outline (convert.py). On the base: name (× `NAME_SCALE` 1) with `withDashes` (`DASH` shares of its height), info

@@ -6,6 +6,7 @@
  * Board coordinates are mm, x right (east), y up (north). A fin is cut flat: x along it, y up from the board's surface,
  * its tabs reaching down through the base's slots.
  */
+import { keyTabs, type KeyFin } from "./finKeys";
 import { pathPoints, pointInPolygon, type Pt, type Segment } from "../geometry/segments";
 import { heightAt, type HeightGrid } from "./elevation";
 import { distanceTransform, fillEnclosed, keepLand, onlyCells, stretches, type IslandLand } from "./islandLand";
@@ -63,6 +64,11 @@ export interface SliceSpec {
   crossed: boolean;
   /** Engrave each fin's number on it and beside its slots, so they go back in the right order. */
   numbers: boolean;
+  /**
+   * Keyed tabs (missing = no): each fin's tabs get their own sizes and places so it goes into its own slots only, the
+   * right way round — then no numbers are needed. A fin that can't be keyed (room for one tab only) is numbered anyway.
+   */
+  keyed?: boolean;
   /**
    * A rectangular base also gets a line of details under the name — where it is, its highest point and how much the
    * heights are stretched — and a north arrow (missing = no).
@@ -130,6 +136,10 @@ export interface Fin {
   profile: Pt[];
   /** The middles of its tabs, mm along it. */
   tabs: number[];
+  /** Each tab's size along the fin (mm), in the same order. */
+  tabWidths: number[];
+  /** Keyed tabs that fit only its own slots, the right way round (so it needs no number). */
+  keyed: boolean;
   /** Which set (crossed fins): 0 the first, notched from the top where they cross; 1 the second, notched from below. */
   set: 0 | 1;
   /** Where other fins cross it (mm along it). */
@@ -508,10 +518,42 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     notches.set(c.q, [...(notches.get(c.q) ?? []), { x: y, m }]);
   }
 
+  // Each fin's tabs: about one every TAB_EVERY mm, spread evenly, clear of the ends — and of the second set's bottom
+  // notches; keyed, each fin's sizes and places are then varied until it fits only its own slots.
+  const keyFins: KeyFin[] = [];
+  for (const f of built.values()) {
+    const { run, L, a } = f;
+    const cuts = notches.get(run) ?? [];
+    const tab = Math.min(s.tab, L - 2 * TAB_END);
+    const many = Math.max(1, Math.round(L / TAB_EVERY));
+    const room = L - 2 * TAB_END - tab;
+    const wanted = Array.from({ length: many }, (_, j) => TAB_END + tab / 2 + (many === 1 ? room / 2 : (room * j) / (many - 1)));
+    const below = run.set === 1 ? cuts : [];
+    const free = (c: number, w: number) => c - w / 2 >= TAB_END - 1e-9 && c + w / 2 <= L - TAB_END + 1e-9 && below.every((n) => Math.abs(c - n.x) >= w / 2 + notchW / 2 + 1);
+    const tabs: number[] = [];
+    for (const c0 of wanted) {
+      let best: number | null = null;
+      for (let d = 0; d <= L; d += 0.5) {
+        for (const c of [c0 - d, c0 + d])
+          if (free(c, tab) && tabs.every((t) => Math.abs(t - c) >= tab + 2)) {
+            best = c;
+            break;
+          }
+        if (best !== null) break;
+      }
+      if (best !== null) tabs.push(best);
+    }
+    tabs.sort((p, q) => p - q);
+    keyFins.push({ line: `${run.set}:${run.row}`, start: a[0] * run.dir[0] + a[1] * run.dir[1], length: L, tab, wanted: tabs, free });
+  }
+  const keyed = s.keyed ? keyTabs(keyFins, s.fit) : keyFins.map((k) => ({ tabs: k.wanted.map((c) => ({ c, w: k.tab })), unique: false }));
+
   const fins: Fin[] = [];
   const slots: Pt[][] = [];
   const labels: Slices["labels"] = [];
+  let finAt = -1;
   for (const f of built.values()) {
+    finAt++;
     const { run, L, a, step, hgt } = f;
     const dir = run.dir;
     const prefix = s.crossed ? (run.set ? "B" : "A") : "";
@@ -532,42 +574,26 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
       from = c.x + notchW / 2;
     }
     topEdge.push(...stretch(from, L));
-    // Tabs: about one every TAB_EVERY mm, spread evenly, clear of the ends — and of the second set's bottom notches.
-    const tab = Math.min(s.tab, L - 2 * TAB_END);
-    const many = Math.max(1, Math.round(L / TAB_EVERY));
-    const room = L - 2 * TAB_END - tab;
-    const wanted = Array.from({ length: many }, (_, j) => TAB_END + tab / 2 + (many === 1 ? room / 2 : (room * j) / (many - 1)));
+    const own = keyed[finAt];
+    const tabs = own.tabs.map((t) => t.c);
+    const widths = own.tabs.map((t) => t.w);
     const below = run.set === 1 ? cuts : [];
-    const free = (c: number) => below.every((n) => Math.abs(c - n.x) >= tab / 2 + notchW / 2 + 1);
-    const tabs: number[] = [];
-    for (const c0 of wanted) {
-      let best: number | null = null;
-      for (let d = 0; d <= L; d += 0.5) {
-        for (const c of [c0 - d, c0 + d])
-          if (c >= TAB_END + tab / 2 && c <= L - TAB_END - tab / 2 && free(c) && tabs.every((t) => Math.abs(t - c) >= tab + 2)) {
-            best = c;
-            break;
-          }
-        if (best !== null) break;
-      }
-      if (best !== null) tabs.push(best);
-    }
-    tabs.sort((p, q) => p - q);
     // The bottom edge: tabs down through the base, the second set's notches up.
     const bottom: Pt[] = [[0, 0]];
-    const marks = [...tabs.map((c) => ({ x: c, tab: true, m: 0 })), ...below.map((n) => ({ x: n.x, tab: false, m: n.m }))].sort((p, q) => p.x - q.x);
+    const marks = [...own.tabs.map((t) => ({ x: t.c, tab: true, m: 0, w: t.w })), ...below.map((n) => ({ x: n.x, tab: false, m: n.m, w: 0 }))].sort((p, q) => p.x - q.x);
     for (const k of marks)
-      if (k.tab) bottom.push([k.x - tab / 2, 0], [k.x - tab / 2, -T], [k.x + tab / 2, -T], [k.x + tab / 2, 0]);
+      if (k.tab) bottom.push([k.x - k.w / 2, 0], [k.x - k.w / 2, -T], [k.x + k.w / 2, -T], [k.x + k.w / 2, 0]);
       else bottom.push([k.x - notchW / 2, 0], [k.x - notchW / 2, k.m], [k.x + notchW / 2, k.m], [k.x + notchW / 2, 0]);
     bottom.push([L, 0]);
     const outline = [...bottom, ...topEdge.slice().reverse()];
     const tallest = Math.max(...profile.map((p) => p[1]));
     const to: Pt = [a[0] + dir[0] * L, a[1] + dir[1] * L];
-    fins.push({ number: run.row, label, set: run.set, from: a, to, length: L, outline, profile, tabs, crossings: cuts.map((c) => c.x), tallest });
+    fins.push({ number: run.row, label, set: run.set, from: a, to, length: L, outline, profile, tabs, tabWidths: widths, keyed: own.unique, crossings: cuts.map((c) => c.x), tallest });
     // The slots through the base: each tab's footprint with `fit` round it.
-    const [hl, hw] = [(tab + s.fit) / 2, (T + s.fit) / 2];
+    const hw = (T + s.fit) / 2;
     const across: Pt = [-dir[1], dir[0]];
-    for (const c of tabs) {
+    for (const [k, c] of tabs.entries()) {
+      const hl = (widths[k] + s.fit) / 2;
       const m: Pt = [a[0] + dir[0] * c, a[1] + dir[1] * c];
       slots.push([
         [m[0] - dir[0] * hl - across[0] * hw, m[1] - dir[1] * hl - across[1] * hw],
@@ -576,9 +602,10 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
         [m[0] - dir[0] * hl + across[0] * hw, m[1] - dir[1] * hl + across[1] * hw],
       ]);
     }
-    // Its number on the base, just before its first slot (or its start), reading along the fin.
-    const first = (tabs.length ? tabs[0] - tab / 2 : 0) - 1.2;
-    labels.push({ at: [a[0] + dir[0] * first, a[1] + dir[1] * first], text: label, angle: (Math.atan2(dir[1], dir[0]) * 180) / Math.PI });
+    // Its number on the base, just before its first slot (or its start), reading along the fin — keyed, only when it
+    // couldn't be told apart by its tabs.
+    const first = (tabs.length ? tabs[0] - widths[0] / 2 : 0) - 1.2;
+    if (!s.keyed || !own.unique) labels.push({ at: [a[0] + dir[0] * first, a[1] + dir[1] * first], text: label, angle: (Math.atan2(dir[1], dir[0]) * 180) / Math.PI });
   }
   fins.sort((p, q) => (p.set ?? 0) - (q.set ?? 0) || p.number - q.number || p.label.localeCompare(q.label));
   const untabbed = fins.filter((f) => !f.tabs.length).length;
@@ -586,7 +613,9 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   if (!fins.length) throw new Error("No fin is long enough to stand: make the island bigger or use fewer fins.");
   if (tooShort) warnings.push(`${tooShort} tiny ${tooShort === 1 ? "sliver" : "slivers"} along the coast ${tooShort === 1 ? "is" : "are"} left out — shorter than ${SHORTEST_FIN} mm, too small to stand in a slot.`);
   const tallest = Math.max(...fins.map((f) => f.tallest));
-  if (s.numbers && s.lift < 3.6) warnings.push("The fins' numbers need at least 3.6 mm of height at the coast: raise the height at sea level, or turn the numbers off.");
+  const unkeyed = s.keyed ? fins.filter((f) => !f.keyed).length : 0;
+  if (unkeyed) warnings.push(`${unkeyed} ${unkeyed === 1 ? "fin is" : "fins are"} too short for two tabs of their own (or couldn't be told apart), so ${unkeyed === 1 ? "it keeps its number" : "they keep their numbers"}, on the fin and beside ${unkeyed === 1 ? "its" : "their"} slots.`);
+  if ((s.numbers || unkeyed) && s.lift < 3.6) warnings.push("The fins' numbers need at least 3.6 mm of height at the coast: raise the height at sea level, or turn the numbers off.");
 
   // The base.
   let base: Slices["base"];
