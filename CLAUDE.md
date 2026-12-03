@@ -196,9 +196,9 @@
   near it); `Slices.brand` → sliceItems' engraved "Coast & Contour logo" and "island card" shapes.
 - v0.40: `BrandArt` is now {logo, name, info} — the card's island outline is left out; `name` = the card's name line, `info` =
   its two lines below (convert.py drops the tallest path of the card block and sorts the rest top first). The branded rect
-  base stacks name (× `NAME_SCALE` 3), info (× `INFO_SCALE` 2) and the logo (`LOGO_WIDTH` 40 mm) centred under the island,
-  bottom up logo, info, name; `Slices.brand` {name, info, logo} → items "— island name", "— island details", "— Coast &
-  Contour logo".
+  base: name (× `NAME_SCALE` 3) over info (× `INFO_SCALE` 2), centred under the island; the logo top left, `LOGO_HIGH` × `COMPASS_R`
+  tall (convert.py keeps only what lies above its lower full-width rule — no island name), the north arrow always top right; the top raised until the coast is 2 mm clear under both. `Slices.brand`
+  {name, info, logo} → items "— island name", "— island details", "— Coast & Contour logo".
 - v0.39 sheets of material: `Item.sheet` (base field, parsed; a material outline — BedView draws it dashed, `laserPaths`
   and `offBed` skip it, OpChips don't count it); `SheetOptions.sheetBox` (makeSheet's box = the sheet). sliceItems.ts
   `slicePieces` (the pieces, base first), `sliceOnSheets(sl, s, name, freshId, {base, fins})` → base on sheet 1 (turned 90°

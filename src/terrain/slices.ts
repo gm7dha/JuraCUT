@@ -618,37 +618,38 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
         }
     const back = (u: number, v: number): Pt => [u * c - v * sn, u * sn + v * c];
     if (branded) {
-      // Coast & Contour's own, centred under the island: the island's name as on its insert card, the card's position and
-      // highest-point lines smaller below it, then the box's logo, small, at the bottom; the north arrow in whichever top
-      // corner is further from the coast.
+      // Coast & Contour's own: the box's logo in the top left corner, as tall as the north arrow in the top right; under
+      // the island, centred, its name as on the insert card with the card's position and highest-point lines smaller below.
       const pad = Math.max(4, Math.min(m, 8));
+      const r = COMPASS_R;
       const nameArt = placedArt(branded.name, NAME_SCALE);
       const infoArt = placedArt(branded.info, INFO_SCALE);
-      const logo = placedArt(branded.logo, LOGO_WIDTH / placedArt(branded.logo, 1).w);
-      const strip = pad + logo.h + LOGO_GAP + infoArt.h + INFO_GAP + nameArt.h + pad;
-      const need = Math.max(nameArt.w, infoArt.w, logo.w) + 2 * pad - 2 * m;
+      const logo = placedArt(branded.logo, (LOGO_HIGH * r) / placedArt(branded.logo, 1).h);
+      const strip = pad + infoArt.h + INFO_GAP + nameArt.h + pad;
+      // Wide enough for the words, and for the logo and the arrow side by side along the top.
+      const need = Math.max(nameArt.w, infoArt.w, logo.w + ART_GAP + 2 * r) + 2 * pad - 2 * m;
       if (u1 - u0 < need) [u0, u1] = [(u0 + u1) / 2 - need / 2, (u0 + u1) / 2 + need / 2];
-      const r = COMPASS_R;
       const coastPts: Pt[] = coastRings.flat().map(([x, y]) => [x * c + y * sn, -x * sn + y * c]);
-      const clear = (p: Pt) => coastPts.reduce((d, q) => Math.min(d, Math.hypot(q[0] - p[0], q[1] - p[1])), Infinity);
-      const corner = (left: boolean, top: number): Pt => [left ? u0 - m + pad + r * 0.6 : u1 + m - pad - r * 0.6, top - pad - r - 2];
-      let top = v1 + m;
-      const [tl, tr] = [corner(true, top), corner(false, top)];
-      const left = clear(tl) >= clear(tr);
-      // A corner the coast comes near: the board is made taller there so the arrow sits clear of it.
-      const short = r * 1.2 + 2 - clear(left ? tl : tr);
-      if (short > 0) top += short;
+      // The top is raised until the coast keeps 2 mm clear under both corners' artwork.
+      const left = u0 - m + pad;
+      const right = u1 + m - pad;
+      const under = (ua: number, ub: number) => coastPts.reduce((hi, [u, v]) => (u >= ua - 2 && u <= ub + 2 ? Math.max(hi, v) : hi), -Infinity);
+      const art = Math.max(LOGO_HIGH * r, 2 * r + 2);
+      const top = Math.max(v1 + m, under(left, left + logo.w) + 2 + art + pad, under(right - 1.2 * r, right) + 2 + art + pad);
       const w = u1 - u0 + 2 * m;
       const bottom = v0 - m - strip;
       const h = top - bottom;
       const mid = (u0 + u1) / 2;
       const [cx, cy] = back(mid, (bottom + top) / 2);
       base = { kind: "rect", x: cx - w / 2, y: cy - h / 2, w, h, angle: turn };
-      compass = { at: back(...corner(left, top)), r };
-      const put = (a: PlacedArt, dv: number) => a.loops.map((l) => l.map(([x, y]) => back(mid - a.w / 2 + x, dv + y)));
-      const logoAt = bottom + pad;
-      const infoAt = logoAt + logo.h + LOGO_GAP;
-      brand = { logo: put(logo, logoAt), info: put(infoArt, infoAt), name: put(nameArt, infoAt + infoArt.h + INFO_GAP) };
+      compass = { at: back(right - r * 0.6, top - pad - r - 2), r };
+      const put = (a: PlacedArt, du: number, dv: number) => a.loops.map((l) => l.map(([x, y]) => back(du + x, dv + y)));
+      const infoAt = bottom + pad;
+      brand = {
+        logo: put(logo, left, top - pad - logo.h),
+        info: put(infoArt, mid - infoArt.w / 2, infoAt),
+        name: put(nameArt, mid - nameArt.w / 2, infoAt + infoArt.h + INFO_GAP),
+      };
     } else {
     const w = u1 - u0 + 2 * m;
     const h = v1 - v0 + 2 * m + band;
@@ -744,7 +745,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
 
 /**
  * Coast & Contour's artwork for one island (public/brand/<island id>.json, made from the packaging's files): the BX4 box
- * logo at its 110 mm, and from the insert card's island block the name line and the two lines under it (where it is,
+ * logo at its 110 mm (just COAST & CONTOUR between its two rules — the island's name under them is left out), and from the insert card's island block the name line and the two lines under it (where it is,
  * highest point) at the card's size — each as even–odd loops in mm, y up. The card's island outline is left out.
  */
 export interface BrandArt {
@@ -756,12 +757,13 @@ export interface BrandArt {
 /** The card's name line is put on the base at this many times its printed size, its two lines below at this. */
 export const NAME_SCALE = 3;
 export const INFO_SCALE = 2;
-/** The logo's width on the base (mm; it's 110 on the box). */
-export const LOGO_WIDTH = 40;
-/** Room between the name and the lines below it, and between those and the logo (mm); the north arrow's length. */
+/** Room between the name and the lines below it, and between the logo and the north arrow (mm); the arrow's length (the
+ * logo is as tall as twice it). */
 const INFO_GAP = 4;
-const LOGO_GAP = 6;
-const COMPASS_R = 7;
+const ART_GAP = 10;
+export const COMPASS_R = 7;
+/** The logo's height as a share of the arrow's length: the arrow's kite is about 1.6 × it from tail to tip. */
+export const LOGO_HIGH = 1.6;
 
 type PlacedArt = { w: number; h: number; loops: Pt[][] };
 /** Artwork moved so its lower-left corner is at 0, 0 and scaled. */

@@ -4,7 +4,7 @@ import { baseTurn, exaggerationFor, latLonText, makeSlices, rectCorners, simplif
 import { keepLand, stretches } from "../src/terrain/islandLand";
 import * as fs from "node:fs";
 import { ISLANDS } from "../src/terrain/islands";
-import { INFO_SCALE, LOGO_WIDTH, NAME_SCALE, isBrandArt } from "../src/terrain/slices";
+import { COMPASS_R, INFO_SCALE, LOGO_HIGH, NAME_SCALE, isBrandArt } from "../src/terrain/slices";
 import { pointInPolygon, type Pt } from "../src/geometry/segments";
 import type { ReliefArea } from "../src/terrain/relief";
 
@@ -361,6 +361,9 @@ describe("Coast & Contour's name, details and logo on the base", () => {
       const xs = a.logo.loops.flat().map((p: number[]) => p[0]);
       expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(105);
       expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(110.01);
+      // COAST & CONTOUR between two rules: wide and low, the island's name under it left out.
+      const ys = a.logo.loops.flat().map((p: number[]) => p[1]);
+      expect(Math.max(...ys) - Math.min(...ys), id).toBeLessThan(21);
       // One line of capitals about 2 mm tall, two smaller lines under it — not the card's island outline (tens of mm).
       expect(a.name.h, id).toBeLessThan(2.5);
       expect(a.info.h, id).toBeLessThan(8);
@@ -369,7 +372,7 @@ describe("Coast & Contour's name, details and logo on the base", () => {
     expect(isBrandArt({ logo: { loops: [[[0, 0], [1, "x"]]] }, name: { loops: [] }, info: { loops: [] } })).toBe(false);
     expect(isBrandArt({ logo: { loops: [] }, card: { loops: [] } })).toBe(false);
   });
-  it("puts the name, the details below it and a small logo at the bottom, centred under the island, the arrow in a top corner", async () => {
+  it("puts the logo top left as tall as the arrow top right, and the name with the details below it centred under the island", async () => {
     const { sliceItems } = await import("../src/model/sliceItems");
     const { itemBox } = await import("../src/model/shapes");
     const art = read("arran");
@@ -383,24 +386,34 @@ describe("Coast & Contour's name, details and logo on the base", () => {
       if (b.kind !== "rect") throw new Error("rect");
       const corners = rectCorners(b);
       for (const p of [...sl.brand!.logo.flat(), ...sl.brand!.name.flat(), ...sl.brand!.info.flat(), sl.compass!.at]) expect(pointInPolygon(p, corners)).toBe(true);
-      // Laid square on the bed: name above details above logo, all centred on the board, below the coast.
+      // Laid square on the bed: name above details, centred on the board below the coast; logo top left, arrow top right.
       let k = 0;
       const items = sliceItems(sl, s, "Isle of Arran", () => `i${k++}`, 600);
       expect(items.some((it) => it.name.endsWith("— island card"))).toBe(false);
       const get = (n: string) => itemBox(items.find((it) => it.name.endsWith(n))!)!;
       const [board, name, info, logo, arrow, coastBox] = [get("— base"), get("— island name"), get("— island details"), get("— Coast & Contour logo"), get("— north arrow"), get("— coast")];
       const middle = (r: number[]) => (r[0] + r[2]) / 2;
-      for (const r of [name, info, logo]) expect(Math.abs(middle(r) - middle(board))).toBeLessThan(0.5);
-      expect(logo[2] - logo[0]).toBeCloseTo(LOGO_WIDTH, 1);
+      for (const r of [name, info]) expect(Math.abs(middle(r) - middle(board))).toBeLessThan(0.5);
+      expect(logo[3] - logo[1]).toBeCloseTo(LOGO_HIGH * COMPASS_R, 1);
       expect(name[3] - name[1]).toBeCloseTo(art.name.h * NAME_SCALE, 1);
       expect(info[3] - info[1]).toBeCloseTo(art.info.h * INFO_SCALE, 1);
-      expect(logo[3]).toBeLessThan(info[1]);
+      expect(info[1]).toBeGreaterThan(board[1]);
       expect(info[3]).toBeLessThan(name[1]);
       expect(name[3]).toBeLessThan(coastBox[1]);
-      expect(logo[1]).toBeGreaterThan(board[1]);
       expect(name[0]).toBeGreaterThan(board[0]);
       expect(name[2]).toBeLessThan(board[2]);
+      // Top corners: logo left, arrow right, both inside the board and above the coast.
+      expect(logo[0]).toBeGreaterThan(board[0]);
+      expect(logo[3]).toBeLessThan(board[3]);
+      expect(logo[2]).toBeLessThan(arrow[0]);
+      expect(arrow[2]).toBeLessThan(board[2]);
       expect(arrow[1]).toBeGreaterThan(name[3]);
+      if (baseAngle === 0) {
+        // No coast under the logo within 2 mm.
+        const lp = sl.brand!.logo.flat();
+        const [lx0, lx1, ly0] = [Math.min(...lp.map((p) => p[0])), Math.max(...lp.map((p) => p[0])), Math.min(...lp.map((p) => p[1]))];
+        for (const [x, y] of sl.coastRings.flat()) if (x > lx0 - 2 && x < lx1 + 2) expect(y).toBeLessThan(ly0 - 1.9);
+      }
     }
     // Without the artwork (an island not in the pack), the details layout as before.
     const plain = makeSlices(grid, area, { ...spec, base: "rect", name: "Isle of Arran", details: true, brand: true }, null, []);
