@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.40 — Centred name and details, a small logo top left
+## v0.41 — Presets for the island windows
+
+- **Presets** in Island in slices and Island relief: once a design is set up the way you like, press **Save…** at the top
+  of the settings, give it a name, and it's kept in this browser. Pick it from the **Presets** list later and the island
+  and every setting come back as they were (for Island in slices, your sheet sizes too). Saving under a name that's
+  already there saves over it; **Delete** removes the one chosen.
+
+## v0.40 — Centred name and details, a small logo top left · commit `6479979`
 
 - **Coast & Contour on the rectangular base** (Island in slices), with no island outline any more: under the island,
   centred, the island's full name in the insert card's own lettering ("ISLE OF ARRAN") with the card's position and

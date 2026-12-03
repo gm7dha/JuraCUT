@@ -16,6 +16,11 @@ import { LEAST_BASE, makeRelief, PUZZLE_PATTERNS, RELIEF_DEFAULTS, reliefProblem
 import { itemPathData } from "./BedView";
 import { Icons } from "./icons";
 import { Modal } from "./Modal";
+import { PresetBar } from "./PresetBar";
+import { RELIEF_PRESETS_KEY } from "../model/presets";
+
+/** Settings a preset may hold that RELIEF_DEFAULTS leaves out. */
+const RELIEF_OPTIONAL = ["carve", "scaleBar", "frameShape"] as const;
 import { Num, useIslandPlace } from "./islandPlace";
 
 /** Greys (row 0 at the top) as a picture: PNG for the preview, JPEG (much smaller) to keep in the design. */
@@ -41,7 +46,7 @@ export function IslandReliefDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, placeSettings, setPlaceSettings } = useIslandPlace();
   const [spec, setSpec] = useState<ReliefSpec>(() => {
     const thickness = doc.material.thickness > 0 ? doc.material.thickness : RELIEF_DEFAULTS.thickness;
     return { ...RELIEF_DEFAULTS, thickness, depth: Math.max(0.5, Math.min(RELIEF_DEFAULTS.depth, Math.round((thickness - 2) * 10) / 10)), size: Math.min(RELIEF_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)) };
@@ -154,6 +159,20 @@ export function IslandReliefDialog() {
           )}
         </div>
         <div className="trace-side relief-side">
+          <PresetBar<ReliefSpec>
+            storageKey={RELIEF_PRESETS_KEY}
+            defaults={RELIEF_DEFAULTS}
+            optional={RELIEF_OPTIONAL}
+            suggested={spec.name || placeName || "Island"}
+            current={() => ({ place: placeSettings, spec })}
+            onLoad={(p) => {
+              setPlaceSettings(p.place);
+              setSpec(p.spec);
+              setNameTyped(true);
+              useStore.getState().showToast(`Using the preset “${p.name}”.`, "success");
+            }}
+            onToast={(t) => useStore.getState().showToast(t, "info")}
+          />
           {picker}
           {coastNote(relief?.coastFrom)}
           <label className="field">

@@ -3,6 +3,7 @@
  * Britain by grid reference, fetching its heights (kept for the session), and the number box they use.
  */
 import { useEffect, useMemo, useState } from "react";
+import type { PresetPlace } from "../model/presets";
 
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
 import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
@@ -274,5 +275,13 @@ export function useIslandPlace() {
           )}
     </>
   );
-  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names: placeNames };
+  /** The place as a preset keeps it, and putting a preset's place back. */
+  const placeSettings: PresetPlace = { placeId, ref, kmWide, kmTall };
+  const setPlaceSettings = (p: PresetPlace) => {
+    setPlaceId(p.placeId === CUSTOM || ISLANDS.some((q) => q.id === p.placeId) ? p.placeId : "arran");
+    if (p.ref) setRef(p.ref);
+    setKmWide(p.kmWide);
+    setKmTall(p.kmTall);
+  };
+  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names: placeNames, placeSettings, setPlaceSettings };
 }
