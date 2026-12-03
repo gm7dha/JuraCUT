@@ -5,10 +5,12 @@
  * without an internet connection:
  *  - The page itself is fetched fresh when online (so updates arrive), and
  *    the saved copy is used when offline.
- *  - Everything else (scripts, styles) has a unique
- *    name per version, so the saved copy is used straight away.
+ *  - Scripts and styles (in assets/) have a unique name per version, so the
+ *    saved copy is used straight away.
+ *  - Anything else (fonts, the Coast & Contour artwork, the changelog…) keeps
+ *    its name when it changes, so it's fetched fresh when online too.
  */
-const CACHE = "juracut-v1";
+const CACHE = "juracut-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -46,18 +48,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Everything else: saved copy if we have it, otherwise fetch and save.
+  // Files with a version in their name: saved copy if we have it, otherwise fetch and save.
+  if (new URL(req.url).pathname.includes("/assets/")) {
+    event.respondWith(
+      caches.match(req).then(
+        (hit) =>
+          hit ||
+          fetch(req).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(req, copy));
+            }
+            return res;
+          }),
+      ),
+    );
+    return;
+  }
+
+  // Everything else: fresh when online (and saved), the saved copy when offline.
   event.respondWith(
-    caches.match(req).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        }),
-    ),
+    fetch(req)
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((r) => r || Response.error())),
   );
 });

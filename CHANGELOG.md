@@ -6,7 +6,18 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.41 — Presets for the island windows
+## v0.42 — The base's lettering matches the Coast & Contour logos
+
+- **Coast & Contour on the rectangular base** (Island in slices): the island's name now uses the logos' own bold
+  capitals, with a dash either side as on the box ("— ISLE OF ARRAN —"), and the details under it are the "peak"
+  insert card's line in the same capitals ("55.6° N · 5.3° W · GOAT FELL 874 m"), both centred. The island's outline
+  from the card is back, in the bottom left corner. COAST & CONTOUR with its lines above and below stays top left, and
+  the north arrow top right.
+- **Fixed**: the app could keep using an old copy of the logo artwork it had saved, so the Coast & Contour layout
+  didn't show (you got the plain name and details instead). Files like these are now always fetched fresh when you're
+  online.
+
+## v0.41 — Presets for the island windows · commit `1a744c3`
 
 - **Presets** in Island in slices and Island relief: once a design is set up the way you like, press **Save…** at the top
   of the settings, give it a name, and it's kept in this browser. Pick it from the **Presets** list later and the island

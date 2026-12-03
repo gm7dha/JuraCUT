@@ -4,7 +4,7 @@ import { baseTurn, exaggerationFor, latLonText, makeSlices, rectCorners, simplif
 import { keepLand, stretches } from "../src/terrain/islandLand";
 import * as fs from "node:fs";
 import { ISLANDS } from "../src/terrain/islands";
-import { COMPASS_R, INFO_SCALE, LOGO_HIGH, NAME_SCALE, isBrandArt } from "../src/terrain/slices";
+import { COMPASS_R, DASH, INFO_SCALE, LOGO_HIGH, NAME_SCALE, isBrandArt } from "../src/terrain/slices";
 import { pointInPolygon, type Pt } from "../src/geometry/segments";
 import type { ReliefArea } from "../src/terrain/relief";
 
@@ -350,7 +350,7 @@ describe("choosing islands, lone islands' fins, and the base's details", () => {
 
 describe("Coast & Contour's name, details and logo on the base", () => {
   const read = (id: string) => JSON.parse(fs.readFileSync(new URL(`../public/brand/${id}.json`, import.meta.url), "utf8"));
-  it("has artwork for the packaged isles: a 110 mm logo, the card's name line and its two lines below, no outline", () => {
+  it("has artwork for the packaged isles: a 110 mm logo, the name in the logos' capitals and the card's details line", () => {
     const files = fs.readdirSync(new URL("../public/brand/", import.meta.url)).filter((f: string) => f.endsWith(".json"));
     expect(files.length).toBe(13);
     for (const f of files) {
@@ -364,10 +364,15 @@ describe("Coast & Contour's name, details and logo on the base", () => {
       // COAST & CONTOUR between two rules: wide and low, the island's name under it left out.
       const ys = a.logo.loops.flat().map((p: number[]) => p[1]);
       expect(Math.max(...ys) - Math.min(...ys), id).toBeLessThan(21);
-      // One line of capitals about 2 mm tall, two smaller lines under it — not the card's island outline (tens of mm).
-      expect(a.name.h, id).toBeLessThan(2.5);
-      expect(a.info.h, id).toBeLessThan(8);
-      expect(a.name.w, id).toBeGreaterThan(8);
+      // The name: one line of capitals at the box's 6.5 mm; the details: one line about 1.6 mm tall as on the card.
+      expect(a.name.h, id).toBeGreaterThan(6.4);
+      expect(a.name.h, id).toBeLessThan(7);
+      expect(a.name.w, id).toBeGreaterThan(30);
+      expect(a.info.h, id).toBeLessThan(2.2);
+      expect(a.info.w, id).toBeGreaterThan(40);
+      // The card's island outline, about 25 mm across at most.
+      expect(Math.max(a.outline.w, a.outline.h), id).toBeGreaterThan(17);
+      expect(Math.max(a.outline.w, a.outline.h), id).toBeLessThan(30);
     }
     expect(isBrandArt({ logo: { loops: [[[0, 0], [1, "x"]]] }, name: { loops: [] }, info: { loops: [] } })).toBe(false);
     expect(isBrandArt({ logo: { loops: [] }, card: { loops: [] } })).toBe(false);
@@ -385,17 +390,25 @@ describe("Coast & Contour's name, details and logo on the base", () => {
       const b = sl.base;
       if (b.kind !== "rect") throw new Error("rect");
       const corners = rectCorners(b);
-      for (const p of [...sl.brand!.logo.flat(), ...sl.brand!.name.flat(), ...sl.brand!.info.flat(), sl.compass!.at]) expect(pointInPolygon(p, corners)).toBe(true);
+      for (const p of [...sl.brand!.logo.flat(), ...sl.brand!.name.flat(), ...sl.brand!.info.flat(), ...sl.brand!.outline.flat(), sl.compass!.at]) expect(pointInPolygon(p, corners)).toBe(true);
       // Laid square on the bed: name above details, centred on the board below the coast; logo top left, arrow top right.
       let k = 0;
       const items = sliceItems(sl, s, "Isle of Arran", () => `i${k++}`, 600);
       expect(items.some((it) => it.name.endsWith("— island card"))).toBe(false);
       const get = (n: string) => itemBox(items.find((it) => it.name.endsWith(n))!)!;
-      const [board, name, info, logo, arrow, coastBox] = [get("— base"), get("— island name"), get("— island details"), get("— Coast & Contour logo"), get("— north arrow"), get("— coast")];
+      const [board, name, info, logo, arrow, coastBox, shape] = [get("— base"), get("— island name"), get("— island details"), get("— Coast & Contour logo"), get("— north arrow"), get("— coast"), get("— island outline")];
+      // The island's outline in the bottom left corner, clear of the words and below the coast.
+      expect(shape[0]).toBeGreaterThan(board[0]);
+      expect(shape[1]).toBeGreaterThan(board[1]);
+      expect(shape[2]).toBeLessThan(Math.min(name[0], info[0]));
+      expect(shape[3]).toBeLessThan(coastBox[1]);
+      expect(shape[0] - board[0]).toBeLessThan(10);
       const middle = (r: number[]) => (r[0] + r[2]) / 2;
       for (const r of [name, info]) expect(Math.abs(middle(r) - middle(board))).toBeLessThan(0.5);
       expect(logo[3] - logo[1]).toBeCloseTo(LOGO_HIGH * COMPASS_R, 1);
       expect(name[3] - name[1]).toBeCloseTo(art.name.h * NAME_SCALE, 1);
+      // A dash either side of the name: it's wider than the letters by two dashes and their gaps.
+      expect(name[2] - name[0]).toBeCloseTo(art.name.w * NAME_SCALE + 2 * (DASH.long + DASH.gap) * art.name.h * NAME_SCALE, 1);
       expect(info[3] - info[1]).toBeCloseTo(art.info.h * INFO_SCALE, 1);
       expect(info[1]).toBeGreaterThan(board[1]);
       expect(info[3]).toBeLessThan(name[1]);

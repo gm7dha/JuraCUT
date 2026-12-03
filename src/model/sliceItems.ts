@@ -44,6 +44,7 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
     base.push({ ...makeShape(freshId(), `${label} — island name`, sl.brand.name.map(loop)), op: "engrave" });
     base.push({ ...makeShape(freshId(), `${label} — island details`, sl.brand.info.map(loop)), op: "engrave" });
     base.push({ ...makeShape(freshId(), `${label} — Coast & Contour logo`, sl.brand.logo.map(loop)), op: "engrave" });
+    base.push({ ...makeShape(freshId(), `${label} — island outline`, sl.brand.outline.map(loop)), op: "engrave" });
   }
   if (sl.compass) {
     // A north arrow: a kite pointing up the board (north), engraved, with an N over its tip.

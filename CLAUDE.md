@@ -199,6 +199,12 @@
   base: name (× `NAME_SCALE` 3) over info (× `INFO_SCALE` 2), centred under the island; the logo top left, `LOGO_HIGH` × `COMPASS_R`
   tall (convert.py keeps only what lies above its lower full-width rule — no island name), the north arrow always top right; the top raised until the coast is 2 mm clear under both. `Slices.brand`
   {name, info, logo} → items "— island name", "— island details", "— Coast & Contour logo".
+- v0.42: `BrandArt` {logo, name, info, outline}: `name` = the BX3 logo's bottom line (the full isle name in the logos'
+  bold capitals, at the box's 6.5 mm), `info` = the "peak" insert card's details line, `outline` = that card's island
+  outline (convert.py). On the base: name (× `NAME_SCALE` 1) with `withDashes` (`DASH` shares of its height), info
+  (× `INFO_SCALE` 1.7) below, centred; outline (× `OUTLINE_SCALE` 1) bottom left, logo top left, arrow top right. Brand
+  files are fetched as `?v=BRAND_VERSION` (bump it when they change). sw.js (`juracut-v2`): only `assets/` (hashed) is
+  cache-first; everything else network-first, the saved copy offline — v0.38's cached brand files hid the layout.
 - v0.41 presets (Island in slices / Island relief): pure `src/model/presets.ts` (`Preset` {name, place: `PresetPlace`
   {placeId, ref, kmWide, kmTall}, spec, extra?}; `readPresets` checks everything — `cleanSpec` keeps saved values of the
   defaults' kind plus listed optional keys —, `withPreset` (same name replaced in place), `withoutPreset`, `freePresetName`,
