@@ -173,7 +173,7 @@ export interface Slices {
   /** The north arrow (a rectangular base with `details` or `brand`): its middle and length; it points up the board (north). */
   compass: { at: Pt; r: number } | null;
   /** Coast & Contour's logo and the insert card's island block, on the board (engraved; even–odd loops), or null. */
-  brand: { name: Pt[][]; info: Pt[][]; logo: Pt[][] } | null;
+  brand: { name: Pt[][]; info: Pt[][]; logo: Pt[][]; outline: Pt[][] } | null;
   /** Highest ground (m), mm of board per m across, and mm of fin per m up. */
   highest: number;
   scale: number;
@@ -619,15 +619,18 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     const back = (u: number, v: number): Pt => [u * c - v * sn, u * sn + v * c];
     if (branded) {
       // Coast & Contour's own: the box's logo in the top left corner, as tall as the north arrow in the top right; under
-      // the island, centred, its name as on the insert card with the card's position and highest-point lines smaller below.
+      // the island, centred, its name in the logos' capitals with a dash either side, the card's details line below it; the
+      // card's outline of the island in the bottom left corner.
       const pad = Math.max(4, Math.min(m, 8));
       const r = COMPASS_R;
-      const nameArt = placedArt(branded.name, NAME_SCALE);
+      const nameArt = withDashes(placedArt(branded.name, NAME_SCALE));
       const infoArt = placedArt(branded.info, INFO_SCALE);
       const logo = placedArt(branded.logo, (LOGO_HIGH * r) / placedArt(branded.logo, 1).h);
-      const strip = pad + infoArt.h + INFO_GAP + nameArt.h + pad;
-      // Wide enough for the words, and for the logo and the arrow side by side along the top.
-      const need = Math.max(nameArt.w, infoArt.w, logo.w + ART_GAP + 2 * r) + 2 * pad - 2 * m;
+      const shape = placedArt(branded.outline, OUTLINE_SCALE);
+      const words = infoArt.h + INFO_GAP + nameArt.h;
+      const strip = pad + Math.max(words, shape.h) + pad;
+      // Wide enough for the words centred with the outline clear of them, and for the logo and the arrow along the top.
+      const need = Math.max(Math.max(nameArt.w, infoArt.w) + 2 * (ART_GAP + shape.w), logo.w + ART_GAP + 2 * r) + 2 * pad - 2 * m;
       if (u1 - u0 < need) [u0, u1] = [(u0 + u1) / 2 - need / 2, (u0 + u1) / 2 + need / 2];
       const coastPts: Pt[] = coastRings.flat().map(([x, y]) => [x * c + y * sn, -x * sn + y * c]);
       // The top is raised until the coast keeps 2 mm clear under both corners' artwork.
@@ -644,11 +647,12 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
       base = { kind: "rect", x: cx - w / 2, y: cy - h / 2, w, h, angle: turn };
       compass = { at: back(right - r * 0.6, top - pad - r - 2), r };
       const put = (a: PlacedArt, du: number, dv: number) => a.loops.map((l) => l.map(([x, y]) => back(du + x, dv + y)));
-      const infoAt = bottom + pad;
+      const infoAt = bottom + strip / 2 - words / 2;
       brand = {
         logo: put(logo, left, top - pad - logo.h),
         info: put(infoArt, mid - infoArt.w / 2, infoAt),
         name: put(nameArt, mid - nameArt.w / 2, infoAt + infoArt.h + INFO_GAP),
+        outline: put(shape, left, bottom + strip / 2 - shape.h / 2),
       };
     } else {
     const w = u1 - u0 + 2 * m;
@@ -745,18 +749,28 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
 
 /**
  * Coast & Contour's artwork for one island (public/brand/<island id>.json, made from the packaging's files): the BX4 box
- * logo at its 110 mm (just COAST & CONTOUR between its two rules — the island's name under them is left out), and from the insert card's island block the name line and the two lines under it (where it is,
- * highest point) at the card's size — each as even–odd loops in mm, y up. The card's island outline is left out.
+ * logo at its 110 mm (just COAST & CONTOUR between its two rules — the island's name under them is left out); the isle's
+ * full name in the logos' bold capitals (the BX3 logo's bottom line, at the box's size); and the details line from the
+ * "peak" insert card (where it is · highest point, in the same capitals, at the card's size) and its island outline —
+ * even–odd loops in mm, y up.
  */
 export interface BrandArt {
   logo: { w: number; h: number; loops: Pt[][] };
   name: { w: number; h: number; loops: Pt[][] };
   info: { w: number; h: number; loops: Pt[][] };
+  /** The island's outline from the same card, a line drawn as a thin filled ring (about 25 mm across). */
+  outline: { w: number; h: number; loops: Pt[][] };
 }
 
-/** The card's name line is put on the base at this many times its printed size, its two lines below at this. */
-export const NAME_SCALE = 3;
-export const INFO_SCALE = 2;
+/** The name goes on the base at its size on the box (6.5 mm capitals), the details at this many times the card's. */
+export const NAME_SCALE = 1;
+export const INFO_SCALE = 1.7;
+/** The dashes either side of the name, as on the BX4 logo, in shares of the name's height: length, thickness, gap. */
+export const DASH = { long: 1.3, thick: 0.11, gap: 0.65 };
+/** The island's outline goes on the base at the card's size. */
+export const OUTLINE_SCALE = 1;
+/** Fetched as brand/<id>.json?v=BRAND_VERSION, so a browser never uses an older copy it kept. */
+export const BRAND_VERSION = 3;
 /** Room between the name and the lines below it, and between the logo and the north arrow (mm); the arrow's length (the
  * logo is as tall as twice it). */
 const INFO_GAP = 4;
@@ -766,6 +780,14 @@ export const COMPASS_R = 7;
 export const LOGO_HIGH = 1.6;
 
 type PlacedArt = { w: number; h: number; loops: Pt[][] };
+/** The name with a dash either side, level with the middle of its capitals (as "— ARRAN —" on the BX4 logo). */
+function withDashes(a: PlacedArt): PlacedArt {
+  const [long, thick, gap] = [DASH.long * a.h, DASH.thick * a.h, DASH.gap * a.h];
+  const [y0, y1] = [a.h / 2 - thick / 2, a.h / 2 + thick / 2];
+  const dash = (x0: number): Pt[] => [[x0, y0], [x0 + long, y0], [x0 + long, y1], [x0, y1]];
+  const shift = long + gap;
+  return { w: a.w + 2 * shift, h: a.h, loops: [dash(0), ...a.loops.map((l) => l.map(([x, y]): Pt => [x + shift, y])), dash(shift + a.w + gap)] };
+}
 /** Artwork moved so its lower-left corner is at 0, 0 and scaled. */
 function placedArt(a: BrandArt["logo"], k: number): PlacedArt {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -776,7 +798,7 @@ function placedArt(a: BrandArt["logo"], k: number): PlacedArt {
 /** Whether a file's contents look like BrandArt. */
 export function isBrandArt(v: unknown): v is BrandArt {
   const part = (p: unknown) => !!p && typeof p === "object" && Array.isArray((p as BrandArt["logo"]).loops) && (p as BrandArt["logo"]).loops.every((l) => Array.isArray(l) && l.every((q) => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)));
-  return !!v && typeof v === "object" && part((v as BrandArt).logo) && part((v as BrandArt).name) && part((v as BrandArt).info);
+  return !!v && typeof v === "object" && part((v as BrandArt).logo) && part((v as BrandArt).name) && part((v as BrandArt).info) && part((v as BrandArt).outline);
 }
 
 /** Degrees and minutes, as on a map: 55°35' N 5°12' W. */

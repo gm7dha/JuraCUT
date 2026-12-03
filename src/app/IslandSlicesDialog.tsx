@@ -9,7 +9,7 @@ import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
 import { sliceItems, sliceOnSheets, type SliceSheets } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
-import { baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
+import { BRAND_VERSION, baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
 import { islandLabel } from "../terrain/islandList";
 import { Icons } from "./icons";
 import { Num, useIslandPlace } from "./islandPlace";
@@ -105,7 +105,7 @@ function useBrandArt(id: string): BrandArt | null {
       return;
     }
     let live = true;
-    fetch(`${import.meta.env.BASE_URL}brand/${encodeURIComponent(id)}.json`)
+    fetch(`${import.meta.env.BASE_URL}brand/${encodeURIComponent(id)}.json?v=${BRAND_VERSION}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((v: unknown) => {
         const a = isBrandArt(v) ? v : null;
@@ -398,7 +398,7 @@ export function IslandSlicesDialog() {
             </div>
           )}
           {spec.base === "rect" && art && (
-            <label className="check-row" title="The Coast & Contour logo top left, as tall as the north arrow top right; under the island, centred, its name as on the insert card with the card's position and highest-point lines smaller below.">
+            <label className="check-row" title="The Coast & Contour logo top left and the north arrow top right; under the island, centred, its name in the logos' capitals with the details below, and the island's outline from the insert card bottom left.">
               <input type="checkbox" checked={!!spec.brand} onChange={(e) => set("brand", e.target.checked)} />
               Coast &amp; Contour name, details and logo
             </label>
