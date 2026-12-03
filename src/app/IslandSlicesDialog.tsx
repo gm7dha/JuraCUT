@@ -429,7 +429,7 @@ export function IslandSlicesDialog() {
             <input type="checkbox" checked={spec.coastOnBase} onChange={(e) => set("coastOnBase", e.target.checked)} />
             Score the coastline onto the base
           </label>
-          <label className="check-row" title="Each fin gets tabs of its own sizes and places, so it goes into its own slots only, and only the right way round — no numbers needed. Very short fins (room for one tab) are still numbered.">
+          <label className="check-row" title="Each fin gets tabs of its own sizes and places, so it goes into its own slots only, and only the right way round — no numbers needed. Only the tiniest slivers (room for one tab) are still numbered.">
             <input type="checkbox" checked={!!spec.keyed} onChange={(e) => set("keyed", e.target.checked)} />
             Each fin fits only its own slots (no numbers needed)
           </label>
@@ -464,7 +464,7 @@ export function IslandSlicesDialog() {
           <details>
             <summary className="small">Tabs and slots</summary>
             <div className="field-row">
-              <Num label="Tab length" value={spec.tab} onChange={(v) => set("tab", v)} unit="mm" min={3} max={40} hint="Each tab's length along its fin. With fins that fit only their own slots, the tabs vary from 3 mm shorter to 6 mm longer than this." />
+              <Num label="Tab length" value={spec.tab} onChange={(v) => set("tab", v)} unit="mm" min={3} max={40} hint="Each tab's length along its fin. With fins that fit only their own slots, the tabs vary from 3 mm shorter to 3 mm longer than this (short fins may get small 3–4 mm tabs)." />
               <Num label="Slot room" value={spec.fit} onChange={(v) => set("fit", v)} unit="mm" min={0} max={1} step={0.05} hint="Extra room in each slot, on top of the kerf allowance Export adds." />
             </div>
           </details>

@@ -84,11 +84,21 @@ describe("keyed tabs", () => {
       expect(unique).toBe(fins.length);
     });
   }
-  it("leaves a fin with room for one tab only to keep its number", () => {
+  it("gives a short fin two small tabs of different sizes, and leaves one with room for one tab only to keep its number", () => {
     const fins = fan(10, 3);
-    fins.push({ line: "0:99", start: 0, length: 16, tab: 8, wanted: [8], free: (c, w) => c - w / 2 >= 3 && c + w / 2 <= 13 });
-    const keyed = keyTabs(fins, 0.1);
-    expect(keyed[10].unique).toBe(false);
-    expect(keyed[10].tabs.length).toBe(1);
+    const short = (length: number, line: string): KeyFin => ({ line, start: 0, length, tab: 8, wanted: [length / 2], free: (c, w) => c - w / 2 >= 3 && c + w / 2 <= length - 3 });
+    fins.push(short(16, "0:98"), short(10, "0:99"));
+    const fit = 0.1;
+    const keyed = keyTabs(fins, fit);
+    const rows = new Map<string, { x: number; v: number }[]>();
+    fins.forEach((f, i) => rows.set(f.line, [...(rows.get(f.line) ?? []), ...keyed[i].tabs.map((t) => ({ x: f.start + t.c, v: t.w }))]));
+    // 16 mm: two tabs of different sizes, going nowhere else (brute force).
+    expect(keyed[10].unique).toBe(true);
+    expect(keyed[10].tabs.length).toBe(2);
+    expect(keyed[10].tabs[0].w).not.toBe(keyed[10].tabs[1].w);
+    for (const [line, row] of rows) expect(goesIn(keyed[10].tabs, 16, row, fit, line === "0:98" ? 0 : null)).toBe(false);
+    // 10 mm: room for one tab only.
+    expect(keyed[11].unique).toBe(false);
+    expect(keyed[11].tabs.length).toBe(1);
   });
 });

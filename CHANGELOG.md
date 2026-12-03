@@ -6,7 +6,18 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.43 — Every fin fits only its own slots
+## v0.44 — Fewer numbered fins
+
+- **Short fins get two small tabs of different sizes** (3 or 4 mm, pushed out towards their ends), so they fit one
+  way round only, in their own slots — no number needed. To make room for them, the short fins now choose their tabs
+  first, and the longer fins (which can vary much more) keep clear of anything a short fin would also go into. The tabs
+  are now at most 3 mm longer than the tab length set (they were up to 6), so a short fin's two tabs can't both drop into
+  one wide slot.
+- The whole sorting-out is tried a few times over, the fins left numbered going first each time, and the best kept.
+- Only the tiniest slivers (with room for just one tab, under about 16 mm) keep a number now. With crossed fins, the
+  second set's fins whose foot is all joints still keep theirs too.
+
+## v0.43 — Every fin fits only its own slots · commit `27e54f9`
 
 - **Island in slices** has a new tick box, on to start with: **Each fin fits only its own slots (no numbers needed)**.
   Each fin's tabs get their own sizes and places, worked out so the fin goes into its own row of slots only — not into

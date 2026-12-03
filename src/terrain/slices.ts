@@ -614,7 +614,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   if (tooShort) warnings.push(`${tooShort} tiny ${tooShort === 1 ? "sliver" : "slivers"} along the coast ${tooShort === 1 ? "is" : "are"} left out — shorter than ${SHORTEST_FIN} mm, too small to stand in a slot.`);
   const tallest = Math.max(...fins.map((f) => f.tallest));
   const unkeyed = s.keyed ? fins.filter((f) => !f.keyed).length : 0;
-  if (unkeyed) warnings.push(`${unkeyed} ${unkeyed === 1 ? "fin is" : "fins are"} too short for two tabs of their own (or couldn't be told apart), so ${unkeyed === 1 ? "it keeps its number" : "they keep their numbers"}, on the fin and beside ${unkeyed === 1 ? "its" : "their"} slots.`);
+  if (unkeyed) warnings.push(`${unkeyed} ${unkeyed === 1 ? "fin is" : "fins are"} too small for two tabs of their own, so ${unkeyed === 1 ? "it keeps its number" : "they keep their numbers"}, on the fin and beside ${unkeyed === 1 ? "its" : "their"} slots.`);
   if ((s.numbers || unkeyed) && s.lift < 3.6) warnings.push("The fins' numbers need at least 3.6 mm of height at the coast: raise the height at sea level, or turn the numbers off.");
 
   // The base.
