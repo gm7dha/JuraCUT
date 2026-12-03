@@ -296,6 +296,17 @@ try {
   await page.waitForSelector(".slices-preview path");
   await page.click("button[role=radio]:has-text('NW–SE')");
   await page.click("label.check-row:has-text('Crossed')");
+  // Saved as a preset, changed, then put back from it.
+  await page.click(".preset-bar button:has-text('Save…')");
+  await page.fill("input[aria-label='Preset name']", "Smoke crossed");
+  await page.press("input[aria-label='Preset name']", "Enter");
+  await page.click("button[role=radio]:has-text('W–E')");
+  await page.click("label.check-row:has-text('Crossed')");
+  await page.selectOption("select[aria-label=Presets]", "Smoke crossed");
+  expect(
+    (await page.getAttribute("button[role=radio]:has-text('NW–SE')", "aria-checked")) === "true" && (await page.isChecked("label.check-row:has-text('Crossed') input")),
+    "a preset puts the settings back",
+  );
   await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
   await page.click("button:has-text('Put on the bed')");
   list = await items();

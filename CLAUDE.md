@@ -199,6 +199,12 @@
   base: name (× `NAME_SCALE` 3) over info (× `INFO_SCALE` 2), centred under the island; the logo top left, `LOGO_HIGH` × `COMPASS_R`
   tall (convert.py keeps only what lies above its lower full-width rule — no island name), the north arrow always top right; the top raised until the coast is 2 mm clear under both. `Slices.brand`
   {name, info, logo} → items "— island name", "— island details", "— Coast & Contour logo".
+- v0.41 presets (Island in slices / Island relief): pure `src/model/presets.ts` (`Preset` {name, place: `PresetPlace`
+  {placeId, ref, kmWide, kmTall}, spec, extra?}; `readPresets` checks everything — `cleanSpec` keeps saved values of the
+  defaults' kind plus listed optional keys —, `withPreset` (same name replaced in place), `withoutPreset`, `freePresetName`,
+  ≤ `MOST_PRESETS`; keys `juracut.slicesPresets`, `juracut.reliefPresets`). `src/app/PresetBar.tsx` at the top of each
+  window's settings; `useIslandPlace` gives `placeSettings`/`setPlaceSettings`. Loading marks the name (and the slices'
+  height) as typed, so they aren't redone; the slices' `extra.sheets` goes through `sheetsFrom`. Smoke: saves, changes, reloads.
 - v0.39 sheets of material: `Item.sheet` (base field, parsed; a material outline — BedView draws it dashed, `laserPaths`
   and `offBed` skip it, OpChips don't count it); `SheetOptions.sheetBox` (makeSheet's box = the sheet). sliceItems.ts
   `slicePieces` (the pieces, base first), `sliceOnSheets(sl, s, name, freshId, {base, fins})` → base on sheet 1 (turned 90°

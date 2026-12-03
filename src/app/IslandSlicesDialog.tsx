@@ -14,6 +14,8 @@ import { islandLabel } from "../terrain/islandList";
 import { Icons } from "./icons";
 import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
+import { PresetBar } from "./PresetBar";
+import { SLICES_PRESETS_KEY } from "../model/presets";
 
 /** The fins' usual heights: the highest ground this far above the fins' sea level (mm), until the height is set by hand. */
 const USUAL_TALLEST = 35;
@@ -73,16 +75,25 @@ const NONE: string[] = [];
 /** The material's sheet sizes, kept in this browser. */
 const SHEETS_KEY = "juracut.slicesSheets";
 function readSheets(bed: [number, number]): { on: boolean; sizes: SliceSheets } {
-  const usual = { on: true, sizes: { base: [bed[0], bed[1]] as [number, number], fins: [bed[0], bed[1]] as [number, number] } };
   try {
-    const v = JSON.parse(localStorage.getItem(SHEETS_KEY) ?? "null") as { on?: unknown; sizes?: { base?: unknown; fins?: unknown } } | null;
+    return sheetsFrom(JSON.parse(localStorage.getItem(SHEETS_KEY) ?? "null"), bed);
+  } catch {
+    return sheetsFrom(null, bed);
+  }
+}
+/** Sheet sizes read back (kept in the browser, or in a preset), each checked. */
+function sheetsFrom(raw: unknown, bed: [number, number]): { on: boolean; sizes: SliceSheets } {
+  const usual = { on: true, sizes: { base: [bed[0], bed[1]] as [number, number], fins: [bed[0], bed[1]] as [number, number] } };
+  {
+    const v = raw as { on?: unknown; sizes?: { base?: unknown; fins?: unknown } } | null;
     const size = (x: unknown, d: [number, number]): [number, number] => (Array.isArray(x) && x.length === 2 && x.every((n) => Number.isFinite(n) && n >= 50 && n <= 3000) ? [x[0], x[1]] : d);
     if (!v || typeof v !== "object") return usual;
     return { on: v.on !== false, sizes: { base: size(v.sizes?.base, usual.sizes.base), fins: size(v.sizes?.fins, usual.sizes.fins) } };
-  } catch {
-    return usual;
   }
 }
+
+/** Settings a preset may hold that SLICE_DEFAULTS leaves out. */
+const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand"] as const;
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -156,7 +167,7 @@ export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
   const art = useBrandArt(placeId);
   const [spec, setSpec] = useState<SliceSpec>(() => ({
     ...SLICE_DEFAULTS,
@@ -267,6 +278,22 @@ export function IslandSlicesDialog() {
           {sl ? <SlicesPreview sl={sl} thickness={spec.thickness} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems[0] || "Working it out…")}</p>}
         </div>
         <div className="trace-side slices-side">
+          <PresetBar<SliceSpec>
+            storageKey={SLICES_PRESETS_KEY}
+            defaults={SLICE_DEFAULTS}
+            optional={SLICE_OPTIONAL}
+            suggested={spec.name || placeName || "Island"}
+            current={() => ({ place: placeSettings, spec, extra: { sheets: mat } })}
+            onLoad={(p) => {
+              setPlaceSettings(p.place);
+              setSpec(p.spec);
+              setHeightTyped(true);
+              setNameTyped(true);
+              if (p.extra && "sheets" in p.extra) setSheets(sheetsFrom(p.extra.sheets, doc.bed));
+              useStore.getState().showToast(`Using the preset “${p.name}”.`, "success");
+            }}
+            onToast={(t) => useStore.getState().showToast(t, "info")}
+          />
           {picker}
           {coastNote(sl?.coastFrom)}
           <div className="field-label">Nearby islands</div>

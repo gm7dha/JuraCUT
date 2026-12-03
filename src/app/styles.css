@@ -2042,3 +2042,23 @@ kbd {
 .island-row {
   align-items: flex-start;
 }
+
+/* Saved settings in the island windows. */
+.preset-bar {
+  padding-bottom: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.preset-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.preset-row select,
+.preset-row input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+}
