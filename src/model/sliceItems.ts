@@ -5,7 +5,7 @@
  */
 import type { Pt } from "../geometry/segments";
 import { inRows } from "../library/kit";
-import type { Slices, SliceSpec } from "../terrain/slices";
+import { baseThicknessOf, type Slices, type SliceSpec } from "../terrain/slices";
 import { packPieces } from "../geometry/pack";
 import { itemBox, itemOutlines, makeCircle, makeRect, makeShape, makeText, movedItem, rotatedItemAbout } from "./shapes";
 import type { Item, Outline } from "./types";
@@ -72,10 +72,11 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
     // Its number where it won't be seen once it stands: on a tab (which goes down through the base) when one is big
     // enough, else at its foot as near its middle as its joints allow (among the other fins).
     if (s.keyed ? !f.keyed : s.numbers) {
-      const onTab = Math.min(size || 3, s.thickness - 0.8);
+      const deep = baseThicknessOf(s);
+      const onTab = Math.min(size || 3, deep - 0.8);
       const tabWide = f.label.length * onTab * 0.72;
       const tab = onTab >= 1.2 ? f.tabs.map((c, k) => ({ c, w: f.tabWidths[k] })).filter((t) => t.w >= tabWide + 1).sort((p, q) => q.w - p.w)[0] : undefined;
-      if (tab) fin.push({ ...makeText(freshId(), tab.c, -s.thickness + 0.4, f.label, onTab), name: `${label} — fin ${f.label} number`, align: "centre", font: "inter-bold" });
+      if (tab) fin.push({ ...makeText(freshId(), tab.c, -deep + 0.4, f.label, onTab), name: `${label} — fin ${f.label} number`, align: "centre", font: "inter-bold" });
       else if (size) {
         const wide = f.label.length * size * 0.72;
         const keep = (s.thickness + s.fit) / 2 + 0.6;

@@ -6,7 +6,13 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.46 — Scroll bars for the working area
+## v0.47 — A base of a different thickness
+
+- **Island in slices** now takes the **base's thickness** as well as the fins' — 3 mm plywood fins in a 6 mm walnut
+  base, say. The fins' tabs are made just long enough to go through the base, and the slots stay the fins' width. Left
+  alone, the base is the same thickness as the fins, as before. Presets keep it too.
+
+## v0.46 — Scroll bars for the working area · commit `edb12f6`
 
 - The working area has **scroll bars** along the bottom and down the right whenever there's more than fits in view:
   zoomed in, or with shapes put beside the bed. Drag a bar to move about, or click its track to move a view's worth

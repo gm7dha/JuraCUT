@@ -663,3 +663,38 @@ describe("the alignment line", () => {
       expect(items.some((it) => /number/.test(it.name))).toBe(false);
     });
 });
+
+describe("a base of its own thickness", () => {
+  it("makes the tabs reach just through a thicker base, the slots still the fins' width", async () => {
+    const thin = makeSlices(grid, area, { ...spec, thickness: 3 });
+    const s = { ...spec, thickness: 3, baseThickness: 6, numbers: true };
+    const sl = makeSlices(grid, area, s);
+    for (const f of sl.fins) {
+      const lowest = Math.min(...f.outline.map((p) => p[1]));
+      if (f.tabs.length) expect(lowest, `fin ${f.label}`).toBeCloseTo(-6, 9);
+    }
+    // The base and its slots are just as with a 3 mm base: only the tabs got longer.
+    expect(sl.slots).toEqual(thin.slots);
+    expect(sl.base).toEqual(thin.base);
+    // A fin's number on a tab sits below the base's top, within the deeper tab.
+    const { sliceItems } = await import("../src/model/sliceItems");
+    const { itemBox } = await import("../src/model/shapes");
+    let k = 0;
+    const items = sliceItems(sl, s, "Round Isle", () => `i${k++}`, 600);
+    let onTabs = 0;
+    for (const f of sl.fins) {
+      const num = items.find((it) => it.name.endsWith(`— fin ${f.label} number`));
+      const fin = items.find((it) => it.name.endsWith(`— fin ${f.label}`));
+      if (!num || !fin || !f.tabWidths.some((w) => w >= 7)) continue;
+      onTabs++;
+      const [nb, fb] = [itemBox(num)!, itemBox(fin)!];
+      // Between the tab's bottom (the fin's lowest point) and the base's top, 6 mm above it.
+      expect(nb[1]).toBeGreaterThan(fb[1]);
+      expect(nb[3]).toBeLessThan(fb[1] + 6);
+    }
+    expect(onTabs).toBeGreaterThan(0);
+    // Missing = the fins' thickness, as before.
+    expect(makeSlices(grid, area, { ...spec, thickness: 3 }).fins[0].outline).toEqual(thin.fins[0].outline);
+    expect(sliceProblems({ ...spec, baseThickness: 40 }).some((p) => /base's thickness/.test(p))).toBe(true);
+  });
+});

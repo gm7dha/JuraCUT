@@ -20,8 +20,13 @@ export type SliceBase = "coast" | "rect" | "round";
 export interface SliceSpec {
   /** The island's longer side on the board (mm). */
   size: number;
-  /** The plywood's thickness (mm): fins and base alike. */
+  /** The fins' material thickness (mm) — and the base's too, unless `baseThickness` says otherwise. */
   thickness: number;
+  /**
+   * The base's thickness (mm; missing = the same as the fins): the tabs reach exactly through it, so fins of 3 mm
+   * plywood can stand in a 6 mm walnut base.
+   */
+  baseThickness?: number;
   /** How many lines of fins across the island. */
   fins: number;
   /**
@@ -135,7 +140,7 @@ export interface Fin {
   from: Pt;
   to: Pt;
   length: number;
-  /** The fin cut flat: x along it, y up from the base's surface; the tabs reach down to −thickness. */
+  /** The fin cut flat: x along it, y up from the base's surface; the tabs reach down through the base (−its thickness). */
   outline: Pt[];
   /** The top edge's height (mm above the base) every so often along it — for the preview. */
   profile: Pt[];
@@ -230,7 +235,8 @@ export function rectCorners(b: { x: number; y: number; w: number; h: number; ang
 
 export function sliceProblems(s: SliceSpec): string[] {
   const out: string[] = [];
-  if (!(s.thickness >= 0.5 && s.thickness <= 20)) out.push("Give the plywood's thickness, between 0.5 and 20 mm.");
+  if (!(s.thickness >= 0.5 && s.thickness <= 20)) out.push("Give the fins' thickness, between 0.5 and 20 mm.");
+  if (s.baseThickness !== undefined && !(s.baseThickness >= 0.5 && s.baseThickness <= 30)) out.push("Give the base's thickness, between 0.5 and 30 mm.");
   if (!(s.size >= 50)) out.push("Make the island at least 50 mm across.");
   if (!(s.fins >= 3 && s.fins <= 200)) out.push("Use between 3 and 200 fins.");
   if (s.size / Math.max(1, s.fins) < s.thickness + LEAST_WEB) out.push(`That's too many fins for this size: they'd be closer than the plywood is thick. Use at most ${Math.floor(s.size / (s.thickness + LEAST_WEB))}, or make it bigger.`);
@@ -391,6 +397,8 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
   // The fins: lines `spacing` apart across the island, square to the way they run — and, crossed, a second set square
   // to the first, the same distance apart.
   const T = s.thickness;
+  /** How deep the tabs go: through the base. */
+  const B = baseThicknessOf(s);
   const notchW = T + s.fit;
   type Run = { set: 0 | 1; row: number; part: number; parts: number; a: Pt; b: Pt; dir: Pt; L: number; start: number; end: number; island?: boolean };
   let spacing = 0;
@@ -592,7 +600,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     const bottom: Pt[] = [[0, 0]];
     const marks = [...own.tabs.map((t) => ({ x: t.c, tab: true, m: 0, w: t.w })), ...below.map((n) => ({ x: n.x, tab: false, m: n.m, w: 0 }))].sort((p, q) => p.x - q.x);
     for (const k of marks)
-      if (k.tab) bottom.push([k.x - k.w / 2, 0], [k.x - k.w / 2, -T], [k.x + k.w / 2, -T], [k.x + k.w / 2, 0]);
+      if (k.tab) bottom.push([k.x - k.w / 2, 0], [k.x - k.w / 2, -B], [k.x + k.w / 2, -B], [k.x + k.w / 2, 0]);
       else bottom.push([k.x - notchW / 2, 0], [k.x - notchW / 2, k.m], [k.x + notchW / 2, k.m], [k.x + notchW / 2, 0]);
     bottom.push([L, 0]);
     const outline = [...bottom, ...topEdge.slice().reverse()];
@@ -877,6 +885,11 @@ export const NAME_SCALE = 1;
 export const INFO_SCALE = 1.7;
 /** How far an alignment dash reaches out each side of its fin (mm). */
 const DASH_REACH = 2.5;
+/** The base's thickness: its own, else the fins'. */
+export function baseThicknessOf(s: SliceSpec): number {
+  return s.baseThickness ?? s.thickness;
+}
+
 /** The dashes either side of the name, as on the BX4 logo, in shares of the name's height: length, thickness, gap. */
 export const DASH = { long: 1.3, thick: 0.11, gap: 0.65 };
 /** The island's outline goes on the base at the card's size. */
