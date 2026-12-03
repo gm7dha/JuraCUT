@@ -19,6 +19,7 @@ import { DEFAULT_TAB_WIDTH, OP_INFO, type Item, type PictureItem } from "../mode
 import { tabPlaces } from "../laser/tabs";
 import { outlineNear } from "../model/trim";
 import { usePicturePreview } from "./pictures";
+import { scrollBars, scrolledBy, type ScrollBar } from "../model/scrollBars";
 import { anchorOf, canStretch, dragScale, handlePoint, resizedItems, type Handle } from "../model/resize";
 import { addedNode, handlesOf, movedHandle, movedNode, nodesOf, pieceAt, type HandleRef, type NodeRef } from "../model/nodes";
 import { rotatedItemAbout } from "../model/shapes";
@@ -88,6 +89,15 @@ export function BedView() {
   const [view, setView] = useState<View>({ scale: 1, x: 40, y: 40 });
   const viewRef = useRef(view);
   viewRef.current = view;
+  /** The bed and every shape (mm), for the scroll bars. */
+  const extent = useMemo((): [number, number, number, number] => {
+    let [x0, y0, x1, y1] = [0, 0, doc.bed[0], doc.bed[1]];
+    for (const it of doc.items) {
+      const b = itemBox(it);
+      if (b) [x0, y0, x1, y1] = [Math.min(x0, b[0]), Math.min(y0, b[1]), Math.max(x1, b[2]), Math.max(y1, b[3])];
+    }
+    return [x0, y0, x1, y1];
+  }, [doc.bed, doc.items]);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const pointers = useRef(new Map<number, Pt>());
@@ -800,8 +810,80 @@ export function BedView() {
         })()}
         <span className="bed-zoom"> {Math.round(view.scale * 100) / 100 >= 1 ? `${(view.scale).toFixed(1)} px/mm` : `${(view.scale * 100).toFixed(0)}%`}</span>
       </div>
+      <ScrollBars
+        view={view}
+        width={host.current?.clientWidth ?? 0}
+        height={host.current?.clientHeight ?? 0}
+        extent={extent}
+        onScroll={(dx, dy) => {
+          wholeBed.current = false;
+          setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+        }}
+      />
       {menu && <BedMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
     </div>
+  );
+}
+
+/** The scroll bars' thickness (px). */
+const BAR = 10;
+
+/**
+ * Scroll bars along the bottom and down the right of the bed view: the thumb is the share of the bed and shapes in view;
+ * drag it, or click the track to move a view's worth that way.
+ */
+function ScrollBars({ view, width, height, extent, onScroll }: { view: View; width: number; height: number; extent: [number, number, number, number]; onScroll: (dx: number, dy: number) => void }) {
+  if (!width || !height) return null;
+  const { across, up } = scrollBars(view, [RULER, RULER, width, height], extent);
+  const drag = (e: ReactPointerEvent<HTMLDivElement>, bar: ScrollBar, track: number, axis: "x" | "y") => {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    let last = axis === "x" ? e.clientX : e.clientY;
+    const move = (m: PointerEvent) => {
+      const now = axis === "x" ? m.clientX : m.clientY;
+      const d = scrolledBy(bar, now - last, track);
+      last = now;
+      if (axis === "x") onScroll(d, 0);
+      else onScroll(0, d);
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+  // A click on the track (not the thumb) moves a view's worth towards it.
+  const page = (e: ReactPointerEvent<HTMLDivElement>, bar: ScrollBar, track: number, axis: "x" | "y") => {
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    const at = ((axis === "x" ? e.clientX - r.left : e.clientY - r.top) / track) as number;
+    const step = (axis === "x" ? width - RULER : height - RULER) * 0.9;
+    const d = at < bar.start ? step : at > bar.start + bar.size ? -step : 0;
+    if (axis === "x") onScroll(d, 0);
+    else onScroll(0, d);
+  };
+  const trackX = width - RULER - BAR;
+  const trackY = height - RULER - BAR;
+  return (
+    <>
+      {across && (
+        <div className="bed-scroll across" style={{ left: RULER, width: trackX, height: BAR }} onPointerDown={(e) => page(e, across, trackX, "x")} aria-hidden="true">
+          <div className="bed-scroll-thumb" style={{ left: `${across.start * 100}%`, width: `${across.size * 100}%` }} onPointerDown={(e) => drag(e, across, trackX, "x")} />
+        </div>
+      )}
+      {up && (
+        <div className="bed-scroll up" style={{ top: RULER, height: trackY, width: BAR }} onPointerDown={(e) => page(e, up, trackY, "y")} aria-hidden="true">
+          <div className="bed-scroll-thumb" style={{ top: `${up.start * 100}%`, height: `${up.size * 100}%` }} onPointerDown={(e) => drag(e, up, trackY, "y")} />
+        </div>
+      )}
+    </>
   );
 }
 

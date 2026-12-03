@@ -799,8 +799,8 @@ button:disabled {
 
 .bed-readout {
   position: absolute;
-  right: 12px;
-  bottom: 10px;
+  right: 18px;
+  bottom: 16px;
   display: flex;
   gap: 12px;
   font-size: 12.5px;
@@ -2061,4 +2061,42 @@ kbd {
   flex: 1;
   min-width: 0;
   height: 32px;
+}
+
+/* The bed view's scroll bars, along the bottom and down the right. */
+.bed-scroll {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.bed-scroll.across {
+  bottom: 0;
+}
+
+.bed-scroll.up {
+  right: 0;
+}
+
+.bed-scroll-thumb {
+  position: absolute;
+  border-radius: 5px;
+  background: var(--ink-2);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bed-scroll.across .bed-scroll-thumb {
+  top: 2px;
+  bottom: 2px;
+}
+
+.bed-scroll.up .bed-scroll-thumb {
+  left: 2px;
+  right: 2px;
+}
+
+.bed-scroll-thumb:hover,
+.bed-scroll-thumb:active {
+  opacity: 0.7;
 }

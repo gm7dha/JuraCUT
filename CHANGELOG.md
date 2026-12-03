@@ -6,7 +6,13 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.45 — Numbers out of sight, or an alignment line instead
+## v0.46 — Scroll bars for the working area
+
+- The working area has **scroll bars** along the bottom and down the right whenever there's more than fits in view:
+  zoomed in, or with shapes put beside the bed. Drag a bar to move about, or click its track to move a view's worth
+  that way. Everything in view (after Fit, say) means no bars.
+
+## v0.45 — Numbers out of sight, or an alignment line instead · commit `47a048a`
 
 - **Island in slices** now asks **how each fin finds its place**: *Own tabs* (each fin's tabs fit only its own slots,
   as in v0.43–0.44), *A line*, or *Numbers*.

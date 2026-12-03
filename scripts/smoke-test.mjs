@@ -1000,6 +1000,33 @@ try {
   expect(kerfText.includes('width="40.2mm"'), "the square grew by the kerf");
   await page.keyboard.press("Escape");
 
+  step = "scroll bars";
+  // Fitted, nothing to scroll; zoomed in, both bars show, and dragging a thumb or clicking a track moves the view.
+  await page.click(".tool-button:has-text('Fit')");
+  await page.waitForTimeout(200);
+  expect((await page.locator(".bed-scroll").count()) === 0, "no scroll bars with everything in view");
+  const bedBox = await page.locator(".bed-area").boundingBox();
+  await page.mouse.move(bedBox.x + bedBox.width / 2, bedBox.y + bedBox.height / 2);
+  for (let k = 0; k < 6; k++) await page.mouse.wheel(0, -240);
+  await page.waitForSelector(".bed-scroll.across .bed-scroll-thumb");
+  expect((await page.locator(".bed-scroll.up").count()) === 1, "a scroll bar down the side when zoomed in");
+  const thumb = await page.locator(".bed-scroll.across .bed-scroll-thumb").boundingBox();
+  const rulerAt = async () => page.locator(".ruler-text").first().textContent();
+  const was = await rulerAt();
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(thumb.x + thumb.width / 2 + 80, thumb.y + thumb.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const thumbNow = await page.locator(".bed-scroll.across .bed-scroll-thumb").boundingBox();
+  expect(Math.abs(thumbNow.x - thumb.x - 80) < 3, `the thumb follows the drag (${thumbNow.x - thumb.x} px)`);
+  expect((await rulerAt()) !== was, "dragging the scroll bar moved the view");
+  const upThumb = await page.locator(".bed-scroll.up .bed-scroll-thumb").boundingBox();
+  const track = await page.locator(".bed-scroll.up").boundingBox();
+  await page.mouse.click(track.x + track.width / 2, upThumb.y + upThumb.height + (track.y + track.height - upThumb.y - upThumb.height) / 2);
+  const paged = await page.locator(".bed-scroll.up .bed-scroll-thumb").boundingBox();
+  expect(paged.y > upThumb.y + 1, "clicking the track below the thumb moves down a view's worth");
+  await page.click(".tool-button:has-text('Fit')");
+
   step = "undo, dark mode, help";
   // Undo takes the square back off; redo puts it back.
   const before = await store(() => window.juracutStore.getState().history.present.items.length);
