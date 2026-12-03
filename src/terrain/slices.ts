@@ -173,7 +173,7 @@ export interface Slices {
   /** The north arrow (a rectangular base with `details` or `brand`): its middle and length; it points up the board (north). */
   compass: { at: Pt; r: number } | null;
   /** Coast & Contour's logo and the insert card's island block, on the board (engraved; even–odd loops), or null. */
-  brand: { logo: Pt[][]; card: Pt[][] } | null;
+  brand: { name: Pt[][]; info: Pt[][]; logo: Pt[][] } | null;
   /** Highest ground (m), mm of board per m across, and mm of fin per m up. */
   highest: number;
   scale: number;
@@ -618,13 +618,15 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
         }
     const back = (u: number, v: number): Pt => [u * c - v * sn, u * sn + v * c];
     if (branded) {
-      // Coast & Contour's own: the box's logo bottom right, the insert card's island block bottom left, a band under the
-      // island just tall enough for them; the north arrow in whichever top corner is further from the coast.
+      // Coast & Contour's own, centred under the island: the island's name as on its insert card, the card's position and
+      // highest-point lines smaller below it, then the box's logo, small, at the bottom; the north arrow in whichever top
+      // corner is further from the coast.
       const pad = Math.max(4, Math.min(m, 8));
-      const logo = placedArt(branded.logo, 1);
-      const card = placedArt(branded.card, CARD_SCALE);
-      const strip = Math.max(logo.h, card.h) + 2 * pad;
-      const need = 2 * pad + card.w + ART_GAP + logo.w - 2 * m;
+      const nameArt = placedArt(branded.name, NAME_SCALE);
+      const infoArt = placedArt(branded.info, INFO_SCALE);
+      const logo = placedArt(branded.logo, LOGO_WIDTH / placedArt(branded.logo, 1).w);
+      const strip = pad + logo.h + LOGO_GAP + infoArt.h + INFO_GAP + nameArt.h + pad;
+      const need = Math.max(nameArt.w, infoArt.w, logo.w) + 2 * pad - 2 * m;
       if (u1 - u0 < need) [u0, u1] = [(u0 + u1) / 2 - need / 2, (u0 + u1) / 2 + need / 2];
       const r = COMPASS_R;
       const coastPts: Pt[] = coastRings.flat().map(([x, y]) => [x * c + y * sn, -x * sn + y * c]);
@@ -639,14 +641,14 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
       const w = u1 - u0 + 2 * m;
       const bottom = v0 - m - strip;
       const h = top - bottom;
-      const [cx, cy] = back((u0 + u1) / 2, (bottom + top) / 2);
+      const mid = (u0 + u1) / 2;
+      const [cx, cy] = back(mid, (bottom + top) / 2);
       base = { kind: "rect", x: cx - w / 2, y: cy - h / 2, w, h, angle: turn };
       compass = { at: back(...corner(left, top)), r };
-      const put = (a: PlacedArt, du: number, dv: number) => a.loops.map((l) => l.map(([x, y]) => back(du + x, dv + y)));
-      brand = {
-        logo: put(logo, u1 + m - pad - logo.w, bottom + (strip - logo.h) / 2),
-        card: put(card, u0 - m + pad, bottom + (strip - card.h) / 2),
-      };
+      const put = (a: PlacedArt, dv: number) => a.loops.map((l) => l.map(([x, y]) => back(mid - a.w / 2 + x, dv + y)));
+      const logoAt = bottom + pad;
+      const infoAt = logoAt + logo.h + LOGO_GAP;
+      brand = { logo: put(logo, logoAt), info: put(infoArt, infoAt), name: put(nameArt, infoAt + infoArt.h + INFO_GAP) };
     } else {
     const w = u1 - u0 + 2 * m;
     const h = v1 - v0 + 2 * m + band;
@@ -742,18 +744,23 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
 
 /**
  * Coast & Contour's artwork for one island (public/brand/<island id>.json, made from the packaging's files): the BX4 box
- * logo at its 110 mm and the insert card's island block (outline, name, where it is, highest point) at the card's size —
- * each as even–odd loops in mm, y up.
+ * logo at its 110 mm, and from the insert card's island block the name line and the two lines under it (where it is,
+ * highest point) at the card's size — each as even–odd loops in mm, y up. The card's island outline is left out.
  */
 export interface BrandArt {
   logo: { w: number; h: number; loops: Pt[][] };
-  card: { w: number; h: number; loops: Pt[][] };
+  name: { w: number; h: number; loops: Pt[][] };
+  info: { w: number; h: number; loops: Pt[][] };
 }
 
-/** The card's island block is put on the base at this share of its printed size (the logo stays 110 mm). */
-export const CARD_SCALE = 0.75;
-/** Room between the card block and the logo (mm), and the north arrow's length. */
-const ART_GAP = 10;
+/** The card's name line is put on the base at this many times its printed size, its two lines below at this. */
+export const NAME_SCALE = 3;
+export const INFO_SCALE = 2;
+/** The logo's width on the base (mm; it's 110 on the box). */
+export const LOGO_WIDTH = 40;
+/** Room between the name and the lines below it, and between those and the logo (mm); the north arrow's length. */
+const INFO_GAP = 4;
+const LOGO_GAP = 6;
 const COMPASS_R = 7;
 
 type PlacedArt = { w: number; h: number; loops: Pt[][] };
@@ -767,7 +774,7 @@ function placedArt(a: BrandArt["logo"], k: number): PlacedArt {
 /** Whether a file's contents look like BrandArt. */
 export function isBrandArt(v: unknown): v is BrandArt {
   const part = (p: unknown) => !!p && typeof p === "object" && Array.isArray((p as BrandArt["logo"]).loops) && (p as BrandArt["logo"]).loops.every((l) => Array.isArray(l) && l.every((q) => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)));
-  return !!v && typeof v === "object" && part((v as BrandArt).logo) && part((v as BrandArt).card);
+  return !!v && typeof v === "object" && part((v as BrandArt).logo) && part((v as BrandArt).name) && part((v as BrandArt).info);
 }
 
 /** Degrees and minutes, as on a map: 55°35' N 5°12' W. */
