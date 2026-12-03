@@ -9,7 +9,7 @@ import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
 import { sliceItems, sliceOnSheets, type SliceSheets } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
-import { BRAND_VERSION, baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
+import { BRAND_VERSION, baseThicknessOf, baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
 import { islandLabel } from "../terrain/islandList";
 import { Icons } from "./icons";
 import { Num, useIslandPlace } from "./islandPlace";
@@ -93,7 +93,7 @@ function sheetsFrom(raw: unknown, bed: [number, number]): { on: boolean; sizes: 
 }
 
 /** Settings a preset may hold that SLICE_DEFAULTS leaves out. */
-const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine"] as const;
+const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine", "baseThickness"] as const;
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -211,7 +211,7 @@ export function IslandSlicesDialog() {
   if (sl) {
     const fits = (w: number, h: number) => (w + 10 <= doc.bed[0] && h + 10 <= doc.bed[1]) || (h + 10 <= doc.bed[0] && w + 10 <= doc.bed[1]);
     if (!fits(baseBox[0], baseBox[1])) bedProblems.push("The base is bigger than the bed: make the island smaller.");
-    if (!fits(longest, sl.tallest + spec.thickness)) bedProblems.push("The longest fin doesn't fit on the bed: make the island smaller, or the fins lower.");
+    if (!fits(longest, sl.tallest + baseThicknessOf(spec))) bedProblems.push("The longest fin doesn't fit on the bed: make the island smaller, or the fins lower.");
   }
   // The material: the pieces laid out on sheets of it (kept in this browser).
   const [mat, setMat] = useState<{ on: boolean; sizes: SliceSheets }>(() => readSheets(doc.bed));
@@ -316,7 +316,8 @@ export function IslandSlicesDialog() {
           <div className="field-label">Fins</div>
           <div className="field-row">
             <Num label="How many" value={spec.fins} onChange={(v) => set("fins", Math.round(v))} min={3} max={200} hint="Lines of fins across the island. More fins show more detail; fewer are quicker to cut and stronger." />
-            <Num label="Plywood" value={spec.thickness} onChange={(v) => set("thickness", v)} unit="mm" min={0.5} max={20} step={0.5} hint="The plywood's thickness: fins and base." />
+            <Num label="Thickness" value={spec.thickness} onChange={(v) => set("thickness", v)} unit="mm" min={0.5} max={20} step={0.5} hint="The fins' material thickness (sets the slots' width)." />
+            <Num label="Base thickness" value={baseThicknessOf(spec)} onChange={(v) => set("baseThickness", v)} unit="mm" min={0.5} max={30} step={0.5} hint="The base's material thickness (sets how long the tabs are, so they go just through it) — 6 mm walnut under 3 mm plywood fins, say." />
           </div>
           <div className="segmented four" role="radiogroup" aria-label="Fins run">
             {DIRECTIONS.map((d) => (

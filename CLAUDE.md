@@ -209,6 +209,9 @@
   (shortest first; then the fins left numbered first, a fresh seed), keeping the fewest numbered; fins under `SHORT` ×
   tab may use `SMALL_TABS` (3, 4) and get an end-spread pair; `WIDTH_STEPS` [0, 3, −3] (no +6: a short fin's pair must be
   wider than any slot). Slivers with room for one tab and crossed set-1 fins with no room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
+- v0.47: `SliceSpec.baseThickness` (missing = `thickness`; `baseThicknessOf`): tabs reach to −B (makeSlices' `B`),
+  slots/notches stay the fins' T; a fin's number on a tab sits within B; the bed check counts tallest + B; dialog fields
+  "Thickness" (fins) and "Base thickness"; a preset optional key.
 - v0.46 scroll bars: pure `src/model/scrollBars.ts` (`scrollBars(view, area, extent)` — per way, everything there is =
   the bed and every shape + `SCROLL_ROOM` mm, together with what's in view; null when it all fits; `scrolledBy`).
   BedView's `extent` (memo over bed + items' boxes) → `ScrollBars` (HTML `.bed-scroll` tracks `BAR` px, thumb dragged
