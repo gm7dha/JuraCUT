@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.47 — A base of a different thickness
+## v0.48 — Laser files laid out for Bambu Suite
+
+- **One cutting colour.** Bambu Suite has a single Laser cutting process, so every cut line — holes and outlines alike —
+  is now red, in one layer called "Laser cutting" (holes are still listed before the outlines round them). Before, holes
+  were blue, which looked like a different job.
+- **Score lines are blue**, in a layer called "Laser line engraving"; **engraving stays black and filled**, in a layer
+  called "Laser fill engraving" — Bambu Suite's own names. The app shows score lines in blue too.
+- In Bambu Suite: use the **Color selection** tool to pick all the red lines and set them to Laser cutting (and blue to
+  Laser line engraving), then set the processing order to follow the colour layers: engraving, scoring, then cutting.
+  The Export window and Island in slices' "How to make it" say so.
+- Opening an SVG in JuraCUT reads these layer names (and JuraCAD's) first; failing that, blue or green lines are scores.
+
+## v0.47 — A base of a different thickness · commit `9db12a6`
 
 - **Island in slices** now takes the **base's thickness** as well as the fins' — 3 mm plywood fins in a 6 mm walnut
   base, say. The fins' tabs are made just long enough to go through the base, and the slots stay the fins' width. Left

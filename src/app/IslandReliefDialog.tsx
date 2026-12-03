@@ -309,7 +309,7 @@ export function IslandReliefDialog() {
               <li>Engrave the island's depth picture with those settings. It only covers the land, so the sea and frame are left untouched.</li>
             </>
           )}
-          <li>Then cut: the coast, the jigsaw lines and the frame are red cut lines; contours are green score lines.</li>
+          <li>Then cut: the coast, the jigsaw lines and the frame are red cut lines; contours are blue score lines.</li>
           <li>With a frame, export without the kerf allowance, so the island and the frame each keep the cut between them and the pieces drop back in.</li>
         </ol>
         <p className="muted small">Heights from the open Terrain Tiles on AWS (Mapzen: SRTM, EU-DEM, OS Terrain and other open data).</p>

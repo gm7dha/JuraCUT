@@ -27,10 +27,10 @@ export function HelpDialog() {
       <h3 className="help-heading">What the laser does</h3>
       <ul className="help-list">
         <li>
-          <strong>Cut</strong> (red and blue in the file) — right through. Holes inside a shape are worked out for you and cut first (blue), the outside last (red).
+          <strong>Cut</strong> (red) — right through: Bambu Suite's Laser cutting. Holes inside a shape are worked out for you and listed first, the outside last.
         </li>
         <li>
-          <strong>Score</strong> (green) — a light pass that marks without cutting through: fold lines, decoration.
+          <strong>Score</strong> (blue) — a light pass that marks without cutting through: fold lines, decoration (Bambu Suite's Laser line engraving).
         </li>
         <li>
           <strong>Engrave</strong> (black) — the area is filled in: lettering and pictures.
