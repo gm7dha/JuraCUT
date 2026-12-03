@@ -22,7 +22,7 @@ export interface OpInfo {
 
 export const OP_INFO: Record<Op, OpInfo> = {
   cut: { label: "Cut", colour: "#FF0000", hint: "Cut right through. Holes are cut before the outside round them." },
-  score: { label: "Score", colour: "#00FF00", hint: "A light pass that marks the surface without cutting through (fold lines, decoration)." },
+  score: { label: "Score", colour: "#0000FF", hint: "A light pass that marks the surface without cutting through (fold lines, decoration)." },
   engrave: { label: "Engrave", colour: "#000000", hint: "Fill the area in (letters, pictures)." },
 };
 

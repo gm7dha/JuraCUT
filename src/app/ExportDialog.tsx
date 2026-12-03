@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 
-import { layerCounts, LASER_LAYERS, LAYER_ORDER } from "../geometry/segments";
+import { FILE_LAYERS, layerCounts, LASER_LAYERS } from "../geometry/segments";
 import { lengthText, pathLength } from "../model/measure";
 import { colourKey, laserDxf, laserSvg } from "../laser/files";
 import { CutOrder } from "./CutOrder";
@@ -155,16 +155,19 @@ export function ExportDialog() {
             Sheet: {n(sheet.size[0])} × {n(sheet.size[1])} mm, true size.
           </p>
           <div className="colour-key">
-            {LAYER_ORDER.map((l) =>
-              counts[l] ? (
+            {FILE_LAYERS.map((group) => {
+              const l = group[0];
+              const count = group.reduce((a, g) => a + counts[g], 0);
+              const length = group.reduce((a, g) => a + lengths[g], 0);
+              return count ? (
                 <div key={l} className="colour-key-row">
                   <span className="op-dot big" style={{ background: LASER_LAYERS[l].colour, borderColor: LASER_LAYERS[l].colour === "#000000" ? "var(--line)" : "transparent" }} />
                   <span>
-                    <strong>{LASER_LAYERS[l].label}</strong> ({counts[l]}{l !== "engrave" ? `, ${lengthText(lengths[l])} of line` : ""}): {LASER_LAYERS[l].hint}
+                    <strong>{LASER_LAYERS[l].label}</strong> ({count}{l !== "engrave" ? `, ${lengthText(length)} of line` : ""}): {LASER_LAYERS[l].hint}
                   </span>
                 </div>
-              ) : null,
-            )}
+              ) : null;
+            })}
           </div>
           {outside.length > 0 && (
             <p className="dialog-hint attention">
@@ -177,8 +180,8 @@ export function ExportDialog() {
         <summary>In Bambu Studio</summary>
         <ol className="help-steps">
           <li>Switch to laser mode and choose your material, then Import the SVG (or DXF) — it comes in at true size.</li>
-          <li>Each colour is a layer: set the red and blue lines to cut, green lines to score (a light pass), and the black areas to engrave (fill).</li>
-          <li>Cut the blue holes before the red outlines, so pieces don't move before their holes are done — the file lists them in that order.</li>
+          <li>Each colour is a layer, one for each of Bambu Suite's processes: in Bambu Suite, use the Color selection tool to pick all the red lines and set them to Laser cutting, the blue lines to Laser line engraving (a light score), and the black areas to Laser fill engraving.</li>
+          <li>To work them in the file's order — engraving, then scoring, then cutting, holes before the outlines round them, so pieces don't move before their holes are done — set the processing order to follow the colour layers.</li>
         </ol>
         <p className="muted small">{colourKey().join(". ")}.</p>
       </details>

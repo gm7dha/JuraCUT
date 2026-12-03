@@ -85,7 +85,12 @@ describe("sheet", () => {
     expect(svg).toContain('stroke="#FF0000"');
     expect(svg).toContain('stroke="#0000FF"');
     expect(svg).toContain('fill="#000000"');
-    expect(svg).toContain('id="cut-outer"');
+    // One cutting layer (Bambu Suite has one cutting process), holes listed before the outline round them.
+    expect(svg).toContain('id="cut"');
+    expect(svg).not.toContain("cut-outer");
+    const cut = svg.slice(svg.indexOf('id="cut"'));
+    expect(cut.indexOf("<circle")).toBeLessThan(cut.indexOf("<path"));
+    expect(svg).not.toContain("#00FF00");
     const whole = makeSheet(doc, { wholeBed: true });
     expect(whole.size).toEqual([600, 300]);
   });

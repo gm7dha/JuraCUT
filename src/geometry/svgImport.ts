@@ -4,9 +4,11 @@
  * as outlines in millimetres, y up. Curves are kept as cubic Bézier pieces
  * (arcs and quadratics are turned into them exactly), so nothing is lost.
  *
- * What the laser should do with each shape comes from its colours, as laser
- * programs and JuraCAD's files have it: a filled shape with no stroke is
- * engraved, a green stroke is scored, anything else is cut.
+ * What the laser should do with each shape comes from the layer it's in when
+ * that's named (JuraCUT's and JuraCAD's files name theirs: cut…, score,
+ * engrave, or Bambu Suite's process names), else from its colours: a filled
+ * shape with no stroke is engraved, a blue or green stroke is scored, anything
+ * else is cut.
  *
  * Pure: a small XML reader of its own, so it runs in tests without a browser.
  */
@@ -441,6 +443,18 @@ interface Style {
   fill: string | null;
   stroke: string | null;
   hidden: boolean;
+  /** What a named layer round it says to do (missing: go by the colours). */
+  layer?: Op;
+}
+
+/** What a layer's id or label says to do, when it's one of the laser layer names. */
+export function layerOp(name: string | undefined): Op | undefined {
+  const n = (name ?? "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+  if (!n) return undefined;
+  if (n === "score" || n === "laser-line-engraving" || n === "line-engraving") return "score";
+  if (n === "engrave" || n === "engrave-photos" || n === "laser-fill-engraving" || n === "fill-engraving") return "engrave";
+  if (n === "cut" || n === "cut-inner" || n === "cut-outer" || n === "laser-cutting") return "cut";
+  return undefined;
 }
 
 /** Fill, stroke and visibility, from attributes and the style attribute, over the parent's. */
@@ -457,6 +471,8 @@ function styleOf(el: XmlElement, parent: Style): Style {
   if (fill !== undefined) s.fill = fill.trim().toLowerCase();
   if (stroke !== undefined) s.stroke = stroke.trim().toLowerCase();
   if (get("display")?.trim() === "none" || get("visibility")?.trim() === "hidden") s.hidden = true;
+  const named = layerOp(el.attrs["inkscape:label"]) ?? layerOp(el.attrs.id);
+  if (named && el.name === "g") s.layer = named;
   return s;
 }
 
@@ -478,13 +494,15 @@ export function parseColour(v: string | null): [number, number, number] | null {
   return NAMES[s] ?? [0, 0, 0];
 }
 
-/** What the laser should do, from the colours: filled only = engrave; green stroke = score; else cut. */
+/** What the laser should do: as the named layer round it says, else from the colours — filled only = engrave; a blue or green stroke = score; else cut. */
 export function opForStyle(style: Style, explicit: boolean): Op {
+  if (style.layer) return style.layer;
   const stroke = parseColour(style.stroke);
   const fill = parseColour(style.fill);
   if (stroke) {
     const [r, g, b] = stroke;
     if (g > 128 && r < 128 && b < 128) return "score";
+    if (b > 128 && r < 128 && g < 128) return "score";
     return "cut";
   }
   // No stroke. An explicitly filled shape is engraved; a shape with no colours at all is cut.

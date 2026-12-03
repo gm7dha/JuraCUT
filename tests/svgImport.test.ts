@@ -86,6 +86,21 @@ describe("svgOutlines", () => {
     expect(r.outlines.map((o) => o.op)).toEqual(["engrave", "score", "cut", "cut"]);
   });
 
+  it("reads JuraCUT's own layers back — one red cutting layer, blue score, black fill — and Bambu Suite's names", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="30mm" viewBox="0 0 40 30">
+      <g id="engrave" inkscape:label="Laser fill engraving"><path d="M5 5 h5 v5 h-5 z" fill="#000000" stroke="none"/></g>
+      <g id="score" inkscape:label="Laser line engraving"><path d="M0 15 h40" fill="none" stroke="#0000FF"/></g>
+      <g id="cut" inkscape:label="Laser cutting"><circle cx="20" cy="15" r="3" fill="none" stroke="#FF0000"/><path d="M0 0 h40 v30 h-40 z" fill="none" stroke="#FF0000"/></g>
+    </svg>`;
+    expect(svgOutlines(svg).outlines.map((o) => o.op)).toEqual(["engrave", "score", "cut", "cut"]);
+    // A layer named for one of Bambu Suite's processes wins over its colours.
+    const named = `<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="30mm" viewBox="0 0 40 30"><g inkscape:label="Laser cutting"><path d="M0 0 h40" stroke="#0000FF" fill="none"/></g></svg>`;
+    expect(svgOutlines(named).outlines[0].op).toBe("cut");
+    // With no named layer, a blue stroke is a score, as a green one was.
+    const blue = `<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="30mm" viewBox="0 0 40 30"><path d="M0 0 h40" stroke="#0000FF" fill="none"/><path d="M0 5 h40" stroke="#00FF00" fill="none"/><path d="M0 9 h40" stroke="#FF0000" fill="none"/></svg>`;
+    expect(svgOutlines(blue).outlines.map((o) => o.op)).toEqual(["score", "score", "cut"]);
+  });
+
   it("applies group transforms and skips hidden things, noting text", () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
       <g transform="translate(50 0)"><rect x="0" y="0" width="10" height="10"/></g>

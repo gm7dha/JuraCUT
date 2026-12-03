@@ -170,13 +170,14 @@ try {
   await page.click(".check-row:has-text('Everything'), .segmented button:has-text('Everything')").catch(() => {});
   const [download] = await Promise.all([page.waitForEvent("download"), page.click(".modal button:has-text('Save SVG')")]);
   const svgText = await readFile(await download.path(), "utf8");
-  expect(svgText.includes('stroke="#FF0000"') && svgText.includes('stroke="#0000FF"') && svgText.includes('stroke="#00FF00"') && svgText.includes('fill="#000000"'), "all four layers in the SVG");
+  expect(svgText.includes('stroke="#FF0000"') && svgText.includes('stroke="#0000FF"') && !svgText.includes("#00FF00") && svgText.includes('fill="#000000"'), "the three layers in the SVG: red cut, blue score, black engrave");
+  expect(svgText.includes('inkscape:label="Laser cutting"') && svgText.includes('inkscape:label="Laser line engraving"') && svgText.includes('inkscape:label="Laser fill engraving"'), "layers named as Bambu Suite's processes");
   expect(/width="[\d.]+mm"/.test(svgText), "a millimetre width");
 
   step = "export a DXF";
   const [dxf] = await Promise.all([page.waitForEvent("download"), page.click(".modal button:has-text('Save DXF')")]);
   const dxfText = await readFile(await dxf.path(), "utf8");
-  expect(dxfText.includes("CUT_OUTER") && dxfText.includes("SCORE") && dxfText.includes("ENGRAVE"), "DXF layers");
+  expect(dxfText.includes("\nCUT\n") && dxfText.includes("SCORE") && dxfText.includes("ENGRAVE") && !dxfText.includes("CUT_OUTER"), "DXF layers");
   await page.keyboard.press("Escape");
 
   step = "import the SVG back in";

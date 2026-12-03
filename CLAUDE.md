@@ -27,7 +27,7 @@
   in `fonts/*.json` (compact outlines made by `scripts/make-fonts.py` from OFL fonts — Inter, Poppins, Lora; see
   `fonts/LICENSE.md`), sized by capital height, curves kept as Béziers. `svgImport.ts` has its own small XML reader
   (so tests need no browser), path data (arcs → Béziers), transforms, units (viewBox + mm/in width; else 96 px/in),
-  and reads colours as ops (green stroke = score, filled with no stroke = engrave, else cut). `dxfImport.ts` is
+  and reads named laser layers, else colours, as ops (blue or green stroke = score, filled with no stroke = engrave, else cut). `dxfImport.ts` is
   JuraCAD's DXF reader plus `dxfOutlines` (layer names SCORE/ENGRAVE → ops; bulges → arcs; splines sampled).
 - Kerf: `src/geometry/offset.ts` (`offsetLoop`: a loop moved out or in — a circle stays a circle, otherwise the loop
   is walked as straight pieces with exact round joins where corners open and intersections where they close; null when
@@ -209,6 +209,12 @@
   (shortest first; then the fins left numbered first, a fresh seed), keeping the fewest numbered; fins under `SHORT` ×
   tab may use `SMALL_TABS` (3, 4) and get an end-spread pair; `WIDTH_STEPS` [0, 3, −3] (no +6: a short fin's pair must be
   wider than any slot). Slivers with room for one tab and crossed set-1 fins with no room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
+- v0.48 (the owner's report: Bambu Suite has one cutting process): LASER_LAYERS inner and outer are both red `CUT`
+  ("Laser cutting"), score blue `SCORE` ("Laser line engraving"), engrave black `ENGRAVE` ("Laser fill engraving");
+  `FILE_LAYERS` [[engrave], [score], [inner, outer]] = the files' groups/DXF layers in order (holes listed first in CUT).
+  OP_INFO score is blue. svgImport: `layerOp` — a `<g>` whose inkscape:label or id names a laser layer (ours, JuraCAD's
+  cut-inner/cut-outer, Suite's names) wins (`Style.layer`), else blue or green stroke = score. JuraCAD's segments.ts
+  still has the old four colours — JuraCAD needs the same change.
 - v0.47: `SliceSpec.baseThickness` (missing = `thickness`; `baseThicknessOf`): tabs reach to −B (makeSlices' `B`),
   slots/notches stay the fins' T; a fin's number on a tab sits within B; the bed check counts tallest + B; dialog fields
   "Thickness" (fins) and "Base thickness"; a preset optional key.

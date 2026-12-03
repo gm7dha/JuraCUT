@@ -58,8 +58,8 @@ JuraCUT runs entirely in your browser. Your designs never leave your computer, t
 ## In Bambu Studio
 
 1. Laser mode › choose your material › Import the SVG. It comes in at true size.
-2. Each colour is a layer: red and blue lines **cut**, green lines **score**, black areas **engrave**.
-3. Blue holes are listed before red outlines, so cut them in that order.
+2. Each colour is a layer, one per Bambu Suite process: red lines **Laser cutting**, blue lines **Laser line engraving** (score), black areas **Laser fill engraving**.
+3. Holes are listed before the outlines round them, so set the processing order to follow the colour layers.
 
 ## How it's built
 

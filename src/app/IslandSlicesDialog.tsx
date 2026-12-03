@@ -500,8 +500,9 @@ export function IslandSlicesDialog() {
       <details className="relief-how">
         <summary>How to make it</summary>
         <ol className="small">
-          <li>Cut the base and the fins from the same plywood. Export with the kerf allowance on, so the tabs fit their slots snugly.</li>
-          <li>Each fin has its number at its foot, and the base has the same number beside its slots: push each fin into its slots, its numbered end at the numbered slot.</li>
+          <li>Cut the base and the fins (they can be different materials: set both thicknesses). Export with the kerf allowance on, so the tabs fit their slots snugly.</li>
+          <li>In Bambu Suite, pick all the red lines with the Color selection tool and set them to Laser cutting; the blue lines (score) to Laser line engraving; the black areas (the logo, name and details) to Laser fill engraving. Set the processing order to follow the colour layers, so the engraving and scoring are done before anything is cut free.</li>
+          <li>Find each fin's place: with own tabs, each fin only goes into its own slots, the right way round; with the line, stand the fin with its tick on the line; with numbers, the fin's number (on a tab, or at its foot) matches the number under its place on the base.</li>
           <li>A dab of wood glue in the slots holds them for good. A darker stain on the base, as in walnut, makes the fins stand out.</li>
         </ol>
       </details>
