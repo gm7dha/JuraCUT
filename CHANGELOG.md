@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.42 — The base's lettering matches the Coast & Contour logos
+## v0.43 — Every fin fits only its own slots
+
+- **Island in slices** has a new tick box, on to start with: **Each fin fits only its own slots (no numbers needed)**.
+  Each fin's tabs get their own sizes and places, worked out so the fin goes into its own row of slots only — not into
+  another fin's, not slid along to another place, and not turned end for end. So the fins and the base carry no numbers.
+- A few fins still get their number: very short ones with room for just one tab, and, with crossed fins, the ones
+  whose foot is all joints (they're held where they cross instead). The window says how many.
+- Untick it to have every tab the same size and the numbers back, as before.
+
+## v0.42 — The base's lettering matches the Coast & Contour logos · commit `a280c9a`
 
 - **Coast & Contour on the rectangular base** (Island in slices): the island's name now uses the logos' own bold
   capitals, with a dash either side as on the box ("— ISLE OF ARRAN —"), and the details under it are the "peak"

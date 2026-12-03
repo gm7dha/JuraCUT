@@ -93,7 +93,7 @@ function sheetsFrom(raw: unknown, bed: [number, number]): { on: boolean; sizes: 
 }
 
 /** Settings a preset may hold that SLICE_DEFAULTS leaves out. */
-const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand"] as const;
+const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed"] as const;
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -173,6 +173,7 @@ export function IslandSlicesDialog() {
     ...SLICE_DEFAULTS,
     details: true,
     brand: true,
+    keyed: true,
     thickness: doc.material.thickness > 0 ? doc.material.thickness : SLICE_DEFAULTS.thickness,
     size: Math.min(SLICE_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)),
   }));
@@ -428,10 +429,16 @@ export function IslandSlicesDialog() {
             <input type="checkbox" checked={spec.coastOnBase} onChange={(e) => set("coastOnBase", e.target.checked)} />
             Score the coastline onto the base
           </label>
-          <label className="check-row">
-            <input type="checkbox" checked={spec.numbers} onChange={(e) => set("numbers", e.target.checked)} />
-            Number the fins and their slots
+          <label className="check-row" title="Each fin gets tabs of its own sizes and places, so it goes into its own slots only, and only the right way round — no numbers needed. Very short fins (room for one tab) are still numbered.">
+            <input type="checkbox" checked={!!spec.keyed} onChange={(e) => set("keyed", e.target.checked)} />
+            Each fin fits only its own slots (no numbers needed)
           </label>
+          {!spec.keyed && (
+            <label className="check-row">
+              <input type="checkbox" checked={spec.numbers} onChange={(e) => set("numbers", e.target.checked)} />
+              Number the fins and their slots
+            </label>
+          )}
           <div className="field-label">Your material</div>
           <label className="check-row" title="The base goes on a sheet of its own; the fins are packed onto as many sheets as they need. Each sheet exports as its own file, the pieces where they sit on it.">
             <input type="checkbox" checked={mat.on} onChange={(e) => setSheets({ ...mat, on: e.target.checked })} />
@@ -457,7 +464,7 @@ export function IslandSlicesDialog() {
           <details>
             <summary className="small">Tabs and slots</summary>
             <div className="field-row">
-              <Num label="Tab length" value={spec.tab} onChange={(v) => set("tab", v)} unit="mm" min={3} max={40} hint="Each tab's length along its fin." />
+              <Num label="Tab length" value={spec.tab} onChange={(v) => set("tab", v)} unit="mm" min={3} max={40} hint="Each tab's length along its fin. With fins that fit only their own slots, the tabs vary from 3 mm shorter to 6 mm longer than this." />
               <Num label="Slot room" value={spec.fit} onChange={(v) => set("fit", v)} unit="mm" min={0} max={1} step={0.05} hint="Extra room in each slot, on top of the kerf allowance Export adds." />
             </div>
           </details>
