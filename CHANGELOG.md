@@ -6,7 +6,15 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.39 — Lay Island in slices out on your sheets of material
+## v0.40 — Centred name and details, a small logo top left
+
+- **Coast & Contour on the rectangular base** (Island in slices), with no island outline any more: under the island,
+  centred, the island's full name in the insert card's own lettering ("ISLE OF ARRAN") with the card's position and
+  highest-point lines smaller below it. The Coast & Contour box logo is now small, in the top left corner, about as tall as
+  the north arrow, which sits in the top right — just "COAST & CONTOUR" between its two lines, without the island's
+  name under it. The tick box is now "Coast & Contour name, details and logo".
+
+## v0.39 — Lay Island in slices out on your sheets of material · commit `6addb30`
 
 - **Your material** (Island in slices): give the size of the board the base is cut from and of the sheets the fins are
   cut from. The base goes on a sheet of its own (turned a quarter turn if that's what fits) and the fins are packed

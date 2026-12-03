@@ -371,9 +371,9 @@ export function IslandSlicesDialog() {
             </div>
           )}
           {spec.base === "rect" && art && (
-            <label className="check-row" title="The Coast & Contour logo from the box (110 mm, bottom right) and the island's outline and details from its insert card (bottom left), with a north arrow in a top corner.">
+            <label className="check-row" title="The Coast & Contour logo top left, as tall as the north arrow top right; under the island, centred, its name as on the insert card with the card's position and highest-point lines smaller below.">
               <input type="checkbox" checked={!!spec.brand} onChange={(e) => set("brand", e.target.checked)} />
-              Coast &amp; Contour logo and insert-card details
+              Coast &amp; Contour name, details and logo
             </label>
           )}
           {spec.base !== "coast" && !branded && (
