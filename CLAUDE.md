@@ -209,6 +209,10 @@
   (shortest first; then the fins left numbered first, a fresh seed), keeping the fewest numbered; fins under `SHORT` ×
   tab may use `SMALL_TABS` (3, 4) and get an end-spread pair; `WIDTH_STEPS` [0, 3, −3] (no +6: a short fin's pair must be
   wider than any slot). Slivers with room for one tab and crossed set-1 fins with no room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
+- v0.46 scroll bars: pure `src/model/scrollBars.ts` (`scrollBars(view, area, extent)` — per way, everything there is =
+  the bed and every shape + `SCROLL_ROOM` mm, together with what's in view; null when it all fits; `scrolledBy`).
+  BedView's `extent` (memo over bed + items' boxes) → `ScrollBars` (HTML `.bed-scroll` tracks `BAR` px, thumb dragged
+  with pointer capture, a track click pages 90% of the view; sets `wholeBed` false). Smoke: zoom in, drag, page.
 - v0.45: the dialog's "How each fin finds its place" (keyed / `SliceSpec.alignLine` / numbers; missing alignLine = off).
   Base numbers (`labels`, now with `size` ≤ T − 0.4) are centred ON the fin's line in the gap between its slots nearest
   its middle (hidden by the fin), else just beside it on the side inside the coast; sliceItems puts a fin's number on its
