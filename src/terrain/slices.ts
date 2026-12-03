@@ -65,6 +65,11 @@ export interface SliceSpec {
   /** Engrave each fin's number on it and beside its slots, so they go back in the right order. */
   numbers: boolean;
   /**
+   * An alignment line (missing = no): one line scored across the base crossing every fin once, and a matching tick
+   * scored at each fin's foot — line the tick up with the line and the fin is in its place, the right way round.
+   */
+  alignLine?: boolean;
+  /**
    * Keyed tabs (missing = no): each fin's tabs get their own sizes and places so it goes into its own slots only, the
    * right way round — then no numbers are needed. A fin that can't be keyed (room for one tab only) is numbered anyway.
    */
@@ -140,6 +145,8 @@ export interface Fin {
   tabWidths: number[];
   /** Keyed tabs that fit only its own slots, the right way round (so it needs no number). */
   keyed: boolean;
+  /** With an alignment line: where it crosses the fin, mm along it (its tick goes there). */
+  mark?: number;
   /** Which set (crossed fins): 0 the first, notched from the top where they cross; 1 the second, notched from below. */
   set: 0 | 1;
   /** Where other fins cross it (mm along it). */
@@ -175,7 +182,10 @@ export interface Slices {
   slots: Pt[][];
   fins: Fin[];
   /** Where each fin's number goes on the base (beside its first slot), and the way it reads. */
-  labels: { at: Pt; text: string; angle: number }[];
+  /** The alignment line on the base (open lines, scored), when asked for. */
+  alignLines: Pt[][];
+  /** Numbers on the base: each centred on its fin's line (where the fin then hides it), reading along it. */
+  labels: { at: Pt; text: string; angle: number; size: number }[];
   /** The name along the base's bottom, or null; a round base bends it (curve: TextItem.curve). */
   name: { at: Pt; size: number; curve?: number; angle?: number } | null;
   /** The details line under the name (a rectangular base with `details`), centred on `at`. */
@@ -602,12 +612,82 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
         [m[0] - dir[0] * hl + across[0] * hw, m[1] - dir[1] * hl + across[1] * hw],
       ]);
     }
-    // Its number on the base, just before its first slot (or its start), reading along the fin — keyed, only when it
-    // couldn't be told apart by its tabs.
-    const first = (tabs.length ? tabs[0] - widths[0] / 2 : 0) - 1.2;
-    if (!s.keyed || !own.unique) labels.push({ at: [a[0] + dir[0] * first, a[1] + dir[1] * first], text: label, angle: (Math.atan2(dir[1], dir[0]) * 180) / Math.PI });
+    // Its number on the base, on the fin's own line well inside the island, small enough that the fin standing there
+    // covers it: in the gap between its slots (and clear of crossings) nearest its middle — keyed, only when it couldn't
+    // be told apart by its tabs.
+    if (!s.keyed || !own.unique) {
+      const size = Math.max(1.5, Math.min(2.5, T - 0.4));
+      const wide = label.length * size * 0.72 + 1;
+      const blocks = [
+        ...tabs.map((c, k) => [c - widths[k] / 2 - 0.6, c + widths[k] / 2 + 0.6] as const),
+        ...cuts.map((n) => [n.x - notchW / 2 - 0.6, n.x + notchW / 2 + 0.6] as const),
+      ].sort((p, q) => p[0] - q[0]);
+      const gaps: [number, number][] = [];
+      let from = 1;
+      for (const [lo, hi] of blocks) {
+        if (lo > from) gaps.push([from, lo]);
+        from = Math.max(from, hi);
+      }
+      if (L - 1 > from) gaps.push([from, L - 1]);
+      let at = L / 2;
+      let best = Infinity;
+      for (const [lo, hi] of gaps) {
+        if (hi - lo < wide) continue;
+        const c = Math.min(Math.max(L / 2, lo + wide / 2), hi - wide / 2);
+        if (Math.abs(c - L / 2) < best) [best, at] = [Math.abs(c - L / 2), c];
+      }
+      // A sliver with no gap long enough: just beside its fin instead, on whichever side is inside the island.
+      let side = 0;
+      if (best === Infinity) {
+        const off = T / 2 + size / 2 + 0.6;
+        const across: Pt = [-dir[1], dir[0]];
+        const mid: Pt = [a[0] + dir[0] * at, a[1] + dir[1] * at];
+        const inside = (k: number) => coastRings.some((r) => pointInPolygon([mid[0] + across[0] * off * k, mid[1] + across[1] * off * k], r));
+        side = inside(1) ? off : inside(-1) ? -off : 0;
+      }
+      labels.push({ at: [a[0] + dir[0] * at - dir[1] * side, a[1] + dir[1] * at + dir[0] * side], text: label, angle: (Math.atan2(dir[1], dir[0]) * 180) / Math.PI, size });
+    }
   }
   fins.sort((p, q) => (p.set ?? 0) - (q.set ?? 0) || p.number - q.number || p.label.localeCompare(q.label));
+  // The alignment line: through a point on each row's longest fin, from about a quarter to two-fifths of the way
+  // along it for the first set (three-fifths to three-quarters for the second) — never the middle, so the tick also
+  // says which way round — kept clear of the fin's slots, the stretches between rows clipped to the coast. A row's
+  // other, shorter fins get a short dash of their own across their footprint, at the same share along.
+  const alignLines: Pt[][] = [];
+  if (s.alignLine)
+    for (const set of [0, 1]) {
+      const own = fins.filter((f) => (f.set ?? 0) === set);
+      const rows = [...new Set(own.map((f) => f.number))].sort((p, q) => p - q);
+      const points: Pt[] = [];
+      rows.forEach((row, i) => {
+        const share = (set ? 0.6 : 0.25) + 0.15 * (rows.length > 1 ? i / (rows.length - 1) : 0.5);
+        const parts = own.filter((f) => f.number === row);
+        const main = parts.reduce((p, q) => (q.length > p.length ? q : p));
+        for (const f of parts) {
+          const clear = (x: number) => x > 1 && x < f.length - 1 && f.tabs.every((c, k) => Math.abs(c - x) >= f.tabWidths[k] / 2 + 1.5) && f.crossings.every((c) => Math.abs(c - x) >= T / 2 + 1.5);
+          let x = share * f.length;
+          for (let d = 0; d <= f.length; d += 0.25) {
+            const t = [x - d, x + d].find(clear);
+            if (t !== undefined) {
+              x = t;
+              break;
+            }
+          }
+          f.mark = x;
+          const dir: Pt = [(f.to[0] - f.from[0]) / f.length, (f.to[1] - f.from[1]) / f.length];
+          const p: Pt = [f.from[0] + dir[0] * x, f.from[1] + dir[1] * x];
+          if (f === main) points.push(p);
+          else {
+            const h = T / 2 + DASH_REACH;
+            alignLines.push([
+              [p[0] + dir[1] * h, p[1] - dir[0] * h],
+              [p[0] - dir[1] * h, p[1] + dir[0] * h],
+            ]);
+          }
+        }
+      });
+      for (let i = 1; i < points.length; i++) for (const run of clipToRings([points[i - 1], points[i]], index, 0)) if (run.length >= 2) alignLines.push(run);
+    }
   const untabbed = fins.filter((f) => !f.tabs.length).length;
   if (untabbed) warnings.push(`${untabbed} ${untabbed === 1 ? "fin has" : "fins have"} no room for a tab between the crossings: ${untabbed === 1 ? "it's" : "they're"} held by the fins ${untabbed === 1 ? "it crosses" : "they cross"} (a dab of glue keeps ${untabbed === 1 ? "it" : "them"} down).`);
   if (!fins.length) throw new Error("No fin is long enough to stand: make the island bigger or use fewer fins.");
@@ -758,6 +838,7 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     coast: trace.loops,
     coastFrom: mapRings.length ? "map" : "heights",
     coastRings,
+    alignLines,
     base,
     slots,
     fins,
@@ -794,6 +875,8 @@ export interface BrandArt {
 /** The name goes on the base at its size on the box (6.5 mm capitals), the details at this many times the card's. */
 export const NAME_SCALE = 1;
 export const INFO_SCALE = 1.7;
+/** How far an alignment dash reaches out each side of its fin (mm). */
+const DASH_REACH = 2.5;
 /** The dashes either side of the name, as on the BX4 logo, in shares of the name's height: length, thickness, gap. */
 export const DASH = { long: 1.3, thick: 0.11, gap: 0.65 };
 /** The island's outline goes on the base at the card's size. */

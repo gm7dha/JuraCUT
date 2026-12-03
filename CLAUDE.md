@@ -209,6 +209,13 @@
   (shortest first; then the fins left numbered first, a fresh seed), keeping the fewest numbered; fins under `SHORT` ×
   tab may use `SMALL_TABS` (3, 4) and get an end-spread pair; `WIDTH_STEPS` [0, 3, −3] (no +6: a short fin's pair must be
   wider than any slot). Slivers with room for one tab and crossed set-1 fins with no room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
+- v0.45: the dialog's "How each fin finds its place" (keyed / `SliceSpec.alignLine` / numbers; missing alignLine = off).
+  Base numbers (`labels`, now with `size` ≤ T − 0.4) are centred ON the fin's line in the gap between its slots nearest
+  its middle (hidden by the fin), else just beside it on the side inside the coast; sliceItems puts a fin's number on its
+  widest tab (y −T + 0.4, below the base's top) when it fits, else at its foot nearest its middle. Alignment line:
+  `Fin.mark` (share 0.25→0.4 across rows, set 1 0.6→0.75, clear of slots/crossings), `Slices.alignLines` = a polyline
+  through each row's longest fin clipped to the coast + a `DASH_REACH` dash across other parts; sliceItems scores it on
+  the base and a tick up from each fin's foot. Tests: tests/slices "numbers out of sight", "the alignment line".
 - v0.42: `BrandArt` {logo, name, info, outline}: `name` = the BX3 logo's bottom line (the full isle name in the logos'
   bold capitals, at the box's 6.5 mm), `info` = the "peak" insert card's details line, `outline` = that card's island
   outline (convert.py). On the base: name (× `NAME_SCALE` 1) with `withDashes` (`DASH` shares of its height), info

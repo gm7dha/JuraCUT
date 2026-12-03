@@ -10,6 +10,7 @@ import { packPieces } from "../geometry/pack";
 import { itemBox, itemOutlines, makeCircle, makeRect, makeShape, makeText, movedItem, rotatedItemAbout } from "./shapes";
 import type { Item, Outline } from "./types";
 
+const run = (pts: Pt[]): Outline => ({ closed: false, segments: pts.slice(1).map((p, i) => ({ kind: "line" as const, from: pts[i], to: p })) });
 const loop = (pts: Pt[]): Outline => ({ closed: true, segments: pts.map((p, i) => ({ kind: "line" as const, from: p, to: pts[(i + 1) % pts.length] })) });
 
 /** How big the numbers on the fins are (mm), or 0 when there's no room at the coast. */
@@ -30,14 +31,15 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
   else base.push(makeShape(freshId(), `${label} — base`, b.loops.map(loop)));
   base.push(makeShape(freshId(), `${label} — slots`, sl.slots.map(loop)));
   if (s.coastOnBase) base.push({ ...makeShape(freshId(), `${label} — coast`, sl.coastRings.map(loop)), op: "score" });
+  if (sl.alignLines.length) base.push({ ...makeShape(freshId(), `${label} — alignment line`, sl.alignLines.map(run)), op: "score" });
   // Keyed fins need no number: only the ones that couldn't be keyed are numbered (labels holds just those).
   if (s.numbers || s.keyed)
     for (const l of sl.labels) {
-      // Centred across the fin's line, reading along it, ending just before its first slot.
-      const size = 2.5;
+      // Centred on the fin's line, reading along it, where the fin standing there covers it.
+      const size = l.size;
       const a = (l.angle * Math.PI) / 180;
       const at: Pt = [l.at[0] + Math.sin(a) * (size / 2), l.at[1] - Math.cos(a) * (size / 2)];
-      base.push({ ...makeText(freshId(), at[0], at[1], l.text, size), name: `${label} — number ${l.text}`, align: "right", angle: l.angle, font: "inter-bold" });
+      base.push({ ...makeText(freshId(), at[0], at[1], l.text, size), name: `${label} — number ${l.text}`, align: "centre", angle: l.angle, font: "inter-bold" });
     }
   if (sl.name && s.name.trim()) base.push({ ...makeText(freshId(), sl.name.at[0], sl.name.at[1], s.name.trim(), sl.name.size), name: `${label} — name`, align: "centre", font: "inter-bold", ...(sl.name.curve !== undefined ? { curve: sl.name.curve } : {}), ...(sl.name.angle ? { angle: sl.name.angle } : {}) });
   if (sl.info) base.push({ ...makeText(freshId(), sl.info.at[0], sl.info.at[1], sl.info.text, sl.info.size), name: `${label} — details`, align: "centre", ...(sl.info.angle ? { angle: sl.info.angle } : {}) });
@@ -67,12 +69,24 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
   for (const f of sl.fins) {
     const group = freshId();
     const fin: Item[] = [makeShape(freshId(), `${label} — fin ${f.label}`, [loop(f.outline)])];
-    // Its number at its foot, in the first place clear of its joints (notches reach down or up there).
-    const wide = f.label.length * size * 0.72;
-    const keep = (s.thickness + s.fit) / 2 + 0.6;
-    let x = 1.2;
-    while (x + wide < f.length - 1 && f.crossings.some((c) => c + keep > x && c - keep < x + wide)) x += 0.5;
-    if ((s.keyed ? !f.keyed : s.numbers) && size && x + wide < f.length - 1) fin.push({ ...makeText(freshId(), x, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
+    // Its number where it won't be seen once it stands: on a tab (which goes down through the base) when one is big
+    // enough, else at its foot as near its middle as its joints allow (among the other fins).
+    if (s.keyed ? !f.keyed : s.numbers) {
+      const onTab = Math.min(size || 3, s.thickness - 0.8);
+      const tabWide = f.label.length * onTab * 0.72;
+      const tab = onTab >= 1.2 ? f.tabs.map((c, k) => ({ c, w: f.tabWidths[k] })).filter((t) => t.w >= tabWide + 1).sort((p, q) => q.w - p.w)[0] : undefined;
+      if (tab) fin.push({ ...makeText(freshId(), tab.c, -s.thickness + 0.4, f.label, onTab), name: `${label} — fin ${f.label} number`, align: "centre", font: "inter-bold" });
+      else if (size) {
+        const wide = f.label.length * size * 0.72;
+        const keep = (s.thickness + s.fit) / 2 + 0.6;
+        const clear = (x: number) => x >= 1.2 && x + wide <= f.length - 1 && !f.crossings.some((c) => c + keep > x && c - keep < x + wide);
+        let x: number | null = null;
+        for (let d = 0; d <= f.length && x === null; d += 0.5) for (const t of [f.length / 2 - wide / 2 - d, f.length / 2 - wide / 2 + d]) if (x === null && clear(t)) x = t;
+        if (x !== null) fin.push({ ...makeText(freshId(), x, 0.6, f.label, size), name: `${label} — fin ${f.label} number`, font: "inter-bold" });
+      }
+    }
+    // Its tick for the alignment line: scored up from its foot where the line crosses it.
+    if (f.mark !== undefined) fin.push({ ...makeShape(freshId(), `${label} — fin ${f.label} tick`, [run([[f.mark, 0], [f.mark, Math.min(4, Math.max(2, s.lift - 1))]])]), op: "score" });
     pieces.push(fin.map((it) => ({ ...it, group })));
   }
   return pieces;

@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.44 — Fewer numbered fins
+## v0.45 — Numbers out of sight, or an alignment line instead
+
+- **Island in slices** now asks **how each fin finds its place**: *Own tabs* (each fin's tabs fit only its own slots,
+  as in v0.43–0.44), *A line*, or *Numbers*.
+- **A line** (new): one line is scored across the base, sweeping through every row of fins, and a small tick is scored
+  at each fin's foot where the line crosses it. Stand the fin with its tick on the line and it's in its place, the
+  right way round (the tick is always off the fin's middle). The tabs stay their usual size. Where a row is split into
+  more than one fin, the shorter ones get a short dash of their own across their footprint.
+- **Numbers kept out of sight**: a fin's number now goes on one of its tabs, which sits down inside the base, whenever a
+  tab is big enough (else at its foot, near its middle, among the other fins). The number on the base goes on the
+  fin's own line, well inside the island and small enough that the standing fin covers it — never out past the coast.
+
+## v0.44 — Fewer numbered fins · commit `28d134e`
 
 - **Short fins get two small tabs of different sizes** (3 or 4 mm, pushed out towards their ends), so they fit one
   way round only, in their own slots — no number needed. To make room for them, the short fins now choose their tabs
