@@ -582,3 +582,84 @@ describe("keyed tabs on a real board", () => {
     });
   }
 });
+
+describe("numbers out of sight", () => {
+  for (const [crossed, keyed] of [[false, false], [false, true], [true, true]] as const)
+    it(`puts the base's numbers inside the island under their fins, and the fins' on their tabs (${crossed ? "crossed" : "one set"}${keyed ? ", keyed" : ""})`, async () => {
+      const s = { ...spec, crossed, keyed, numbers: true };
+      const sl = makeSlices(grid, area, s);
+      expect(sl.labels.length).toBe(keyed ? sl.fins.filter((f) => !f.keyed).length : sl.fins.length);
+      for (const l of sl.labels) {
+        const f = sl.fins.find((g) => g.label === l.text)!;
+        // Inside the coast, on the fin's own line (or, for a sliver with no room, just beside it), not over a slot, and
+        // no taller than the fin is thick.
+        expect(sl.coastRings.some((r) => pointInPolygon(l.at, r)), `number ${l.text} outside the island`).toBe(true);
+        const L = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
+        const dir: Pt = [(f.to[0] - f.from[0]) / L, (f.to[1] - f.from[1]) / L];
+        const along = (l.at[0] - f.from[0]) * dir[0] + (l.at[1] - f.from[1]) * dir[1];
+        const off = (l.at[0] - f.from[0]) * -dir[1] + (l.at[1] - f.from[1]) * dir[0];
+        const beside = Math.abs(off) > 1e-6;
+        if (beside) expect(Math.abs(off), `number ${l.text} off its fin`).toBeCloseTo(s.thickness / 2 + l.size / 2 + 0.6, 6);
+        expect(along).toBeGreaterThan(1);
+        expect(along).toBeLessThan(f.length - 1);
+        expect(l.size).toBeLessThanOrEqual(s.thickness);
+        const half = (l.text.length * l.size * 0.72 + 1) / 2;
+        if (!beside) for (const [k, c] of f.tabs.entries()) expect(Math.abs(c - along) >= f.tabWidths[k] / 2 + half - 1e-6, `number ${l.text} over a slot`).toBe(true);
+      }
+      const { sliceItems } = await import("../src/model/sliceItems");
+      const { itemBox } = await import("../src/model/shapes");
+      let k = 0;
+      const items = sliceItems(sl, s, "Round Isle", () => `i${k++}`, 600);
+      for (const f of sl.fins) {
+        const num = items.find((it) => it.name.endsWith(`— fin ${f.label} number`));
+        if (!num || !f.tabs.some((_, j) => f.tabWidths[j] >= 7)) continue;
+        // On a tab: wholly below the base's top (y < 0 in the fin's own drawing, before it's laid out) — compare with
+        // the fin's outline laid out beside it: the number's top is below the fin's foot line.
+        const fin = items.find((it) => it.name.endsWith(`— fin ${f.label}`))!;
+        const [nb, fb] = [itemBox(num)!, itemBox(fin)!];
+        expect(nb[3], `fin ${f.label}'s number`).toBeLessThan(fb[1] + s.thickness);
+      }
+    });
+});
+
+describe("the alignment line", () => {
+  for (const crossed of [false, true])
+    it(`crosses every fin once, at a tick off its middle and clear of its slots, inside the island (${crossed ? "crossed" : "one set"})`, async () => {
+      const s = { ...spec, crossed, alignLine: true, keyed: false, numbers: false };
+      const sl = makeSlices(grid, area, s);
+      expect(sl.alignLines.length).toBeGreaterThan(0);
+      const segs = sl.alignLines.flatMap((r) => r.slice(1).map((q, i) => [r[i], q] as [Pt, Pt]));
+      for (const f of sl.fins) {
+        expect(f.mark, `fin ${f.label}`).toBeDefined();
+        const m = f.mark!;
+        // Off its middle, the same way for every fin of a set, so the tick says which way round it goes.
+        const share = m / f.length;
+        if ((f.set ?? 0) === 0) expect(share).toBeLessThan(0.45);
+        else expect(share).toBeGreaterThan(0.55);
+        // Clear of its slots wherever the fin has room for that (a sliver may be all tab and joint).
+        const room = (x: number) => x > 1 && x < f.length - 1 && f.tabs.every((c, k) => Math.abs(c - x) >= f.tabWidths[k] / 2 + 1.5) && f.crossings.every((c) => Math.abs(c - x) >= s.thickness / 2 + 1.5);
+        const anyRoom = Array.from({ length: Math.ceil(f.length * 4) }, (_, i) => i / 4).some(room);
+        if (anyRoom) expect(room(m), `fin ${f.label}'s tick over a slot`).toBe(true);
+        // The line passes through the fin's tick.
+        const dir: Pt = [(f.to[0] - f.from[0]) / f.length, (f.to[1] - f.from[1]) / f.length];
+        const p: Pt = [f.from[0] + dir[0] * m, f.from[1] + dir[1] * m];
+        const near = Math.min(
+          ...segs.map(([a, b]) => {
+            const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+            const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+            return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]);
+          }),
+        );
+        // (A row's longest fin is on the line; its other fins have a dash across them there.)
+        if (sl.fins.filter((g) => (g.set ?? 0) === (f.set ?? 0)).length > 1) expect(near, `fin ${f.label}'s tick`).toBeLessThan(1e-6);
+      }
+      // Every bit of the line is inside the island.
+      for (const [a, b] of segs) expect(sl.coastRings.some((r) => pointInPolygon([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r))).toBe(true);
+      const { sliceItems } = await import("../src/model/sliceItems");
+      let k = 0;
+      const items = sliceItems(sl, s, "Round Isle", () => `i${k++}`, 600);
+      expect(items.filter((it) => it.name.endsWith("— alignment line") && it.op === "score").length).toBe(1);
+      expect(items.filter((it) => / tick$/.test(it.name) && it.op === "score").length).toBe(sl.fins.length);
+      expect(items.some((it) => /number/.test(it.name))).toBe(false);
+    });
+});

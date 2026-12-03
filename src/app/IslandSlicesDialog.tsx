@@ -93,7 +93,7 @@ function sheetsFrom(raw: unknown, bed: [number, number]): { on: boolean; sizes: 
 }
 
 /** Settings a preset may hold that SLICE_DEFAULTS leaves out. */
-const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed"] as const;
+const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine"] as const;
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -429,16 +429,31 @@ export function IslandSlicesDialog() {
             <input type="checkbox" checked={spec.coastOnBase} onChange={(e) => set("coastOnBase", e.target.checked)} />
             Score the coastline onto the base
           </label>
-          <label className="check-row" title="Each fin gets tabs of its own sizes and places, so it goes into its own slots only, and only the right way round — no numbers needed. Only the tiniest slivers (room for one tab) are still numbered.">
-            <input type="checkbox" checked={!!spec.keyed} onChange={(e) => set("keyed", e.target.checked)} />
-            Each fin fits only its own slots (no numbers needed)
-          </label>
-          {!spec.keyed && (
-            <label className="check-row">
-              <input type="checkbox" checked={spec.numbers} onChange={(e) => set("numbers", e.target.checked)} />
-              Number the fins and their slots
-            </label>
-          )}
+          <div className="field-label">How each fin finds its place</div>
+          <div className="segmented three" role="radiogroup" aria-label="How each fin finds its place">
+            {(
+              [
+                ["keyed", "Own tabs", "Each fin gets tabs of its own sizes and places, so it goes into its own slots only, and only the right way round — no numbers needed. Only the tiniest slivers (room for one tab) are still numbered, out of sight."],
+                ["line", "A line", "One line scored across the base, crossing every fin, and a small tick scored at each fin's foot: line the tick up with the line and the fin is in its place, the right way round. The tabs stay their usual size."],
+                ["numbers", "Numbers", "Every fin and its slots numbered — the fin's number on a tab (hidden in the base) where it fits, the base's under the fin."],
+              ] as const
+            ).map(([k, label, hint]) => {
+              const on = k === "keyed" ? !!spec.keyed : k === "line" ? !!spec.alignLine : !spec.keyed && !spec.alignLine;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={on ? "selected" : ""}
+                  title={hint}
+                  onClick={() => setSpec((p) => ({ ...p, keyed: k === "keyed", alignLine: k === "line", numbers: k === "numbers" }))}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
           <div className="field-label">Your material</div>
           <label className="check-row" title="The base goes on a sheet of its own; the fins are packed onto as many sheets as they need. Each sheet exports as its own file, the pieces where they sit on it.">
             <input type="checkbox" checked={mat.on} onChange={(e) => setSheets({ ...mat, on: e.target.checked })} />
