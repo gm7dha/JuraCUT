@@ -38,9 +38,15 @@ export interface KeyedFin {
 /** Tabs at least this far apart (mm of board between their slots). */
 export const TAB_GAP = 2;
 /** The sizes tried, added to the usual tab size (mm): more than the fit apart, so a size tells. */
-export const WIDTH_STEPS = [0, 3, 6, -3];
+export const WIDTH_STEPS = [0, 3, -3];
 /** A tab this much bigger than a slot (mm) is still taken to go in: plywood squashes, kerf varies. */
 export const SQUEEZE = 0.4;
+/** Small tab sizes (mm) a short fin may use, so it has room for two tabs of different sizes. */
+export const SMALL_TABS = [3, 4];
+/** How far a short fin's end tabs stay from its ends (mm) — the same as the usual tabs do. */
+const TAB_ENDS = 3;
+/** A fin shorter than this many usual tabs is short: it may use the small sizes. */
+const SHORT = 4;
 /** Tries per fin before it's left with its number. */
 const TRIES = 400;
 
@@ -114,6 +120,26 @@ function laid(f: KeyFin, cs: number[], ws: number[]): Tab[] | null {
  * can't be told from itself turned round, so it keeps its number.
  */
 export function keyTabs(fins: KeyFin[], fit: number, seed = 1): KeyedFin[] {
+  // Which fins choose first changes what's left for the rest, so it's done a few times: each time the fins left
+  // numbered go first (shortest first, then the rest shortest first), from a fresh random start. The best is kept.
+  const byLength = (list: number[]) => [...list].sort((p, q) => fins[p].length - fins[q].length || p - q);
+  let order = byLength(fins.map((_, i) => i));
+  let best: KeyedFin[] | null = null;
+  const numbered = (r: KeyedFin[]) => r.filter((k) => !k.unique).length;
+  for (let round = 0; round < ROUNDS; round++) {
+    const result = keyPass(fins, fit, seed + round * 7919, order);
+    if (!best || numbered(result) < numbered(best)) best = result;
+    if (!numbered(best)) break;
+    const left = result.map((k, i) => (k.unique ? -1 : i)).filter((i) => i >= 0);
+    order = [...byLength(left), ...byLength(order.filter((i) => result[i].unique))];
+  }
+  return best!;
+}
+
+/** Rounds of keying tried (each about as quick as the islands' other maths). */
+const ROUNDS = 6;
+
+function keyPass(fins: KeyFin[], fit: number, seed: number, order: number[]): KeyedFin[] {
   const rnd = random(seed);
   const out: KeyedFin[] = fins.map(() => ({ tabs: [], unique: false }));
   const rows = new Map<string, Slot[]>();
@@ -123,11 +149,12 @@ export function keyTabs(fins: KeyFin[], fit: number, seed = 1): KeyedFin[] {
   // A fin's place in a row, as a slide: where its own start is.
   const wrong = (i: number, tabs: Tab[], line: string, row: Slot[]) => fitsWrongly(tabs, fins[i].length, row, fit, fins[i].line === line ? fins[i].start : null);
 
-  // Longest first: they have the most room to vary, and the short ones are then fitted round them.
-  const order = fins.map((_, i) => i).sort((p, q) => fins[q].length - fins[p].length || p - q);
+  // In the order given: the fins that choose first are kept clear of the others' slots by those that come later.
   for (const i of order) {
     const f = fins[i];
-    const sizes = WIDTH_STEPS.map((d) => f.tab + d).filter((w) => w >= 3);
+    const usualSizes = WIDTH_STEPS.map((d) => f.tab + d).filter((w) => w >= 3);
+    const short = f.length < SHORT * f.tab;
+    const sizes = short ? [...new Set([...SMALL_TABS, ...usualSizes])].sort((a, b) => a - b) : usualSizes;
     const n = Math.max(f.wanted.length, 2);
     const candidates = function* (): Generator<Tab[]> {
       // First the usual places, with the end tabs' sizes told apart.
@@ -149,6 +176,11 @@ export function keyTabs(fins: KeyFin[], fit: number, seed = 1): KeyedFin[] {
         }
         const tabs = laid(f, cs, ws);
         if (tabs) yield tabs;
+        // A short fin's two tabs pushed out to its ends: as far apart as they go, so together they're wider than a slot.
+        if (count === 2 && short) {
+          const ends = laid(f, [TAB_ENDS + ws[0] / 2, f.length - TAB_ENDS - ws[1] / 2], ws);
+          if (ends) yield ends;
+        }
       }
     };
     let chosen: Tab[] | null = null;

@@ -201,12 +201,14 @@
   {name, info, logo} → items "— island name", "— island details", "— Coast & Contour logo".
 - v0.43 keyed tabs: `SliceSpec.keyed` (missing = off, tabs as before; the dialog starts it on and hides the numbers
   tick). Pure `src/terrain/finKeys.ts`: 1D per line — `slides` (where every tab lies in a slot, `SQUEEZE` 0.4 mm of
-  forgiveness), `fitsWrongly` (another row, own row slid, or turned end for end), `keyTabs` (longest first; usual
+  forgiveness), `fitsWrongly` (another row, own row slid, or turned end for end), `keyTabs` (usual
   layout, then up to `TRIES` seeded random sizes `tab + WIDTH_STEPS` and places; each must fit nowhere else and no keyed
   fin may then fit its row; a final pass un-keys any that still do). makeSlices works out every fin's usual tabs
   (`KeyFin`: line = set:row, start along it, `free`) before building; `Fin.tabWidths`/`keyed`; slots per tab width;
-  `labels` only for unkeyed fins, and sliceItems numbers only those. Short fins (one tab) and crossed set-1 fins with no
-  room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
+  `labels` only for unkeyed fins, and sliceItems numbers only those. v0.44: `keyTabs` runs `keyPass` up to `ROUNDS` times
+  (shortest first; then the fins left numbered first, a fresh seed), keeping the fewest numbered; fins under `SHORT` ×
+  tab may use `SMALL_TABS` (3, 4) and get an end-spread pair; `WIDTH_STEPS` [0, 3, −3] (no +6: a short fin's pair must be
+  wider than any slot). Slivers with room for one tab and crossed set-1 fins with no room for tabs stay numbered (warned). Tests: tests/finKeys (brute force on fans), tests/slices "keyed tabs on a real board".
 - v0.42: `BrandArt` {logo, name, info, outline}: `name` = the BX3 logo's bottom line (the full isle name in the logos'
   bold capitals, at the box's 6.5 mm), `info` = the "peak" insert card's details line, `outline` = that card's island
   outline (convert.py). On the base: name (× `NAME_SCALE` 1) with `withDashes` (`DASH` shares of its height), info
