@@ -59,6 +59,9 @@ export interface BaseArt {
   name?: { w: number; h: number; loops: Pt[][] };
 }
 
+/** The isles Coast & Contour has artwork for (public/brand/<id>.json): only those are asked for. */
+export const BRAND_ISLANDS = ["ailsa-craig", "anglesey", "arran", "great-britain", "islay", "jura", "lewis-harris", "man", "mull", "orkney", "shetland", "skye", "wight"];
+
 /** The engraving strip along the frame's bottom (mm), below the window's margin. */
 export const STRIP = 22;
 /** A finger notch's radius (mm). */

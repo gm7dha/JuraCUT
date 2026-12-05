@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Pt } from "../geometry/segments";
 import { itemOutlines } from "../model/shapes";
 import { newId } from "../model/document";
-import { boardSize, frameNote, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
+import { BRAND_ISLANDS, boardSize, frameNote, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, isBrandArt, type BrandArt } from "../terrain/slices";
 import { Icons } from "./icons";
@@ -27,7 +27,7 @@ function useArt(islandId: string | undefined): BaseArt | null {
         .then((v: unknown) => (isBrandArt(v) ? (v as BrandArt) : null))
         .catch(() => null);
     void (async () => {
-      const own = islandId ? await get(islandId) : null;
+      const own = islandId && BRAND_ISLANDS.includes(islandId) ? await get(islandId) : null;
       const logoFrom = own ?? (await get("great-britain"));
       if (live) setArt(logoFrom ? { logo: logoFrom.logo, ...(own ? { name: own.name } : {}) } : null);
     })();
