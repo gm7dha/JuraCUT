@@ -330,6 +330,30 @@ try {
   await page.fill(".library-search", "slices");
   await page.click(".library-card:has-text('Island in slices')");
   await page.waitForSelector(".slices-preview path");
+  // The preview turns, zooms and moves with the mouse, as in a CAD program.
+  {
+    const view = () => page.getAttribute(".slices-preview", "viewBox");
+    const fins = () => page.$eval(".slices-preview g path", (p) => p.getAttribute("d"));
+    const box = await page.locator(".slices-preview").boundingBox();
+    const [mx, my] = [box.x + box.width / 2, box.y + box.height / 2];
+    const before = await fins();
+    await page.mouse.move(mx, my);
+    await page.mouse.down();
+    await page.mouse.move(mx + 80, my + 30, { steps: 5 });
+    await page.mouse.up();
+    expect((await fins()) !== before, "dragging turns the preview");
+    const v0 = await view();
+    await page.mouse.wheel(0, -400);
+    const v1 = (await view()).split(" ").map(Number);
+    expect(v1[2] < Number(v0.split(" ")[2]), "scrolling zooms in");
+    await page.mouse.move(mx, my);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(mx + 60, my, { steps: 4 });
+    await page.mouse.up({ button: "right" });
+    expect(Number((await view()).split(" ")[0]) < v1[0], "right-dragging moves it");
+    await page.click("button:has-text('Fit the view')");
+    expect(!(await page.$("button:has-text('Fit the view')")), "fitted again");
+  }
   await page.click("button[role=radio]:has-text('NW–SE')");
   await page.click("label.check-row:has-text('Crossed')");
   // Saved as a preset, changed, then put back from it.

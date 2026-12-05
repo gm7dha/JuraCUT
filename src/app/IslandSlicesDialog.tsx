@@ -3,7 +3,7 @@
  * — its top edge the hills, its ends the coast — slotted into a base board, so the fins together show the island's shape
  * and its relief. The maths is terrain/slices.ts; it goes on the bed through model/sliceItems.ts.
  */
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { Pt } from "../geometry/segments";
 import { newId } from "../model/document";
@@ -12,6 +12,7 @@ import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, baseThicknessOf, baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
 import { Icons } from "./icons";
 import { IslandChoice } from "./IslandChoice";
+import { fitted, orbited, orbitViewBox, ORBIT_START, pannedBy, zoomedAt, type Orbit } from "../model/orbitView";
 import { buildGuide, type Guide } from "../model/sliceGuide";
 import { downloadFile, safeFileName } from "./download";
 import { Num, useIslandPlace } from "./islandPlace";
@@ -35,20 +36,145 @@ const BASES: { value: SliceBase; label: string; hint: string }[] = [
   { value: "round", label: "Round", hint: "A round board, the name curved along its bottom" },
 ];
 
-/** The preview: the island from above at a slant, the base in walnut, the fins in birch plywood. */
+/** The preview: the island from above at a slant, the base in walnut, the fins in birch plywood. Turned, zoomed and moved
+ * with the mouse (or fingers) as in a CAD program. */
 function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
-  const [turn, setTurn] = useState(-20);
-  const [tilt, setTilt] = useState(40);
-  const v = useMemo(() => sliceView(sl, turn, tilt, thickness), [sl, turn, tilt, thickness]);
-  const all: Pt[] = [...v.base.flat(), ...v.fins.flatMap((f) => f.face)];
-  const xs = all.map((p) => p[0]);
-  const ys = all.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const pad = Math.max(x1 - x0, y1 - y0) * 0.03;
+  const [view, setView] = useState<Orbit | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  // One fixed frame, however it's turned: round the board's middle, as tall as the tallest fin.
+  const box = useMemo((): [number, number, number, number] => {
+    const r = Math.hypot(sl.width, sl.height) / 2;
+    const tallest = Math.max(0, ...sl.fins.flatMap((f) => f.profile.map((p) => p[1])));
+    return [-r, -r - tallest, 2 * r, 2 * r + tallest];
+  }, [sl]);
+  const o = view ?? ORBIT_START;
+  const v = useMemo(() => sliceView(sl, o.turn, o.tilt, thickness), [sl, o.turn, o.tilt, thickness]);
+  const contentOf = (w: typeof v): [number, number, number, number] => {
+    const all: Pt[] = [...w.base.flat(), ...w.fins.flatMap((f) => f.face)];
+    const xs = all.map((p) => p[0]);
+    const ys = all.map((p) => p[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  // Until it's moved by hand, it's fitted to the island (and fitted again when the island changes).
+  const shown = view ?? fitted(ORBIT_START, contentOf(v), box);
+  const vb = orbitViewBox(box, shown);
+  const latest = useRef({ shown, box, vb });
+  latest.current = { shown, box, vb };
+
+  // The drawing's point under the pointer, and drawing units per screen pixel.
+  const toDrawing = (clientX: number, clientY: number): { at: [number, number]; perPx: number } | null => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
+    const [x, y, w, h] = latest.current.vb;
+    const perPx = Math.max(w / r.width, h / r.height);
+    const [ox, oy] = [x + w / 2 - ((r.width / 2) * perPx), y + h / 2 - ((r.height / 2) * perPx)];
+    return { at: [ox + (clientX - r.left) * perPx, oy + (clientY - r.top) * perPx], perPx };
+  };
+
+  // Scroll to zoom towards the pointer (a listener of its own, so the window doesn't scroll as well).
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = toDrawing(e.clientX, e.clientY);
+      if (!p) return;
+      const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
+      setView(zoomedAt(latest.current.shown, factor, p.at, latest.current.box));
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // Drag to turn; right-drag, middle-drag or Shift-drag to move; two fingers to pinch and move.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef<{ mode: "turn" | "move"; x: number; y: number } | null>(null);
+  const pinch = useRef<{ d: number; mid: [number, number] } | null>(null);
+  const twoFingers = () => {
+    const [a, b] = [...pointers.current.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), mid: [(a.x + b.x) / 2, (a.y + b.y) / 2] as [number, number] };
+  };
+  const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      drag.current = null;
+      pinch.current = twoFingers();
+      return;
+    }
+    drag.current = { mode: e.button === 1 || e.button === 2 || e.shiftKey ? "move" : "turn", x: e.clientX, y: e.clientY };
+  };
+  const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const cur = latest.current.shown;
+    if (pinch.current && pointers.current.size === 2) {
+      const now = twoFingers();
+      const p = toDrawing(now.mid[0], now.mid[1]);
+      if (!p) return;
+      let next = pannedBy(cur, now.mid[0] - pinch.current.mid[0], now.mid[1] - pinch.current.mid[1], p.perPx);
+      if (pinch.current.d > 0) next = zoomedAt(next, now.d / pinch.current.d, p.at, latest.current.box);
+      pinch.current = now;
+      setView(next);
+      return;
+    }
+    const d = drag.current;
+    if (!d) return;
+    const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+    drag.current = { ...d, x: e.clientX, y: e.clientY };
+    if (d.mode === "turn") setView(orbited(cur, dx, dy));
+    else {
+      const p = toDrawing(e.clientX, e.clientY);
+      if (p) setView(pannedBy(cur, dx, dy, p.perPx));
+    }
+  };
+  const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    if (!pointers.current.size) drag.current = null;
+  };
+  // Arrow keys turn and tip it, + and − zoom, 0 fits it again.
+  const onKeyDown = (e: ReactKeyboardEvent<SVGSVGElement>) => {
+    const cur = latest.current.shown;
+    const step = e.shiftKey ? 50 : 15;
+    const c: [number, number] = [latest.current.vb[0] + latest.current.vb[2] / 2, latest.current.vb[1] + latest.current.vb[3] / 2];
+    const next =
+      e.key === "ArrowLeft" ? orbited(cur, -step, 0)
+      : e.key === "ArrowRight" ? orbited(cur, step, 0)
+      : e.key === "ArrowUp" ? orbited(cur, 0, -step)
+      : e.key === "ArrowDown" ? orbited(cur, 0, step)
+      : e.key === "+" || e.key === "=" ? zoomedAt(cur, 1.25, c, latest.current.box)
+      : e.key === "-" ? zoomedAt(cur, 0.8, c, latest.current.box)
+      : null;
+    if (e.key === "0") {
+      e.preventDefault();
+      setView(null);
+    } else if (next) {
+      e.preventDefault();
+      setView(next);
+    }
+  };
   const d = (pts: Pt[], close = true) => "M" + pts.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join("L") + (close ? "Z" : "");
   return (
     <div className="slices-preview-wrap">
-      <svg viewBox={`${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`} preserveAspectRatio="xMidYMid meet" className="slices-preview" role="img" aria-label="Preview of the island in slices">
+      <svg
+        ref={svgRef}
+        viewBox={vb.join(" ")}
+        preserveAspectRatio="xMidYMid meet"
+        className="slices-preview"
+        role="img"
+        tabIndex={0}
+        aria-label="Preview of the island in slices: drag to turn it, scroll to zoom, right-drag to move it, double-click to fit it again"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
+        onContextMenu={(e) => e.preventDefault()}
+        onDoubleClick={() => setView(null)}
+        onKeyDown={onKeyDown}
+      >
         <path d={v.base.map((l) => d(l)).join(" ")} fill="#6b4425" stroke="#3e2714" strokeWidth={0.6} vectorEffect="non-scaling-stroke" fillRule="evenodd" />
         <path d={v.coast.map((l) => d(l)).join(" ")} fill="none" stroke="#a37a52" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
         {v.fins.map((f, i) => (
@@ -58,15 +184,13 @@ function SlicesPreview({ sl, thickness }: { sl: Slices; thickness: number }) {
           </g>
         ))}
       </svg>
-      <div className="field-row slices-view-controls">
-        <label className="field">
-          <span>Turn the view</span>
-          <input type="range" min={-180} max={180} step={5} value={turn} aria-label="Turn the view" onChange={(e) => setTurn(Number(e.target.value))} />
-        </label>
-        <label className="field">
-          <span>Look from higher</span>
-          <input type="range" min={10} max={85} step={5} value={tilt} aria-label="Look from higher" onChange={(e) => setTilt(Number(e.target.value))} />
-        </label>
+      <div className="slices-view-help small muted">
+        <span>Drag to turn it · scroll to zoom · right-drag or Shift-drag to move it · double-click to fit it again</span>
+        {view && (
+          <button type="button" className="text-button" onClick={() => setView(null)}>
+            Fit the view
+          </button>
+        )}
       </div>
     </div>
   );
