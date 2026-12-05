@@ -900,7 +900,7 @@ export const DASH = { long: 1.3, thick: 0.11, gap: 0.65 };
 /** The island's outline goes on the base at the card's size. */
 export const OUTLINE_SCALE = 1;
 /** Fetched as brand/<id>.json?v=BRAND_VERSION, so a browser never uses an older copy it kept. */
-export const BRAND_VERSION = 3;
+export const BRAND_VERSION = 4;
 /** Room between the name and the lines below it, and between the logo and the north arrow (mm); the arrow's length (the
  * logo is as tall as twice it). */
 const INFO_GAP = 4;
