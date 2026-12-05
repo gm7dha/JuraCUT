@@ -103,7 +103,7 @@ function InputRow({ input, value, onChange }: { input: DesignInput; value: Value
 }
 
 /** The map designs: each opens a window of its own rather than a design's sizes. */
-const MAP_CARDS: { dialog: "island" | "slices"; name: string; text: string; icon: string; words: string[] }[] = [
+const MAP_CARDS: { dialog: "island" | "slices" | "puzzleBase"; name: string; text: string; icon: string; words: string[] }[] = [
   {
     dialog: "island",
     name: "Island relief",
@@ -117,6 +117,13 @@ const MAP_CARDS: { dialog: "island" | "slices"; name: string; text: string; icon
     text: "A real island as standing plywood fins slotted into a base — each fin a slice of the land, its top edge the hills — the island's own shape, with nearby islands if you like.",
     icon: '<path d="M8 38h32"/><path d="M11 38v-6c3-2 5-6 8-6s5 3 8 2 4-4 7-4 3 4 4 8v6"/><path d="M14 33v-4c3-2 5-6 8-5s4 2 7 1 4-2 6 0"/><path d="M18 28v-3c2-1 4-4 6-3s3 1 5 0"/>',
     words: ["island", "map", "slice", "slices", "sliced", "fins", "fin", "layered", "relief", "terrain", "contour", "contours", "hill", "mountain", "3d", "topographic", "topo", "wall", "art", "profile", "ridge"],
+  },
+  {
+    dialog: "puzzleBase",
+    name: "Base for a printed puzzle",
+    text: "A frame board with a 3D printed puzzle's rectangle cut through it, engraved round the edge, on a backing board — JuraCAD's Island puzzle fills it in.",
+    icon: '<rect x="6" y="8" width="36" height="32" rx="3"/><rect x="12" y="12" width="24" height="18"/><path d="M14 27c3-6 6-9 9-8s4 4 7 3 3-3 4-3"/><path d="M16 35h16"/>',
+    words: ["base", "frame", "board", "stand", "puzzle", "printed", "island", "map", "tray"],
   },
 ];
 

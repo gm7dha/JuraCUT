@@ -5,7 +5,8 @@
  */
 import { importDrawing } from "../model/importFile";
 import { useStore } from "../model/store";
-import { APP_LABEL, LINK_CHANNEL, LinkEnd, siblingUrl, type ChannelLike, type Parcel, type Received } from "../link/juraLink";
+import { APP_LABEL, LINK_CHANNEL, LinkEnd, readPuzzleBase, siblingUrl, type ChannelLike, type Parcel, type Received } from "../link/juraLink";
+import { sendToBaseWindow } from "./puzzleBaseState";
 
 let link: LinkEnd | null = null;
 let opened: string | null | undefined;
@@ -31,6 +32,16 @@ function randomId(): string {
 /** A design from JuraCAD onto the bed: one shape per op, selected, the view fitted. */
 export function receiveParcel(p: Parcel): Received {
   const s = useStore.getState();
+  // A base for JuraCAD's printed puzzle: its window, filled in.
+  if (p.kind === "puzzle-base") {
+    const b = readPuzzleBase(p.content);
+    if (!b) return { ok: false, message: "JuraCUT couldn't read the puzzle's size." };
+    sendToBaseWindow(b);
+    // Reopened, so it takes what was just sent even if it was open already.
+    s.openDialog(null);
+    setTimeout(() => useStore.getState().openDialog("puzzleBase"), 0);
+    return { ok: true, message: `JuraCUT's “Base for a printed puzzle” is open with ${Math.round(b.width * 10) / 10} × ${Math.round(b.height * 10) / 10} mm filled in.` };
+  }
   const doc = s.history.present;
   const file = `${p.name || "From JuraCAD"}.${p.kind}`;
   const made = importDrawing(p.content, file, doc.items.map((it) => it.id), { bed: doc.bed });
