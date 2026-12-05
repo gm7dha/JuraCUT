@@ -24,44 +24,8 @@ export function sliceItems(sl: Slices, s: SliceSpec, name: string, freshId: () =
 export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () => string): Item[][] {
   const label = name.trim() || "Island";
   const baseGroup = freshId();
-  const base: Item[] = [];
+  const base = baseItems(sl, s, label, freshId);
   const b = sl.base;
-  if (b.kind === "rect") base.push({ ...makeRect(freshId(), b.x, b.y, b.w, b.h), name: `${label} — base`, radius: 4, angle: b.angle });
-  else if (b.kind === "round") base.push({ ...makeCircle(freshId(), b.cx, b.cy, b.r), name: `${label} — base` });
-  else base.push(makeShape(freshId(), `${label} — base`, b.loops.map(loop)));
-  base.push(makeShape(freshId(), `${label} — slots`, sl.slots.map(loop)));
-  if (s.coastOnBase) base.push({ ...makeShape(freshId(), `${label} — coast`, sl.coastRings.map(loop)), op: "score" });
-  if (sl.alignLines.length) base.push({ ...makeShape(freshId(), `${label} — alignment line`, sl.alignLines.map(run)), op: "score" });
-  // Keyed fins need no number: only the ones that couldn't be keyed are numbered (labels holds just those).
-  if (s.numbers || s.keyed)
-    for (const l of sl.labels) {
-      // Centred on the fin's line, reading along it, where the fin standing there covers it.
-      const size = l.size;
-      const a = (l.angle * Math.PI) / 180;
-      const at: Pt = [l.at[0] + Math.sin(a) * (size / 2), l.at[1] - Math.cos(a) * (size / 2)];
-      base.push({ ...makeText(freshId(), at[0], at[1], l.text, size), name: `${label} — number ${l.text}`, align: "centre", angle: l.angle, font: "inter-bold" });
-    }
-  if (sl.name && s.name.trim()) base.push({ ...makeText(freshId(), sl.name.at[0], sl.name.at[1], s.name.trim(), sl.name.size), name: `${label} — name`, align: "centre", font: "inter-bold", ...(sl.name.curve !== undefined ? { curve: sl.name.curve } : {}), ...(sl.name.angle ? { angle: sl.name.angle } : {}) });
-  if (sl.info) base.push({ ...makeText(freshId(), sl.info.at[0], sl.info.at[1], sl.info.text, sl.info.size), name: `${label} — details`, align: "centre", ...(sl.info.angle ? { angle: sl.info.angle } : {}) });
-  if (sl.brand) {
-    base.push({ ...makeShape(freshId(), `${label} — island name`, sl.brand.name.map(loop)), op: "engrave" });
-    base.push({ ...makeShape(freshId(), `${label} — island details`, sl.brand.info.map(loop)), op: "engrave" });
-    base.push({ ...makeShape(freshId(), `${label} — Coast & Contour logo`, sl.brand.logo.map(loop)), op: "engrave" });
-    base.push({ ...makeShape(freshId(), `${label} — island outline`, sl.brand.outline.map(loop)), op: "engrave" });
-  }
-  if (sl.compass) {
-    // A north arrow: a kite pointing up the board (north), engraved, with an N over its tip.
-    const { at: [cx, cy], r } = sl.compass;
-    const kite: Pt[] = [
-      [cx, cy + r],
-      [cx - r * 0.38, cy - r * 0.62],
-      [cx, cy - r * 0.3],
-      [cx + r * 0.38, cy - r * 0.62],
-    ];
-    base.push({ ...makeShape(freshId(), `${label} — north arrow`, [loop(kite)]), op: "engrave" });
-    const size = Math.max(2, r * 0.42);
-    base.push({ ...makeText(freshId(), cx, cy + r + 0.8, "N", size), name: `${label} — north`, align: "centre", font: "inter-bold" });
-  }
   // A turned base is laid square to the bed (turned back about its middle), so it takes no more room than it needs.
   const straight = b.kind === "rect" && b.angle ? base.map((it) => rotatedItemAbout(it, -b.angle, [b.x + b.w / 2, b.y + b.h / 2])) : base;
   const pieces: Item[][] = [straight.map((it) => ({ ...it, group: baseGroup }))];
@@ -91,6 +55,50 @@ export function slicePieces(sl: Slices, s: SliceSpec, name: string, freshId: () 
     pieces.push(fin.map((it) => ({ ...it, group })));
   }
   return pieces;
+}
+
+/** The base's shapes (its outline, slots, lines, words and marks) where the maths put them, north up. */
+export function baseItems(sl: Slices, s: SliceSpec, label: string, freshId: () => string): Item[] {
+  const base: Item[] = [];
+  const b = sl.base;
+  if (b.kind === "rect") base.push({ ...makeRect(freshId(), b.x, b.y, b.w, b.h), name: `${label} — base`, radius: 4, angle: b.angle });
+  else if (b.kind === "round") base.push({ ...makeCircle(freshId(), b.cx, b.cy, b.r), name: `${label} — base` });
+  else base.push(makeShape(freshId(), `${label} — base`, b.loops.map(loop)));
+  base.push(makeShape(freshId(), `${label} — slots`, sl.slots.map(loop)));
+  if (s.coastOnBase) base.push({ ...makeShape(freshId(), `${label} — coast`, sl.coastRings.map(loop)), op: "score" });
+  if (sl.alignLines.length) base.push({ ...makeShape(freshId(), `${label} — alignment line`, sl.alignLines.map(run)), op: "score" });
+  // Keyed fins need no number: only the ones that couldn't be keyed are numbered (labels holds just those). With a build
+  // guide the base is left clean: the guide shows where each numbered fin stands.
+  if ((s.numbers || s.keyed) && !s.guide)
+    for (const l of sl.labels) {
+      // Centred on the fin's line, reading along it, where the fin standing there covers it.
+      const size = l.size;
+      const a = (l.angle * Math.PI) / 180;
+      const at: Pt = [l.at[0] + Math.sin(a) * (size / 2), l.at[1] - Math.cos(a) * (size / 2)];
+      base.push({ ...makeText(freshId(), at[0], at[1], l.text, size), name: `${label} — number ${l.text}`, align: "centre", angle: l.angle, font: "inter-bold" });
+    }
+  if (sl.name && s.name.trim()) base.push({ ...makeText(freshId(), sl.name.at[0], sl.name.at[1], s.name.trim(), sl.name.size), name: `${label} — name`, align: "centre", font: "inter-bold", ...(sl.name.curve !== undefined ? { curve: sl.name.curve } : {}), ...(sl.name.angle ? { angle: sl.name.angle } : {}) });
+  if (sl.info) base.push({ ...makeText(freshId(), sl.info.at[0], sl.info.at[1], sl.info.text, sl.info.size), name: `${label} — details`, align: "centre", ...(sl.info.angle ? { angle: sl.info.angle } : {}) });
+  if (sl.brand) {
+    base.push({ ...makeShape(freshId(), `${label} — island name`, sl.brand.name.map(loop)), op: "engrave" });
+    base.push({ ...makeShape(freshId(), `${label} — island details`, sl.brand.info.map(loop)), op: "engrave" });
+    base.push({ ...makeShape(freshId(), `${label} — Coast & Contour logo`, sl.brand.logo.map(loop)), op: "engrave" });
+    base.push({ ...makeShape(freshId(), `${label} — island outline`, sl.brand.outline.map(loop)), op: "engrave" });
+  }
+  if (sl.compass) {
+    // A north arrow: a kite pointing up the board (north), engraved, with an N over its tip.
+    const { at: [cx, cy], r } = sl.compass;
+    const kite: Pt[] = [
+      [cx, cy + r],
+      [cx - r * 0.38, cy - r * 0.62],
+      [cx, cy - r * 0.3],
+      [cx + r * 0.38, cy - r * 0.62],
+    ];
+    base.push({ ...makeShape(freshId(), `${label} — north arrow`, [loop(kite)]), op: "engrave" });
+    const size = Math.max(2, r * 0.42);
+    base.push({ ...makeText(freshId(), cx, cy + r + 0.8, "N", size), name: `${label} — north`, align: "centre", font: "inter-bold" });
+  }
+  return base;
 }
 
 /** The sizes of the material (mm, width × height as it lies on the bed): the base board's, and the sheets the fins are cut from. */

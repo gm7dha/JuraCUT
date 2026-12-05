@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.50 — Island relief: tick the small islands, and mark on slate
+## v0.51 — Scotland, and a build guide for numbered fins
+
+- **Scotland** in the island list (Island in slices and Island relief): the mainland and its islands, from St Kilda and
+  the Mull of Galloway to Shetland. It stops at the English border (across the Solway, along the Cheviots and the Tweed
+  to Lamberton), and the north of Ireland (with Rathlin) is left out. "Every island" keeps the mainland and the islands,
+  each in the tick list; "Leave out islands smaller than" thins out the hundreds of small ones. Its coast is traced from
+  the heights (OpenStreetMap's coastline is only fetched for areas up to 130 km).
+- **A build guide instead of numbers on the base.** Island in slices, with numbered fins: tick "Keep the numbers off
+  the base — use a build guide instead" and nothing is engraved on the base for them — the fins keep their numbers.
+  "Save build guide" saves a picture of the base, north up, with each numbered fin's line and number where it stands, to
+  print and build from.
+
+## v0.50 — Island relief: tick the small islands, and mark on slate · commit `c66fc62`
 
 - **Tick boxes for the small islands.** Island relief now lists every island besides the main one, as Island in slices
   does — Holy Isle and Pladda with Arran, Raasay and the rest with Skye, and so on for every island — each with a tick box.

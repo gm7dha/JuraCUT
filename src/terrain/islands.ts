@@ -167,5 +167,53 @@ export const ISLANDS: IslandPlace[] = [
     ],
   ),
   around("orkney", "Orkney", 59.06, -2.9, 72, 82),
+  // Scotland and its islands (the owner's wish), from St Kilda and the Mull of Galloway to Muckle Flugga and the Out
+  // Skerries. The box takes in a corner of England and the north of Ireland, so both are left out by outline: England
+  // below the border — across the Solway from the Sark's mouth, then Kershope, Carter Bar, the Cheviot ridge, the Tweed
+  // from Carham and out to sea at Lamberton (within a kilometre or two of the real line, which is finer than the heights
+  // at this size) — and Ireland, with Rathlin and Inishtrahull, below a line through the North Channel and south of
+  // Islay. No keep points: "Every island" keeps the mainland and every island, "Only the biggest" the mainland alone.
+  {
+    id: "scotland",
+    name: "Scotland",
+    sw: { e: 0, n: 526000 },
+    width: 476000,
+    height: 700000,
+    only: {
+      keep: [],
+      leaveOut: [
+        // England.
+        [
+          [290000, 515000],
+          [300000, 545000],
+          [313000, 558500],
+          [320500, 563000],
+          [332900, 565500],
+          [343900, 576500],
+          [350350, 580900],
+          [362000, 598600],
+          [369650, 606300],
+          [388700, 616250],
+          [388700, 620700],
+          [380000, 638000],
+          [384400, 639250],
+          [393500, 651500],
+          [397900, 657400],
+          [430000, 657400],
+          [430000, 515000],
+        ].map(([e, n]) => ({ e, n })),
+        // Ireland, with Rathlin and Inishtrahull.
+        [
+          [-50000, 515000],
+          [186000, 515000],
+          [186000, 580000],
+          [145000, 604000],
+          [120000, 628000],
+          [60000, 633000],
+          [-50000, 633000],
+        ].map(([e, n]) => ({ e, n })),
+      ],
+    },
+  },
   around("shetland", "Shetland", 60.36, -1.35, 90, 125),
 ];

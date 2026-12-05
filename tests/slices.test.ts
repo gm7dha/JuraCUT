@@ -698,3 +698,71 @@ describe("a base of its own thickness", () => {
     expect(sliceProblems({ ...spec, baseThickness: 40 }).some((p) => /base's thickness/.test(p))).toBe(true);
   });
 });
+
+describe("a build guide instead of numbers on the base", () => {
+  it("leaves the base clean but keeps the fins' numbers, and the guide places every numbered fin", async () => {
+    const { sliceItems } = await import("../src/model/sliceItems");
+    const { buildGuide, GUIDE_NUMBER } = await import("../src/model/sliceGuide");
+    const s = { ...spec, numbers: true, keyed: false, alignLine: false };
+    const sl = makeSlices(grid, area, s);
+    expect(sl.labels.length).toBeGreaterThan(20);
+    let k = 0;
+    const plain = sliceItems(sl, s, "Round Island", () => `i${k++}`, 600);
+    const clean = sliceItems(sl, { ...s, guide: true }, "Round Island", () => `j${k++}`, 600);
+    const baseNumbers = (items: typeof plain) => items.filter((i) => / — number /.test(i.name)).length;
+    const finNumbers = (items: typeof plain) => items.filter((i) => / — fin .* number$/.test(i.name)).length;
+    expect(baseNumbers(plain)).toBe(sl.labels.length);
+    expect(baseNumbers(clean)).toBe(0);
+    expect(finNumbers(clean)).toBe(finNumbers(plain));
+    expect(finNumbers(clean)).toBeGreaterThan(0);
+    const guide = buildGuide(sl, s, "Round Island")!;
+    expect(guide.numbers).toBe(sl.labels.length);
+    // Every number is in the guide, big enough to read, and the base and slots are drawn.
+    for (const l of sl.labels) expect(guide.svg).toContain(`>${l.text}</text>`);
+    expect(guide.svg).toContain(`font-size="${GUIDE_NUMBER}"`);
+    expect((guide.svg.match(/<line /g) ?? []).length).toBe(sl.labels.length);
+    expect(guide.svg).toMatch(/^<svg [^>]*width="[\d.]+mm" height="[\d.]+mm"/);
+    expect(guide.width).toBeGreaterThan(spec.size);
+  });
+  it("has nothing to show when no fin is numbered", async () => {
+    const { buildGuide } = await import("../src/model/sliceGuide");
+    const s = { ...spec, numbers: false, keyed: false, alignLine: true };
+    expect(buildGuide(makeSlices(grid, area, s), s, "Round Island")).toBeNull();
+  });
+});
+
+describe("Scotland", () => {
+  it("stops at the English border and leaves the north of Ireland out", async () => {
+    const { latLonToGrid } = await import("../src/terrain/osGrid");
+    const { leaveOutLand, onlyCells } = await import("../src/terrain/islandLand");
+    const sc = ISLANDS.find((i) => i.id === "scotland")!;
+    const cell = 500;
+    const only = onlyCells(sc.only!, sc.sw, cell);
+    const nx = Math.ceil(sc.width / cell);
+    const ny = Math.ceil(sc.height / cell);
+    const kept = (lat: number, lon: number) => {
+      const g = latLonToGrid({ lat, lon });
+      const [i, j] = [Math.floor((g.e - sc.sw.e) / cell), Math.floor((g.n - sc.sw.n) / cell)];
+      const land = new Uint8Array(nx * ny);
+      land[j * nx + i] = 1;
+      leaveOutLand(land, nx, ny, only.leaveOut!);
+      return land[j * nx + i] === 1;
+    };
+    // Scottish towns either side of the border, the far islands, and Galloway and Kintyre near Ireland.
+    for (const [la, lo] of [[54.988, -3.26], [54.995, -3.065], [55.18, -2.81], [55.477, -2.555], [55.648, -2.255], [55.871, -2.09], [54.636, -4.857], [55.29, -5.8], [57.81, -8.58], [60.85, -0.88], [59.53, -1.63]])
+      expect(kept(la, lo), `${la}, ${lo}`).toBe(true);
+    // English towns (Bowness-on-Solway, Carlisle, Kielder, Wooler, Berwick) and Ireland (Rathlin, Larne, Malin Head).
+    for (const [la, lo] of [[54.953, -3.215], [54.893, -2.933], [55.233, -2.583], [55.546, -2.016], [55.771, -2.003], [55.29, -6.2], [54.85, -5.82], [55.38, -7.37]])
+      expect(kept(la, lo), `${la}, ${lo}`).toBe(false);
+  });
+  it("keeps the mainland and its islands but not land beyond the outlines", () => {
+    // A strip of land along the bottom of a small grid, crossed by an outline: what's inside goes, the rest stays.
+    const [nx, ny] = [20, 10];
+    const land = new Uint8Array(nx * ny).fill(1);
+    const warnings: string[] = [];
+    keepLand(land, nx, ny, "all", warnings, { keep: [], apart: [], reach: 1, widest: 1, leaveOut: [[[0, 0], [10, 0], [10, 10], [0, 10]]] });
+    expect(land.reduce((a, b) => a + b, 0)).toBe(10 * ny);
+    expect(land[0]).toBe(0);
+    expect(land[nx - 1]).toBe(1);
+  });
+});

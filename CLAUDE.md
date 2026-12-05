@@ -136,6 +136,18 @@
   (SLATE/MARKED); testStripItems(…, mark) = a shade test strip of dots in percent with a scored outline. The smoke test adds
   a pretend Holy Isle (a second coast ring at Arran's first apart point), checks it's listed, ticked and on the board (two
   clip loops), unticks it (one), then marks Arran (dots, coast scored, nothing cut).
+- v0.51: `IslandOnly.leaveOut` (OS grid outlines; `OnlyCells.leaveOut` in cells): `keepLand` takes the land whose cell
+  middles lie inside any of them away first (`leaveOutLand`, even–odd by rows), whatever the Land choice. ISLANDS'
+  "scotland" (sw 0, 526000; 476 × 700 km; no keep points) leaves out England below the border (Solway between
+  Bowness-on-Solway and Annan, Sark, Kershope, Carter Bar, the Cheviot ridge, the Tweed from Carham, Lamberton) and
+  Ireland with Rathlin and Inishtrahull (through the North Channel, south of Islay); tests/slices "Scotland" checks towns
+  on both sides. Too big for the coastline fetch (COAST_MOST), so traced from the heights. Island in slices'
+  `SliceSpec.guide` (missing = no): sliceItems leaves the base numbers off (fins keep theirs); `baseItems` (split out of
+  slicePieces: the base's shapes, north up, before it's laid square) feeds pure `src/model/sliceGuide.ts` `buildGuide`
+  (an SVG in mm: base, slots, score lines and words, each numbered fin's line and its number ≥ `GUIDE_NUMBER` 5 mm in a
+  white box, never upside down; null when no fin is numbered — keyed fins left unkeyed count, an alignment line none);
+  the window's "Save build guide" draws it to a PNG (`GUIDE_PX_PER_MM` 8, ≤ 6000 px). Smoke: Numbers + guide → a PNG
+  saved, no base numbers on the bed, fin numbers kept.
   v0.31: `ReliefSpec.carve` "greys" | "passes" (missing = greys; passes needs terraced): `passMasks(relief, steps)` —
   steps − 1 black-and-white pictures, pass k burns ground ≥ k layers deep — → `reliefItems(…, src: string[])` (one
   "black" PictureItem per pass, all clipped to the coast); `scaleBar` (missing = on): `frame.scale` (a round distance

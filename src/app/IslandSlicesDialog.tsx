@@ -12,6 +12,8 @@ import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, baseThicknessOf, baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
 import { Icons } from "./icons";
 import { IslandChoice } from "./IslandChoice";
+import { buildGuide, type Guide } from "../model/sliceGuide";
+import { downloadFile, safeFileName } from "./download";
 import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
@@ -93,7 +95,7 @@ function sheetsFrom(raw: unknown, bed: [number, number]): { on: boolean; sizes: 
 }
 
 /** Settings a preset may hold that SLICE_DEFAULTS leaves out. */
-const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine", "baseThickness"] as const;
+const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine", "baseThickness", "guide"] as const;
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -119,6 +121,32 @@ function useBrandArt(id: string): BrandArt | null {
   }, [id]);
   return art && art.id === id ? art.art : null;
 }
+/** Pixels per mm of the build guide's picture (sharp when printed), and its longest side at most. */
+const GUIDE_PX_PER_MM = 8;
+const GUIDE_MOST_PX = 6000;
+
+/** The build guide's SVG drawn into a PNG, white behind. */
+function guidePng(guide: Guide): Promise<Blob> {
+  const k = Math.min(GUIDE_PX_PER_MM, GUIDE_MOST_PX / Math.max(guide.width, guide.height));
+  const [w, h] = [Math.round(guide.width * k), Math.round(guide.height * k)];
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return reject(new Error("no canvas"));
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no picture"))), "image/png");
+    };
+    img.onerror = () => reject(new Error("the guide didn't draw"));
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(guide.svg.replace(/width="[^"]*mm" height="[^"]*mm"/, `width="${w}" height="${h}"`));
+  });
+}
+
 export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
@@ -196,6 +224,21 @@ export function IslandSlicesDialog() {
     ...(laidOut?.problems ?? []),
     ...tooBigForBed.map((k) => `The ${k === "base" ? "base" : "fin"} sheet is bigger than the laser's ${doc.bed[0]} × ${doc.bed[1]} mm bed: it won't go in the machine whole.`),
   ];
+
+  // Fins with numbers (all of them with Numbers; with own tabs, only those that couldn't be keyed).
+  const numbered = sl && (spec.numbers || spec.keyed) && !spec.alignLine ? sl.labels.length : 0;
+  const saveGuide = () => {
+    if (!sl) return;
+    const guide = buildGuide(sl, spec, spec.name || placeName || "Island");
+    if (!guide) return;
+    const title = spec.name || placeName || "Island";
+    void guidePng(guide)
+      .then((png) => {
+        downloadFile(png, `${safeFileName(title)} build guide.png`, "image/png");
+        useStore.getState().showToast(`Saved the build guide: ${guide.numbers} numbered ${guide.numbers === 1 ? "fin" : "fins"} placed on the base, north up.`, "success");
+      })
+      .catch(() => useStore.getState().showToast("The build guide couldn't be made into a picture in this browser.", "error"));
+  };
 
   const insert = () => {
     if (!sl) return;
@@ -411,6 +454,12 @@ export function IslandSlicesDialog() {
               );
             })}
           </div>
+          {numbered > 0 && (
+            <label className="check-row" title="The fins keep their numbers, but none are engraved on the base: save the build guide — a picture of the base with each numbered fin's place — and build from that.">
+              <input type="checkbox" checked={!!spec.guide} onChange={(e) => set("guide", e.target.checked)} />
+              Keep the numbers off the base — use a build guide instead
+            </label>
+          )}
           <div className="field-label">Your material</div>
           <label className="check-row" title="The base goes on a sheet of its own; the fins are packed onto as many sheets as they need. Each sheet exports as its own file, the pieces where they sit on it.">
             <input type="checkbox" checked={mat.on} onChange={(e) => setSheets({ ...mat, on: e.target.checked })} />
@@ -458,11 +507,16 @@ export function IslandSlicesDialog() {
         <ol className="small">
           <li>Cut the base and the fins (they can be different materials: set both thicknesses). Export with the kerf allowance on, so the tabs fit their slots snugly.</li>
           <li>In Bambu Suite, pick all the red lines with the Color selection tool and set them to Laser cutting; the blue lines (score) to Laser line engraving; the black areas (the logo, name and details) to Laser fill engraving. Set the processing order to follow the colour layers, so the engraving and scoring are done before anything is cut free.</li>
-          <li>Find each fin's place: with own tabs, each fin only goes into its own slots, the right way round; with the line, stand the fin with its tick on the line; with numbers, the fin's number (on a tab, or at its foot) matches the number under its place on the base.</li>
+          <li>Find each fin's place: with own tabs, each fin only goes into its own slots, the right way round; with the line, stand the fin with its tick on the line; with numbers, the fin's number (on a tab, or at its foot) matches the number under its place on the base — or, with a build guide, its number on the guide.</li>
           <li>A dab of wood glue in the slots holds them for good. A darker stain on the base, as in walnut, makes the fins stand out.</li>
         </ol>
       </details>
       <div className="modal-actions">
+        {numbered > 0 && (
+          <button type="button" className="text-button" style={{ marginRight: "auto" }} disabled={!sl || allProblems.length > 0} onClick={saveGuide} title="A picture of the base, north up, with each numbered fin's line and number where it stands — to print and build from.">
+            Save build guide
+          </button>
+        )}
         <button type="button" className="text-button" onClick={close}>
           Cancel
         </button>
