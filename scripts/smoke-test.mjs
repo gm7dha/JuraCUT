@@ -447,6 +447,23 @@ try {
   await page.waitForSelector(".toast:has-text('Sent to JuraCAD')");
   // Sent: the Export window closes by itself.
   await page.waitForSelector(".modal", { state: "detached" });
+  // A base for JuraCAD's printed puzzle: its window opens filled in, and puts a frame and a backing on the bed.
+  await page.evaluate(() => {
+    const cad = window.fakeJuraCAD;
+    const content = JSON.stringify({ format: "jura-puzzle-base", version: 1, width: 168.5, height: 246, seaTop: 3, name: "Scotland", details: "56°49' N  4°12' W · Highest point 1,345 m", islandId: "scotland" });
+    cad.channel.postMessage({ type: "parcel", tab: cad.cutTab, parcel: { id: "from-cad-2", from: "juracad", to: "juracut", name: "Scotland", kind: "puzzle-base", content } });
+  });
+  await page.waitForFunction(() => window.fakeJuraCAD.inbox.some((m) => m.type === "got" && m.id === "from-cad-2" && m.ok));
+  await page.waitForSelector(".modal:has-text('Base for a printed puzzle')");
+  expect((await page.inputValue(".modal input[aria-label='Width']")) === "168.5", "the puzzle's width is filled in");
+  expect((await page.inputValue(".modal input[aria-label='Frame']")) === "3", "the frame is as thick as the puzzle's sea is high");
+  const beforeBase = await store(() => window.juracutStore.getState().history.present.items.length);
+  await page.click(".modal .primary-button:has-text('Put on the bed')");
+  await page.waitForSelector(".modal", { state: "detached" });
+  const baseNames = await store(() => window.juracutStore.getState().history.present.items.slice(-12).map((i) => i.name));
+  expect(baseNames.some((n) => n.includes("base frame")) && baseNames.some((n) => n.includes("base backing")) && baseNames.some((n) => n.includes("window for the puzzle")), `the frame and the backing are on the bed (${JSON.stringify(baseNames)})`);
+  expect((await store(() => window.juracutStore.getState().history.present.items.length)) > beforeBase + 3, "the base's shapes came in");
+  await store(() => window.juracutStore.getState().undo());
   await page.evaluate(() => window.fakeJuraCAD.channel.close());
 
   step = "resize and turn with the handles";

@@ -172,6 +172,19 @@
   left side (sampled ¾ cell in at 64 places) is mostly kept land, on the board, `simplifyRing` at `COAST_TOLERANCE`
   0.05 mm, small ones dropped — used as the coast (cut, clip, fins) in makeRelief/makeSlices (`coast` 4th argument;
   `coastFrom` "map" | "heights"). Tests: tests/coastShape, tests/overpass.
+- Base for a printed puzzle (the owner's wish, for JuraCAD's Island puzzle): pure `src/model/puzzleBase.ts` (`PuzzleBaseSpec`:
+  puzzle width/height, clearance 0.4, margin 12, frame 3 mm, backing 3 mm (0 = none), radius 4, notches, engrave, name,
+  details; `puzzleBaseItems` → a frame group (board rect cut; `windowOutline` = the puzzle + clearance cut right through, a
+  half-round `NOTCH_R` finger notch out of each side; a `STRIP` along the bottom engraved: the name in capitals with a dash
+  either side — the isle's own brand `name` art when there is some —, the details line, the north arrow, the Coast & Contour
+  logo (brand art, else great-britain.json's logo)) and a backing group (same size, above it); `frameNote` warns when the frame
+  isn't the puzzle's sea height; `puzzleBaseProblems`, `wordsFit`). A laser can't cut a part-depth pocket, hence the two boards:
+  printed with JuraCAD's "Sit in a base" at the frame's thickness, the sea is flush with the frame. UI `src/app/PuzzleBaseDialog.tsx`
+  (dialog "puzzleBase"; a Maps card). JuraCAD sends a "puzzle-base" parcel (juraLink.ts `PuzzleBaseInfo`; `receiveParcel` →
+  `src/app/puzzleBaseState.ts` → the window opens filled in, frame = the sea's height). Decision: a JuraCUT-only tool, not a
+  laser-library design (no JuraCAD twin): it belongs beside the printed puzzle and uses Coast & Contour's artwork. Its card is in
+  the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
+  tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
 - Maps section lock (v0.36, the owner's wish, as JuraCAD's): `src/library/puzzleLock.ts` (JuraCAD's with salt
   "juracut-puzzles:", key `juracut.puzzlesUnlocked`; never write the password anywhere), `src/app/puzzleLockState.ts`;
   LibraryDialog shows `UnlockBox` in place of the Maps cards and search skips them while locked; App opens the
