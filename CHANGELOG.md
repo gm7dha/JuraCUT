@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.53 — Scotland in Coast & Contour's style
+## v0.54 — Island in slices: fins spaced by their own thickness
+
+- You no longer choose how many fins. The fins are now spaced with a gap as wide as a fin between each (a fin, a gap,
+  a fin…), and there are as many as fit across the island. The fins' thickness still sets everything: 3 mm plywood
+  gives a fin every 6 mm, 6 mm gives one every 12 mm. The window says how many that makes.
+- Presets saved before this open with the new spacing too.
+
+## v0.53 — Scotland in Coast & Contour's style · commit `0aac6bd`
 
 - Island in slices (and the base for a printed puzzle) now have Coast & Contour's artwork for Scotland, as for the other isles: the
   name SCOTLAND in the box logos' capitals with a dash either side, the details line (56.8° N · 4.2° W · Ben Nevis
