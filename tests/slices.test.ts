@@ -792,6 +792,27 @@ describe("fins with even gaps", () => {
     expect(thick.fins.length).toBeLessThan(thin.fins.length);
   });
 
+  it("moves the fins sideways by the shift, keeping the pitch and adding any that then fit", () => {
+    const rowsOf = (shift: number) => {
+      const sl = makeSlices(grid, area, { ...SLICE_DEFAULTS, thickness: 3, angle: 0, evenGaps: true, shift });
+      return [...new Set(sl.fins.map((f) => Math.round(f.from[1] * 1000) / 1000))].sort((a, b) => a - b);
+    };
+    const centred = rowsOf(0);
+    expect(rowsOf(0)).toEqual(centred);
+    for (const shift of [1.2, -2.5, 3]) {
+      const moved = rowsOf(shift);
+      // Every fin is `shift` (to within whole pitches) from a centred one.
+      for (const r of moved) {
+        const k = (r - centred[0] - shift) / 6;
+        expect(Math.abs(k - Math.round(k)), `shift ${shift}`).toBeLessThan(0.002);
+      }
+      expect(Math.abs(moved.length - centred.length), `shift ${shift}`).toBeLessThanOrEqual(1);
+    }
+    // No shift is the same as before shifts existed.
+    const plain = makeSlices(grid, area, { ...SLICE_DEFAULTS, evenGaps: true });
+    expect(JSON.stringify(makeSlices(grid, area, { ...SLICE_DEFAULTS, evenGaps: true, shift: 0 }))).toBe(JSON.stringify(plain));
+  });
+
   it("leaves the old way exactly as it was when not asked for", () => {
     const a = makeSlices(grid, area, { ...SLICE_DEFAULTS });
     const b = makeSlices(grid, area, { ...SLICE_DEFAULTS, evenGaps: false });

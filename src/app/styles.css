@@ -2119,3 +2119,11 @@ kbd {
 .bed-scroll-thumb:active {
   opacity: 0.7;
 }
+
+.slices-shift {
+  align-items: center;
+}
+
+.slices-shift-slider {
+  flex: 1;
+}

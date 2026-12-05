@@ -219,7 +219,7 @@ function sheetsFrom(raw: unknown, bed: [number, number]): { on: boolean; sizes: 
 }
 
 /** Settings a preset may hold that SLICE_DEFAULTS leaves out. */
-const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine", "baseThickness", "guide"] as const;
+const SLICE_OPTIONAL = ["leaveOut", "baseAngle", "details", "brand", "keyed", "alignLine", "baseThickness", "guide", "shift", "shift2"] as const;
 
 /** Coast & Contour's artwork for each island, fetched once (null: none for it, or not to be had). */
 const artKept = new Map<string, BrandArt | null>();
@@ -448,6 +448,28 @@ export function IslandSlicesDialog() {
             As many fins as fit, with a gap as wide as a fin between each: one every {fmt(2 * spec.thickness)} mm
             {sl ? `, ${sl.fins.length} ${sl.fins.length === 1 ? "fin" : "fins"} in all` : ""}. Thicker material means fewer, wider-spaced fins.
           </p>
+          {(spec.crossed ? ([["shift", "Shift the fins"], ["shift2", "Shift the second set"]] as const) : ([["shift", "Shift the fins"]] as const)).map(([key, label]) => (
+            <div className="field-row slices-shift" key={key}>
+              <label className="field slices-shift-slider" title="Slide the fins sideways (across the way they run) to choose where they start: a fin on a summit, say, or one more fitted in at the edge.">
+                <span>{label}</span>
+                <input
+                  type="range"
+                  min={-spec.thickness}
+                  max={spec.thickness}
+                  step={0.1}
+                  value={Math.max(-spec.thickness, Math.min(spec.thickness, spec[key] ?? 0))}
+                  onChange={(e) => set(key, Number(e.target.value))}
+                  aria-label={label}
+                />
+              </label>
+              <span className="small">{(spec[key] ?? 0) > 0 ? "+" : ""}{fmt(spec[key] ?? 0)} mm</span>
+              {!!spec[key] && (
+                <button type="button" className="text-button" onClick={() => set(key, 0)}>
+                  Centre them
+                </button>
+              )}
+            </div>
+          ))}
           <div className="segmented four" role="radiogroup" aria-label="Fins run">
             {DIRECTIONS.map((d) => (
               <button key={d.angle} type="button" role="radio" aria-checked={angle === d.angle} className={angle === d.angle ? "selected" : ""} title={d.hint} onClick={() => set("angle", d.angle)}>

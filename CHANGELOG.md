@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.54 — Island in slices: fins spaced by their own thickness
+## v0.55 — Island in slices: slide the fins to choose where they start
+
+- A "Shift the fins" slider under the fins' thickness moves every fin sideways together (up to a fin's thickness either
+  way), so you can choose where the row starts: a fin right through a summit, say, or one more fitted in at the edge.
+  The spacing stays the same. With crossed fins, the second set has its own slider. "Centre them" puts them back.
+- Shifts are kept in presets.
+
+## v0.54 — Island in slices: fins spaced by their own thickness · commit `ecffc5e`
 
 - You no longer choose how many fins. The fins are now spaced with a gap as wide as a fin between each (a fin, a gap,
   a fin…), and there are as many as fit across the island. The fins' thickness still sets everything: 3 mm plywood
