@@ -136,6 +136,10 @@
   (SLATE/MARKED); testStripItems(…, mark) = a shade test strip of dots in percent with a scored outline. The smoke test adds
   a pretend Holy Isle (a second coast ring at Arran's first apart point), checks it's listed, ticked and on the board (two
   clip loops), unticks it (one), then marks Arran (dots, coast scored, nothing cut).
+- v0.54: `SliceSpec.evenGaps` (missing = `fins` lines spread evenly, byte for byte as before): a fin every 2 × thickness
+  (gap = fin), `floor(across / pitch)` of them centred, both sets when crossed; `fins` ignored; `MOST_EVEN_FINS` 400. The
+  dialog always sets it (no "How many" box; presets load with it on) and says the pitch and count. Tests: tests/slices
+  "fins with even gaps".
 - v0.53: `public/brand/scotland.json` (14 brand files now; BRAND_VERSION 4), made with `scripts/brand/` (see its README:
   Shetland's pack files with the name/outline/details swapped; fonts Montserrat/Lora fitted from the pack; the outline
   from Natural Earth, Shetland left out). The owner also got the Scotland box logos and cards (not in the repo). Both

@@ -284,6 +284,8 @@ export function IslandSlicesDialog() {
     keyed: true,
     thickness: doc.material.thickness > 0 ? doc.material.thickness : SLICE_DEFAULTS.thickness,
     size: Math.min(SLICE_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)),
+    // As many fins as fit, a gap as wide as a fin between each (the owner's choice; old presets come in this way too).
+    evenGaps: true,
   }));
   const branded = spec.base === "rect" && !!spec.brand && !!art;
   const set = <K extends keyof SliceSpec>(k: K, v: SliceSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
@@ -411,7 +413,7 @@ export function IslandSlicesDialog() {
             current={() => ({ place: placeSettings, spec, extra: { sheets: mat } })}
             onLoad={(p) => {
               setPlaceSettings(p.place);
-              setSpec(p.spec);
+              setSpec({ ...p.spec, evenGaps: true });
               setHeightTyped(true);
               setNameFor(p.place.placeId);
               if (p.extra && "sheets" in p.extra) setSheets(sheetsFrom(p.extra.sheets, doc.bed));
@@ -439,10 +441,13 @@ export function IslandSlicesDialog() {
 
           <div className="field-label">Fins</div>
           <div className="field-row">
-            <Num label="How many" value={spec.fins} onChange={(v) => set("fins", Math.round(v))} min={3} max={200} hint="Lines of fins across the island. More fins show more detail; fewer are quicker to cut and stronger." />
             <Num label="Thickness" value={spec.thickness} onChange={(v) => set("thickness", v)} unit="mm" min={0.5} max={20} step={0.5} hint="The fins' material thickness (sets the slots' width)." />
             <Num label="Base thickness" value={baseThicknessOf(spec)} onChange={(v) => set("baseThickness", v)} unit="mm" min={0.5} max={30} step={0.5} hint="The base's material thickness (sets how long the tabs are, so they go just through it) — 6 mm walnut under 3 mm plywood fins, say." />
           </div>
+          <p className="small muted">
+            As many fins as fit, with a gap as wide as a fin between each: one every {fmt(2 * spec.thickness)} mm
+            {sl ? `, ${sl.fins.length} ${sl.fins.length === 1 ? "fin" : "fins"} in all` : ""}. Thicker material means fewer, wider-spaced fins.
+          </p>
           <div className="segmented four" role="radiogroup" aria-label="Fins run">
             {DIRECTIONS.map((d) => (
               <button key={d.angle} type="button" role="radio" aria-checked={angle === d.angle} className={angle === d.angle ? "selected" : ""} title={d.hint} onClick={() => set("angle", d.angle)}>

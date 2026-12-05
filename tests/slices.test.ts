@@ -768,3 +768,33 @@ describe("Scotland", () => {
     expect(land[nx - 1]).toBe(1);
   });
 });
+
+describe("fins with even gaps", () => {
+  it("puts a fin every two thicknesses, as many as fit, the gaps as wide as the fins", () => {
+    for (const [thickness, angle] of [[3, 0], [4, 90], [6, 45]] as const) {
+      const s = { ...SLICE_DEFAULTS, thickness, angle, evenGaps: true, fins: 7 };
+      const sl = makeSlices(grid, area, s);
+      // Each fin's line, as a distance across the fins' way.
+      const A = (angle * Math.PI) / 180;
+      const across = (p: Pt) => -p[0] * Math.sin(A) + p[1] * Math.cos(A);
+      const rows = [...new Set(sl.fins.map((f) => Math.round(across(f.from) * 1000) / 1000))].sort((a, b) => a - b);
+      expect(rows.length, `${thickness} mm`).toBeGreaterThan(7);
+      for (let i = 1; i < rows.length; i++) {
+        const steps = (rows[i] - rows[i - 1]) / (2 * thickness);
+        expect(Math.abs(steps - Math.round(steps)), `${thickness} mm`).toBeLessThan(0.002);
+      }
+      expect(sl.spacing).toBeCloseTo(2 * thickness, 6);
+      // Thicker material: fewer fins.
+      if (thickness === 3) expect(sliceProblems(s)).toEqual([]);
+    }
+    const thin = makeSlices(grid, area, { ...SLICE_DEFAULTS, thickness: 3, evenGaps: true });
+    const thick = makeSlices(grid, area, { ...SLICE_DEFAULTS, thickness: 6, evenGaps: true });
+    expect(thick.fins.length).toBeLessThan(thin.fins.length);
+  });
+
+  it("leaves the old way exactly as it was when not asked for", () => {
+    const a = makeSlices(grid, area, { ...SLICE_DEFAULTS });
+    const b = makeSlices(grid, area, { ...SLICE_DEFAULTS, evenGaps: false });
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+  });
+});

@@ -30,6 +30,11 @@ export interface SliceSpec {
   /** How many lines of fins across the island. */
   fins: number;
   /**
+   * Fins spaced with a gap as wide as the fins between each (a fin, a gap, a fin…), and as many as fit across the island;
+   * `fins` is then ignored (missing = `fins` lines spread evenly, as before).
+   */
+  evenGaps?: boolean;
+  /**
    * The way the fins run, degrees anticlockwise from west–east: 0 west–east, 90 south–north, 45 south-west to north-east,
    * 135 north-west to south-east.
    */
@@ -131,6 +136,8 @@ export const TAB_EVERY = 45;
 export const SHORTEST_FIN = 10;
 /** Board left between neighbouring slots (mm), so the base doesn't break between them. */
 export const LEAST_WEB = 1.5;
+/** Most fins across with even gaps (a fin and a gap each, the fins' thickness). */
+export const MOST_EVEN_FINS = 400;
 /** Steps (mm) the ground is read at along a fin. */
 const STEP = 0.5;
 /** Land grid cells across the area. */
@@ -243,8 +250,9 @@ export function sliceProblems(s: SliceSpec): string[] {
   if (!(s.thickness >= 0.5 && s.thickness <= 20)) out.push("Give the fins' thickness, between 0.5 and 20 mm.");
   if (s.baseThickness !== undefined && !(s.baseThickness >= 0.5 && s.baseThickness <= 30)) out.push("Give the base's thickness, between 0.5 and 30 mm.");
   if (!(s.size >= 50)) out.push("Make the island at least 50 mm across.");
-  if (!(s.fins >= 3 && s.fins <= 200)) out.push("Use between 3 and 200 fins.");
-  if (s.size / Math.max(1, s.fins) < s.thickness + LEAST_WEB) out.push(`That's too many fins for this size: they'd be closer than the plywood is thick. Use at most ${Math.floor(s.size / (s.thickness + LEAST_WEB))}, or make it bigger.`);
+  if (!s.evenGaps && !(s.fins >= 3 && s.fins <= 200)) out.push("Use between 3 and 200 fins.");
+  if (s.evenGaps && s.size / (2 * s.thickness) > MOST_EVEN_FINS) out.push(`With a gap as wide as the fins, that's more than ${MOST_EVEN_FINS} fins across: use thicker material or make the island smaller.`);
+  if (!s.evenGaps && s.size / Math.max(1, s.fins) < s.thickness + LEAST_WEB) out.push(`That's too many fins for this size: they'd be closer than the plywood is thick. Use at most ${Math.floor(s.size / (s.thickness + LEAST_WEB))}, or make it bigger.`);
   if (!(s.exaggeration > 0)) out.push("The height multiplier must be more than 0.");
   if (!(s.tab >= 3)) out.push("Make the tabs at least 3 mm long.");
   if (s.lift < 1) out.push("Give the fins at least 1 mm of height at the coast.");
@@ -419,13 +427,18 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
         const v = -p[0] * sa + p[1] * ca;
         [umin, umax, vmin, vmax] = [Math.min(umin, u), Math.max(umax, u), Math.min(vmin, v), Math.max(vmax, v)];
       }
-    const count = set ? Math.max(1, Math.round((vmax - vmin) / spacing)) : Math.max(1, Math.round(s.fins));
-    const gap = (vmax - vmin) / count;
+    // Even gaps: a fin every 2 × its thickness (the gap between them as wide as a fin), as many as fit, the row centred.
+    const pitch = 2 * T;
+    const count = s.evenGaps
+      ? Math.max(1, Math.floor((vmax - vmin) / pitch))
+      : set ? Math.max(1, Math.round((vmax - vmin) / spacing)) : Math.max(1, Math.round(s.fins));
+    const gap = s.evenGaps ? pitch : (vmax - vmin) / count;
+    const first = s.evenGaps ? (vmin + vmax) / 2 - ((count - 1) / 2) * pitch : vmin + 0.5 * gap;
     if (!set) spacing = gap;
     const at = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
     const out: Run[] = [];
     for (let i = 0; i < count; i++) {
-      const v = vmin + (i + 0.5) * gap;
+      const v = first + i * gap;
       const runs = clipToRings([at(umin - 5, v), at(umax + 5, v)], index, 0).filter((r) => r.length >= 2);
       const parts = runs.map((r) => [r[0], r[r.length - 1]] as [Pt, Pt]).filter(([p, q]) => {
         const long = Math.hypot(q[0] - p[0], q[1] - p[1]) >= SHORTEST_FIN;
@@ -476,7 +489,12 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
     runs.push({ set: best.set, row, part: 0, parts: 1, a: best.a, b: best.b, dir: [(best.b[0] - best.a[0]) / best.L, (best.b[1] - best.a[1]) / best.L], L: best.L, start: 0, end: best.L, island: true });
   }
   if (lonely) warnings.push(`${lonely} ${lonely === 1 ? "island is" : "islands are"} too small to stand even a short fin (${ISLAND_FIN} mm): only ${lonely === 1 ? "its" : "their"} coastline is scored on the base. Make the board bigger, or leave ${lonely === 1 ? "it" : "them"} out (untick ${lonely === 1 ? "it" : "them"} in the list, or raise "Leave out islands smaller than").`);
-  if (spacing < T + LEAST_WEB) warnings.push(`The fins are only ${spacing.toFixed(1)} mm apart — little more than the plywood — so the base will be weak between the slots. Use fewer fins.`);
+  if (spacing < T + LEAST_WEB)
+    warnings.push(
+      s.evenGaps
+        ? `With a gap as wide as the fins, only ${(spacing - notchW).toFixed(1)} mm of base is left between the slots, so it will be weak there: use thicker fins, or a thicker base.`
+        : `The fins are only ${spacing.toFixed(1)} mm apart — little more than the plywood — so the base will be weak between the slots. Use fewer fins.`,
+    );
 
   // Where fins of the two sets cross (mm along each). A crossing close to a fin's end would leave a sliver past the
   // joint: that fin stops short of the other instead, clear by the slot room.
