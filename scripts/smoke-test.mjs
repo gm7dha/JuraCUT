@@ -1063,6 +1063,37 @@ try {
   expect(paged.y > upThumb.y + 1, "clicking the track below the thumb moves down a view's worth");
   await page.click(".tool-button:has-text('Fit')");
 
+  step = "a base for JuraCAD's printed puzzle";
+  // Its window opens filled in from a pretend JuraCAD tab, and puts a frame and a backing on the bed.
+  await page.evaluate(() => {
+    const cad = { inbox: [], cutTab: null, channel: new BroadcastChannel("jura-link.v1") };
+    window.fakeJuraCAD = cad;
+    cad.channel.onmessage = (e) => {
+      const m = e.data;
+      cad.inbox.push(m);
+      if (m.type === "here" && m.app === "juracut") cad.cutTab = m.tab;
+    };
+    cad.channel.postMessage({ type: "who", from: "juracad", tab: "cad-tab-2" });
+  });
+  await page.waitForFunction(() => window.fakeJuraCAD.cutTab);
+  await page.evaluate(() => {
+    const cad = window.fakeJuraCAD;
+    const content = JSON.stringify({ format: "jura-puzzle-base", version: 1, width: 168.5, height: 246, seaTop: 3, name: "Scotland", details: "56°49' N  4°12' W · Highest point 1,345 m", islandId: "scotland" });
+    cad.channel.postMessage({ type: "parcel", tab: cad.cutTab, parcel: { id: "from-cad-2", from: "juracad", to: "juracut", name: "Scotland", kind: "puzzle-base", content } });
+  });
+  await page.waitForFunction(() => window.fakeJuraCAD.inbox.some((m) => m.type === "got" && m.id === "from-cad-2" && m.ok));
+  await page.waitForSelector(".modal:has-text('Base for a printed puzzle')");
+  expect((await page.inputValue(".modal input[aria-label='Width']")) === "168.5", "the puzzle's width is filled in");
+  expect((await page.inputValue(".modal input[aria-label='Frame']")) === "3", "the frame is as thick as the puzzle's sea is high");
+  const beforeBase = await store(() => window.juracutStore.getState().history.present.items.length);
+  await page.click(".modal .primary-button:has-text('Put on the bed')");
+  await page.waitForSelector(".modal", { state: "detached" });
+  const baseNames = await store(() => window.juracutStore.getState().history.present.items.slice(-12).map((i) => i.name));
+  expect(baseNames.some((n) => n.includes("base frame")) && baseNames.some((n) => n.includes("base backing")) && baseNames.some((n) => n.includes("window for the puzzle")), `the frame and the backing are on the bed (${JSON.stringify(baseNames)})`);
+  expect((await store(() => window.juracutStore.getState().history.present.items.length)) > beforeBase + 3, "the base's shapes came in");
+  await store(() => window.juracutStore.getState().undo());
+  await page.evaluate(() => window.fakeJuraCAD.channel.close());
+
   step = "undo, dark mode, help";
   // Undo takes the square back off; redo puts it back.
   const before = await store(() => window.juracutStore.getState().history.present.items.length);
