@@ -169,7 +169,7 @@ export function TraceDialog() {
                     fill={op === "engrave" ? "var(--ink)" : "none"}
                     fillOpacity={0.85}
                     fillRule="evenodd"
-                    stroke={op === "engrave" ? "none" : op === "score" ? "#15a33a" : OP_INFO.cut.colour}
+                    stroke={op === "engrave" ? "none" : op === "score" ? OP_INFO.score.colour : OP_INFO.cut.colour}
                     strokeWidth={1.2}
                     vectorEffect="non-scaling-stroke"
                   />

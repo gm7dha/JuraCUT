@@ -995,7 +995,7 @@ export function itemPathData(item: Item): string {
 /** Colours for the bed: the laser colours, a little softer in dark mode. */
 function opColour(op: Item["op"], dark: boolean): string {
   if (op === "engrave") return dark ? "#d8dde3" : "#1f2a37";
-  if (op === "score") return dark ? "#4dd16b" : "#15a33a";
+  if (op === "score") return dark ? "#6f9dff" : OP_INFO.score.colour;
   return dark ? "#ff6b6b" : OP_INFO.cut.colour;
 }
 

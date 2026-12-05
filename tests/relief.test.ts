@@ -189,3 +189,54 @@ describe("a round frame", () => {
     }
   });
 });
+
+describe("choosing islands", () => {
+  it("lists every island, and leaves out the ones unticked", () => {
+    const r = makeRelief(grid, area, { ...RELIEF_DEFAULTS, size: 200 });
+    expect(r.islands.length).toBe(2);
+    expect(r.islands[0].main).toBe(true);
+    expect(r.islands.every((x) => x.kept)).toBe(true);
+    const small = r.islands[1];
+    const out = makeRelief(grid, area, { ...RELIEF_DEFAULTS, size: 200, leaveOut: [small.key] });
+    expect(out.coast.length).toBe(1);
+    expect(out.islands.find((x) => x.key === small.key)).toMatchObject({ kept: false, why: "chosen" });
+    // The main island alone sets the scale now: bigger on the board than with the small one beside it.
+    expect(out.scale).toBeGreaterThan(r.scale);
+  });
+  it("names an island from the map", () => {
+    const r = makeRelief(grid, area, { ...RELIEF_DEFAULTS, size: 200 }, null, [{ name: "Holy Isle", e: 116500, n: 208300, place: "island" }]);
+    expect(r.islands.find((x) => !x.main)?.name).toBe("Holy Isle");
+  });
+});
+
+describe("marking only (slate)", () => {
+  const mark = { ...RELIEF_DEFAULTS, size: 200, finish: "mark" as const, frame: 10, name: "Test", puzzle: "classic" as const, thickness: 1, depth: 3 };
+  it("needs no board thickness or depth, and cuts no jigsaw", () => {
+    expect(reliefProblems(mark)).toEqual([]);
+    const r = makeRelief(grid, area, mark);
+    expect(r.cuts.length).toBe(0);
+  });
+  it("puts down dots with the hills palest, and scores the coast and border — nothing is cut", () => {
+    const r = makeRelief(grid, area, mark);
+    let k = 0;
+    const items = reliefItems(r, mark, "data:x", "Test", () => `i${k++}`);
+    const pic = items.find((i) => i.kind === "picture");
+    expect(pic?.kind === "picture" && pic.mode === "dots" && pic.dither === "jarvis" && pic.invert).toBe(true);
+    expect(items.some((i) => i.op === "cut")).toBe(false);
+    expect(items.find((i) => i.name.endsWith("— coast"))?.op).toBe("score");
+    expect(items.find((i) => i.name.endsWith("— frame"))?.op).toBe("score");
+    // The coast left off, and the low ground palest, when asked.
+    const plain = reliefItems(r, { ...mark, scoreCoast: false, paleHills: false }, "data:x", "Test", () => `j${k++}`);
+    expect(plain.some((i) => i.name.endsWith("— coast"))).toBe(false);
+    const p2 = plain.find((i) => i.kind === "picture");
+    expect(p2?.kind === "picture" && !p2.invert).toBe(true);
+  });
+  it("makes a shade test strip of dots, labelled in percent, with a scored outline", () => {
+    let k = 0;
+    const strip = testStripGreys(6, 10);
+    const items = testStripItems(strip.levels, 0, "data:x", () => `s${k++}`, [10, 10], 10, true);
+    expect(items.filter((i) => i.name.startsWith("Shade test —") && i.kind === "text").length).toBe(6);
+    expect(items.find((i) => i.kind === "picture")).toMatchObject({ mode: "dots" });
+    expect(items.some((i) => i.op === "cut")).toBe(false);
+  });
+});

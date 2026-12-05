@@ -10,8 +10,8 @@ import { newId } from "../model/document";
 import { sliceItems, sliceOnSheets, type SliceSheets } from "../model/sliceItems";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, baseThicknessOf, baseTurn, exaggerationFor, isBrandArt, makeSlices, squareTo, type BrandArt, SLICE_DEFAULTS, sliceProblems, sliceView, type SliceBase, type SliceIsland, type Slices, type SliceSpec } from "../terrain/slices";
-import { islandLabel } from "../terrain/islandList";
 import { Icons } from "./icons";
+import { IslandChoice } from "./IslandChoice";
 import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
@@ -119,50 +119,6 @@ function useBrandArt(id: string): BrandArt | null {
   }, [id]);
   return art && art.id === id ? art.art : null;
 }
-/** How many islands are listed before the rest are folded away. */
-const LISTED = 12;
-
-/** The islands besides the main one, each with a tick box: unticked ones are left out. */
-function IslandChoice({ islands, leaveOut, onChange }: { islands: SliceIsland[]; leaveOut: string[]; onChange: (v: string[]) => void }) {
-  const main = islands.find((x) => x.main);
-  const others = islands.filter((x) => !x.main);
-  if (!others.length) return <p className="small muted">There are no other islands in this area.</p>;
-  const row = (x: SliceIsland) => {
-    const out = leaveOut.includes(x.key);
-    const size = x.km2 >= 1 ? `${Math.round(x.km2 * 10) / 10} km²` : `${Math.round(x.km2 * 100) || "<1"} ha`.replace("<1 ha", "under 1 ha");
-    const state = out ? "left out" : x.why === "small" ? "smaller than your limit below" : x.fins ? `${x.fins} ${x.fins === 1 ? "fin" : "fins"}` : "too small for a fin — coast only";
-    return (
-      <label key={x.key} className="check-row island-row" title={`Highest point ${x.high} m`}>
-        <input type="checkbox" checked={!out && x.why !== "small"} disabled={x.why === "small"} onChange={(e) => onChange(e.target.checked ? leaveOut.filter((k) => k !== x.key) : [...leaveOut, x.key])} />
-        <span>
-          {islandLabel(x, main)} <span className="muted">· {size} · {state}</span>
-        </span>
-      </label>
-    );
-  };
-  return (
-    <div className="island-choice">
-      <div className="small">Which islands to include:</div>
-      {others.slice(0, LISTED).map(row)}
-      {others.length > LISTED && (
-        <details>
-          <summary className="small">{others.length - LISTED} smaller ones</summary>
-          {others.slice(LISTED).map(row)}
-        </details>
-      )}
-      <div className="small">
-        <button type="button" className="text-button" onClick={() => onChange(NONE)}>
-          Include them all
-        </button>{" "}
-        ·{" "}
-        <button type="button" className="text-button" onClick={() => onChange(others.map((x) => x.key))}>
-          Leave them all out
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
@@ -310,7 +266,7 @@ export function IslandSlicesDialog() {
               </button>
             ))}
           </div>
-          {spec.land !== "biggest" && sl && <IslandChoice islands={sl.islands} leaveOut={spec.leaveOut ?? NONE} onChange={(v) => set("leaveOut", v)} />}
+          {spec.land !== "biggest" && sl && <IslandChoice islands={sl.islands} leaveOut={spec.leaveOut ?? NONE} onChange={(v) => set("leaveOut", v)} state={(x: SliceIsland) => (x.why === "small" ? "smaller than your limit below" : x.fins ? `${x.fins} ${x.fins === 1 ? "fin" : "fins"}` : "too small for a fin — coast only")} />}
           {spec.land !== "biggest" && <Num label="Leave out islands smaller than" value={spec.smallest} onChange={(v) => set("smallest", v)} unit="mm" min={0} max={200} hint="Islands smaller than this across, on the board, are left out (0: keep every one big enough to cut)." />}
 
           <div className="field-label">Fins</div>

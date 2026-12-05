@@ -15,6 +15,7 @@ import { loopArea, simplifyLoop, smoothLoop, traceBitmap } from "../geometry/tra
 import { edgePolyline, makePuzzle, puzzleProblems, seeded, type P2 } from "../library/puzzle";
 import { heightAt, type HeightGrid } from "./elevation";
 import { fillEnclosed, keepLand, onlyCells, stretches, type IslandLand, type IslandOnly } from "./islandLand";
+import { leaveOutIslands, listIslands, type IslandInfo, type NamedPoint } from "./islandList";
 import type { GridPoint } from "./osGrid";
 
 export type ReliefStyle = "smooth" | "terraced";
@@ -37,6 +38,16 @@ export interface ReliefArea {
 }
 
 export interface ReliefSpec {
+  /**
+   * What the laser does: "carve" — burns the board away in 3D, deepest at the coast, and cuts it out; "mark" — only marks
+   * the surface in shades (slate, stone, anodised metal…), nothing cut through: the coast is scored or left off and there's
+   * no jigsaw. Missing = carve.
+   */
+  finish?: "carve" | "mark";
+  /** Marking: score the coast's outline (missing = yes). */
+  scoreCoast?: boolean;
+  /** Marking: the hills marked palest (missing = yes) — on slate the laser marks pale, so most laser on the hills; else the low ground. */
+  paleHills?: boolean;
   /** The island's longer side on the bed (mm). */
   size: number;
   /** The board's thickness (mm). */
@@ -56,6 +67,8 @@ export interface ReliefSpec {
   /** Ground no higher than this (m) is sea. */
   sea: number;
   land: IslandLand;
+  /** Islands left out by hand: their keys (`islandKey`, from `Relief.islands`). Missing = none. */
+  leaveOut?: string[];
   /** Score a contour line every so many metres (0: none). */
   contours: number;
   puzzle: PuzzlePattern;
@@ -106,7 +119,16 @@ export const CUT_OVERRUN = 0.4;
 /** Pieces smaller than this share of a full piece are counted as small (they may snap or get lost). */
 export const SMALL_PIECE_SHARE = 0.12;
 
+/** An island the usual rules kept, listed so it can be ticked on or off: on the board, or why not. */
+export interface ReliefIsland extends IslandInfo {
+  kept: boolean;
+  /** Left out by hand ("chosen"), or too small to cut out at this size ("small"). */
+  why?: "chosen" | "small";
+}
+
 export interface Relief {
+  /** Every separate island the usual rules kept, biggest first, and whether it's on the board. */
+  islands: ReliefIsland[];
   /** The land's box on the bed (mm). */
   width: number;
   height: number;
@@ -175,6 +197,10 @@ export function passBrightness(k: number, passes: number): number {
 
 export function reliefProblems(s: ReliefSpec): string[] {
   const out: string[] = [];
+  if (s.finish === "mark") {
+    if (!(s.size >= 30)) out.push("Make the island at least 30 mm across.");
+    return out;
+  }
   if (!(s.thickness > 0)) out.push("Give the board's thickness.");
   if (!(s.depth > 0)) out.push("The carving needs some depth.");
   else if (s.depth > s.thickness - LEAST_BASE) out.push(`Carving ${s.depth} mm into a ${s.thickness} mm board leaves less than ${LEAST_BASE} mm under the coast: carve less deep, or use a thicker board.`);
@@ -358,7 +384,7 @@ export function traceMask(bits: Uint8Array, w: number, h: number, mm: number, le
  * coastline round the area (OS grid m), which, when it fits the heights, decides the land and gives the coast its real
  * shape (coastShape.ts); missing = the heights alone.
  */
-export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, coast?: [number, number][][] | null): Relief {
+export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, coast?: [number, number][][] | null, names?: NamedPoint[]): Relief {
   const warnings: string[] = [];
   // The land on a grid of cells over the whole area.
   const cellM = Math.max(area.width, area.height) / GRID_CELLS;
@@ -374,6 +400,9 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
   if (fromCoast) isLand.set(fromCoast.mask);
   else if (coast?.length) warnings.push(COAST_NOT_USED);
   keepLand(isLand, nx, ny, s.land, warnings, area.only ? onlyCells(area.only, area.sw, cellM) : undefined, heightOf);
+  // The islands, listed (so each can be ticked on or off); those left out by hand go before the scale is worked out.
+  const listed = listIslands(isLand, nx, ny, heightOf, area.sw, cellM, names);
+  const chosenOut = new Set(leaveOutIslands(isLand, listed.ids, listed.islands, s.leaveOut) ? s.leaveOut : []);
   // The land's box, and so the scale.
   let [i0, i1, j0, j1] = [nx, -1, ny, -1];
   for (let j = 0; j < ny; j++)
@@ -455,7 +484,7 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
   // Jigsaw cuts, cut back to the coast.
   const rings = mapRings.length ? mapRings : coastTrace.loops.map((l) => pathPoints(l, true, 0.02));
   const index = new RingIndex(rings, 4);
-  const pattern = patternLines(s.puzzle, width, height, s.pieces, s.seed, Math.max(2, s.thickness * 0.6));
+  const pattern = patternLines(s.finish === "mark" ? "none" : s.puzzle, width, height, s.pieces, s.seed, Math.max(2, s.thickness * 0.6));
   for (const p of pattern.problems) warnings.push(p);
   const cuts: Segment[][] = [];
   // Each line carried on past the board's edge, so it starts and ends in the sea even where land reaches the edge.
@@ -520,7 +549,17 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
     }
   }
   const vertical = s.depth / Math.max(highest, 1);
+  // Each listed island: on the board, left out by hand, or too small to cut out at this size (a speck the coast skips).
+  const cellsOn = new Array<number>(listed.islands.length).fill(0);
+  for (let c = 0; c < N; c++) if (isLand[c] && listed.ids[c] >= 0) cellsOn[listed.ids[c]]++;
+  const islands: ReliefIsland[] = listed.islands.map((x, m) => {
+    if (chosenOut.has(x.key)) return { ...x, kept: false, why: "chosen" as const };
+    if (!cellsOn[m] || (!x.main && cellsOn[m] * cellMm * cellMm < LEAST_ISLET)) return { ...x, kept: false, why: "small" as const };
+    return { ...x, kept: true };
+  });
+  islands.sort((p, q) => q.km2 - p.km2);
   return {
+    islands,
     width,
     height,
     greys,
