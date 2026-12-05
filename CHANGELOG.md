@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.51 — Scotland, and a build guide for numbered fins
+## v0.52 — Island in slices: turn the preview with the mouse
+
+- The Island in slices preview now handles like a CAD program, instead of two sliders: drag to turn it round and tip it,
+  scroll to zoom in on the spot under the pointer, right-drag (or Shift-drag) to move it, and double-click (or "Fit the
+  view") to see the whole island again. On a tablet, one finger turns it and two fingers pinch and move it. With the
+  preview clicked, the arrow keys turn it, + and − zoom and 0 fits it.
+
+## v0.51 — Scotland, and a build guide for numbered fins · commit `827fe79`
 
 - **Scotland** in the island list (Island in slices and Island relief): the mainland and its islands, from St Kilda and
   the Mull of Galloway to Shetland. It stops at the English border (across the Solway, along the Cheviots and the Tweed

@@ -136,6 +136,12 @@
   (SLATE/MARKED); testStripItems(…, mark) = a shade test strip of dots in percent with a scored outline. The smoke test adds
   a pretend Holy Isle (a second coast ring at Arran's first apart point), checks it's listed, ticked and on the board (two
   clip loops), unticks it (one), then marks Arran (dots, coast scored, nothing cut).
+- v0.52: the Island in slices preview turns with the mouse (no sliders): pure `src/model/orbitView.ts` (`Orbit` turn/tilt/
+  zoom/pan, `orbited` — drag px → degrees, tilt TILT_LEAST…TILT_MOST —, `orbitViewBox` of one fixed frame round the board's
+  middle (as tall as the tallest fin, so it doesn't jump as it turns), `zoomedAt` keeps the point under the pointer,
+  `pannedBy`, `fitted`). `SlicesPreview`: view null = fitted to the island; pointer capture (left = turn, right/middle/Shift =
+  move, two fingers = pinch + move), a non-passive wheel listener, double-click / "Fit the view", keys. Tests: tests/orbitView;
+  smoke drags, scrolls and right-drags it.
 - v0.51: `IslandOnly.leaveOut` (OS grid outlines; `OnlyCells.leaveOut` in cells): `keepLand` takes the land whose cell
   middles lie inside any of them away first (`leaveOutLand`, even–odd by rows), whatever the Land choice. ISLANDS'
   "scotland" (sw 0, 526000; 476 × 700 km; no keep points) leaves out England below the border (Solway between
