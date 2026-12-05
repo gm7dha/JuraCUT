@@ -288,10 +288,11 @@ export function IslandSlicesDialog() {
   const branded = spec.base === "rect" && !!spec.brand && !!art;
   const set = <K extends keyof SliceSpec>(k: K, v: SliceSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
   const [heightTyped, setHeightTyped] = useState(false);
-  const [nameTyped, setNameTyped] = useState(false);
+  // The name follows the island chosen, unless it was typed (or came with a preset) for that same island.
+  const [nameFor, setNameFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!nameTyped) setSpec((s) => ({ ...s, name: placeName }));
-  }, [placeName, nameTyped]);
+    if (nameFor !== placeId) setSpec((s) => ({ ...s, name: placeName }));
+  }, [placeName, placeId, nameFor]);
 
   const later = useDeferredValue(spec);
   const problems = sliceProblems(later);
@@ -412,7 +413,7 @@ export function IslandSlicesDialog() {
               setPlaceSettings(p.place);
               setSpec(p.spec);
               setHeightTyped(true);
-              setNameTyped(true);
+              setNameFor(p.place.placeId);
               if (p.extra && "sheets" in p.extra) setSheets(sheetsFrom(p.extra.sheets, doc.bed));
               useStore.getState().showToast(`Using the preset “${p.name}”.`, "success");
             }}
@@ -537,7 +538,7 @@ export function IslandSlicesDialog() {
                 maxLength={60}
                 aria-label="Name on the base"
                 onChange={(e) => {
-                  setNameTyped(true);
+                  setNameFor(placeId);
                   set("name", e.target.value);
                 }}
               />

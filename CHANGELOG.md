@@ -6,7 +6,15 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.52 — Island in slices: turn the preview with the mouse
+## v0.53 — Scotland in Coast & Contour's style
+
+- Island in slices (and the base for a printed puzzle) now have Coast & Contour's artwork for Scotland, as for the other isles: the
+  name SCOTLAND in the box logos' capitals with a dash either side, the details line (56.8° N · 4.2° W · Ben Nevis
+  1,345 m), the island outline from the insert card, and the logo.
+- The name on the base now follows the island you choose. Before, after loading a preset (or typing a name) and
+  then picking another island, the old island's name stayed on (Island in slices and Island relief).
+
+## v0.52 — Island in slices: turn the preview with the mouse · commit `b449851`
 
 - The Island in slices preview now handles like a CAD program, instead of two sliders: drag to turn it round and tip it,
   scroll to zoom in on the spot under the pointer, right-drag (or Shift-drag) to move it, and double-click (or "Fit the

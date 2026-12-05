@@ -352,7 +352,9 @@ describe("Coast & Contour's name, details and logo on the base", () => {
   const read = (id: string) => JSON.parse(fs.readFileSync(new URL(`../public/brand/${id}.json`, import.meta.url), "utf8"));
   it("has artwork for the packaged isles: a 110 mm logo, the name in the logos' capitals and the card's details line", () => {
     const files = fs.readdirSync(new URL("../public/brand/", import.meta.url)).filter((f: string) => f.endsWith(".json"));
-    expect(files.length).toBe(13);
+    // The owner's 13 isles, and Scotland (made the same way from Shetland's box logo and card).
+    expect(files.length).toBe(14);
+    expect(files).toContain("scotland.json");
     for (const f of files) {
       const id = f.replace(/\.json$/, "");
       expect(ISLANDS.some((p) => p.id === id), id).toBe(true);

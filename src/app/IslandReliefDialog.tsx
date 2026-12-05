@@ -52,7 +52,7 @@ export function IslandReliefDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeSettings, setPlaceSettings } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
   const [spec, setSpec] = useState<ReliefSpec>(() => {
     const thickness = doc.material.thickness > 0 ? doc.material.thickness : RELIEF_DEFAULTS.thickness;
     return { ...RELIEF_DEFAULTS, thickness, depth: Math.max(0.5, Math.min(RELIEF_DEFAULTS.depth, Math.round((thickness - 2) * 10) / 10)), size: Math.min(RELIEF_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)) };
@@ -61,10 +61,11 @@ export function IslandReliefDialog() {
   // Marking only (slate): nothing is carved or cut.
   const mark = spec.finish === "mark";
   // The name on the frame follows the island picked, until it's typed over.
-  const [nameTyped, setNameTyped] = useState(false);
+  // The name follows the island chosen, unless it was typed (or came with a preset) for that same island.
+  const [nameFor, setNameFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!nameTyped) setSpec((s) => ({ ...s, name: placeName }));
-  }, [placeName, nameTyped]);
+    if (nameFor !== placeId) setSpec((s) => ({ ...s, name: placeName }));
+  }, [placeName, placeId, nameFor]);
 
   const later = useDeferredValue(spec);
   const specProblems = reliefProblems(later);
@@ -204,7 +205,7 @@ export function IslandReliefDialog() {
             onLoad={(p) => {
               setPlaceSettings(p.place);
               setSpec(p.spec);
-              setNameTyped(true);
+              setNameFor(p.place.placeId);
               useStore.getState().showToast(`Using the preset “${p.name}”.`, "success");
             }}
             onToast={(t) => useStore.getState().showToast(t, "info")}
@@ -339,7 +340,7 @@ export function IslandReliefDialog() {
                   maxLength={60}
                   aria-label="Name on the frame"
                   onChange={(e) => {
-                    setNameTyped(true);
+                    setNameFor(placeId);
                     set("name", e.target.value);
                   }}
                 />

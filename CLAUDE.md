@@ -136,6 +136,10 @@
   (SLATE/MARKED); testStripItems(…, mark) = a shade test strip of dots in percent with a scored outline. The smoke test adds
   a pretend Holy Isle (a second coast ring at Arran's first apart point), checks it's listed, ticked and on the board (two
   clip loops), unticks it (one), then marks Arran (dots, coast scored, nothing cut).
+- v0.53: `public/brand/scotland.json` (14 brand files now; BRAND_VERSION 4), made with `scripts/brand/` (see its README:
+  Shetland's pack files with the name/outline/details swapped; fonts Montserrat/Lora fitted from the pack; the outline
+  from Natural Earth, Shetland left out). The owner also got the Scotland box logos and cards (not in the repo). Both
+  windows' base name follows the island (`nameFor` = the placeId it was typed or loaded for; a new island = its name).
 - v0.52: the Island in slices preview turns with the mouse (no sliders): pure `src/model/orbitView.ts` (`Orbit` turn/tilt/
   zoom/pan, `orbited` — drag px → degrees, tilt TILT_LEAST…TILT_MOST —, `orbitViewBox` of one fixed frame round the board's
   middle (as tall as the tallest fin, so it doesn't jump as it turns), `zoomedAt` keeps the point under the pointer,
