@@ -262,13 +262,23 @@ try {
       const loch = Math.abs(Math.sin((t - Math.PI) / 2)) < 0.03 ? 0.6 : 1;
       ring.push([cx + 9000 * loch * Math.cos(t), cy + 14000 * loch * Math.sin(t)]);
     }
-    R.pretendCoasts.set("arran", [ring]);
+    // And a small island off its east coast, where Holy Isle is (Arran's first "apart" point).
+    const [hx, hy] = [a.only.apart[0].e, a.only.apart[0].n];
+    const holy = [];
+    for (let i = 0; i <= 60; i++) {
+      const t = (i / 60) * 2 * Math.PI;
+      holy.push([hx + 700 * Math.cos(t), hy + 1600 * Math.sin(t)]);
+    }
+    R.pretendCoasts.set("arran", [ring, holy]);
   });
   await page.click(".tool-button:has-text('Library')");
   await page.fill(".library-search", "island");
   await page.click(".library-card:has-text('Island relief')");
   await page.waitForSelector(".relief-preview image");
   await page.waitForSelector("text=Coastline from OpenStreetMap");
+  // The small island is listed with a tick box, ticked: on the board.
+  await page.waitForSelector(".island-row");
+  expect((await page.locator(".island-row").count()) === 1 && (await page.isChecked(".island-row input")) && /on the board/.test(await page.innerText(".island-row")), `the small island listed, ticked (got ${await page.locator(".island-choice").innerText()})`);
   await page.selectOption("select[aria-label='Pattern']", "classic");
   await page.fill("input[aria-label='Frame']", "12");
   await page.press("input[aria-label='Frame']", "Enter");
@@ -278,7 +288,32 @@ try {
   list = await items();
   const island = list.filter((i) => i.name.startsWith("Isle of Arran"));
   const depthPic = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "picture" && i.name.startsWith("Isle of Arran")));
-  expect(island.length === 7 && island.some((i) => i.name.endsWith("scale bar") && i.op === "score") && depthPic?.mode === "greys" && depthPic?.clip?.length === 1 && island.some((i) => i.name.endsWith("jigsaw cuts")), `an island relief: picture clipped to the coast, coast, jigsaw, frame, name (got ${island.map((i) => i.name)})`);
+  expect(island.length === 7 && island.some((i) => i.name.endsWith("scale bar") && i.op === "score") && depthPic?.mode === "greys" && depthPic?.clip?.length === 2 && island.some((i) => i.name.endsWith("jigsaw cuts")), `an island relief: picture clipped to both islands' coasts, coast, jigsaw, frame, name (got ${island.map((i) => i.name)}, ${depthPic?.clip?.length} coast loops)`);
+  await page.evaluate(() => window.juracutStore.getState().undo());
+  // Unticked, the small island is left out.
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "island");
+  await page.click(".library-card:has-text('Island relief')");
+  await page.waitForSelector(".island-row");
+  await page.click(".island-row input");
+  await page.waitForFunction(() => /left out/.test(document.querySelector(".island-row")?.textContent ?? ""));
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
+  await page.click("button:has-text('Put on the bed')");
+  const leftOut = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "picture" && i.name.startsWith("Isle of Arran")));
+  expect(leftOut?.clip?.length === 1, `the small island unticked is left out (got ${leftOut?.clip?.length} coast loops)`);
+  await page.evaluate(() => window.juracutStore.getState().undo());
+  // Marking only (slate): dots, the coast scored, nothing cut, no board thickness asked.
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "island");
+  await page.click(".library-card:has-text('Island relief')");
+  await page.waitForSelector(".island-row");
+  await page.click("button[role=radio]:has-text('Mark only (slate)')");
+  await page.waitForFunction(() => !document.querySelector("input[aria-label='Thickness']"));
+  if (process.env.SMOKE_SHOTS_DIR) await page.screenshot({ path: `${process.env.SMOKE_SHOTS_DIR}/relief-mark.png` });
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
+  await page.click("button:has-text('Put on the bed')");
+  const marked = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Isle of Arran")));
+  expect(marked.some((i) => i.kind === "picture" && i.mode === "dots") && !marked.some((i) => i.op === "cut") && marked.find((i) => i.name.endsWith("— coast"))?.op === "score", `marked on slate: dots, the coast scored, nothing cut (got ${marked.map((i) => `${i.name}:${i.op}`)})`);
   await page.evaluate(() => window.juracutStore.getState().undo());
   await page.click(".tool-button:has-text('Library')");
   await page.fill(".library-search", "island");

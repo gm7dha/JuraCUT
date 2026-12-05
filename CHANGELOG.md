@@ -6,12 +6,24 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.49 — A base for a printed puzzle
+## v0.50 — Island relief: tick the small islands, and mark on slate
+
+- **Tick boxes for the small islands.** Island relief now lists every island besides the main one, as Island in slices
+  does — Holy Isle and Pladda with Arran, Raasay and the rest with Skye, and so on for every island — each with a tick box.
+  Untick one to leave it out; the rest then fill the board. Islands are named from the map when it names them.
+- **Carve in 3D or Mark only.** A new choice at the top of Island relief. **Mark only (slate)** is for slate, stone or
+  tiles, where the laser marks the surface pale rather than burning it away: the island's shades are engraved in dots
+  (which slate shows better than smooth greys), with the hills palest (or the low ground, if you'd rather), the coast is a
+  scored outline (a tick box turns it off), and any border is scored too — nothing is cut, and there's no jigsaw. The
+  preview shows it pale on dark slate, and the test strip becomes a shade test strip of dots.
+- Score lines on the bed and in the previews are blue now, to match the Score colour (some were still green).
+
+## v0.49 — A base for a printed puzzle · commit `dbd1348`
 
 - New "Base for a printed puzzle": a frame board with the puzzle's rectangle cut through it (with finger notches), engraved with the name, details, north arrow and Coast & Contour logo, on a backing board — 3 mm and 3 mm to start.
 - JuraCAD's Island puzzle fills it in over the link, the frame as thick as the puzzle's sea is high.
 
-## v0.48 — Laser files laid out for Bambu Suite
+## v0.48 — Laser files laid out for Bambu Suite · commit `418618f`
 
 - **One cutting colour.** Bambu Suite has a single Laser cutting process, so every cut line — holes and outlines alike —
   is now red, in one layer called "Laser cutting" (holes are still listed before the outlines round them). Before, holes

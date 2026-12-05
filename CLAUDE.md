@@ -126,6 +126,16 @@
   rect + name; `testStripItems`). UI `src/app/IslandReliefDialog.tsx` (dialog "island"; Library card under "Maps" and
   in search via `ISLAND_WORDS`; heights by `readHeights(loadTerrainTile, …, zoomFor)` — `src/app/terrainTiles.ts` —
   kept per area for the session; `pretendHeights` + `window.juracutRelief` for the smoke test). Tests: tests/relief.
+  v0.50: `ReliefSpec.leaveOut` (keys, as Island in slices: `listIslands` right after keepLand, before the scale, so leaving
+  one out makes the rest bigger) and `Relief.islands` (`ReliefIsland`: kept, or `why` chosen/small — under LEAST_ISLET);
+  makeRelief's 5th argument `names`. The tick list is the shared `src/app/IslandChoice.tsx` (both windows; `state` says what
+  an island that's in does). `ReliefSpec.finish` "mark" (missing = carve; the window's "What the laser does": Carve in 3D /
+  Mark only (slate)): no board/depth checks, no jigsaw (patternLines "none"), reliefItems puts the picture down as "dots"
+  (Jarvis) with `invert` = `paleHills` (missing = yes: on slate the laser marks pale, so the hills get the most), the coast
+  scored (`scoreCoast`, missing = yes; off = no coast line) and the frame scored; the preview shows pale marks on dark slate
+  (SLATE/MARKED); testStripItems(…, mark) = a shade test strip of dots in percent with a scored outline. The smoke test adds
+  a pretend Holy Isle (a second coast ring at Arran's first apart point), checks it's listed, ticked and on the board (two
+  clip loops), unticks it (one), then marks Arran (dots, coast scored, nothing cut).
   v0.31: `ReliefSpec.carve` "greys" | "passes" (missing = greys; passes needs terraced): `passMasks(relief, steps)` —
   steps − 1 black-and-white pictures, pass k burns ground ≥ k layers deep — → `reliefItems(…, src: string[])` (one
   "black" PictureItem per pass, all clipped to the coast); `scaleBar` (missing = on): `frame.scale` (a round distance
@@ -226,8 +236,8 @@
   ("Laser cutting"), score blue `SCORE` ("Laser line engraving"), engrave black `ENGRAVE` ("Laser fill engraving");
   `FILE_LAYERS` [[engrave], [score], [inner, outer]] = the files' groups/DXF layers in order (holes listed first in CUT).
   OP_INFO score is blue. svgImport: `layerOp` — a `<g>` whose inkscape:label or id names a laser layer (ours, JuraCAD's
-  cut-inner/cut-outer, Suite's names) wins (`Style.layer`), else blue or green stroke = score. JuraCAD's segments.ts
-  still has the old four colours — JuraCAD needs the same change.
+  cut-inner/cut-outer, Suite's names) wins (`Style.layer`), else blue or green stroke = score. JuraCAD made the same
+  change in its v0.139. The bed, the Picture window and Island relief draw score lines in OP_INFO's blue too (v0.50).
 - v0.47: `SliceSpec.baseThickness` (missing = `thickness`; `baseThicknessOf`): tabs reach to −B (makeSlices' `B`),
   slots/notches stay the fins' T; a fin's number on a tab sits within B; the bed check counts tallest + B; dialog fields
   "Thickness" (fins) and "Base thickness"; a preset optional key.
