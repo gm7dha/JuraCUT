@@ -34,6 +34,10 @@ export interface SliceSpec {
    * `fins` is then ignored (missing = `fins` lines spread evenly, as before).
    */
   evenGaps?: boolean;
+  /** With even gaps: how far the fins are moved sideways from centred (mm, across them; missing = 0), and the
+   * second set's (crossed). Any fin that then fits at either side is added. */
+  shift?: number;
+  shift2?: number;
   /**
    * The way the fins run, degrees anticlockwise from west–east: 0 west–east, 90 south–north, 45 south-west to north-east,
    * 135 north-west to south-east.
@@ -433,11 +437,20 @@ export function makeSlices(grid: HeightGrid, area: ReliefArea, s: SliceSpec, coa
       ? Math.max(1, Math.floor((vmax - vmin) / pitch))
       : set ? Math.max(1, Math.round((vmax - vmin) / spacing)) : Math.max(1, Math.round(s.fins));
     const gap = s.evenGaps ? pitch : (vmax - vmin) / count;
-    const first = s.evenGaps ? (vmin + vmax) / 2 - ((count - 1) / 2) * pitch : vmin + 0.5 * gap;
+    let first = s.evenGaps ? (vmin + vmax) / 2 - ((count - 1) / 2) * pitch : vmin + 0.5 * gap;
+    let rows = count;
+    const moved = s.evenGaps ? (set ? s.shift2 : s.shift) ?? 0 : 0;
+    if (moved) {
+      // Moved sideways: the same pitch from the new place, with every fin that now fits.
+      first += moved;
+      while (first - pitch > vmin) first -= pitch;
+      while (first < vmin && first + pitch < vmax) first += pitch;
+      rows = Math.max(1, Math.floor((vmax - first) / pitch) + 1);
+    }
     if (!set) spacing = gap;
     const at = (u: number, v: number): Pt => [u * ca - v * sa, u * sa + v * ca];
     const out: Run[] = [];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < rows; i++) {
       const v = first + i * gap;
       const runs = clipToRings([at(umin - 5, v), at(umax + 5, v)], index, 0).filter((r) => r.length >= 2);
       const parts = runs.map((r) => [r[0], r[r.length - 1]] as [Pt, Pt]).filter(([p, q]) => {

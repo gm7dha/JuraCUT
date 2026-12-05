@@ -354,6 +354,15 @@ try {
     await page.click("button:has-text('Fit the view')");
     expect(!(await page.$("button:has-text('Fit the view')")), "fitted again");
   }
+  // The fins can be slid sideways to choose where they start.
+  {
+    const fins = () => page.$$eval(".slices-preview g path", (ps) => ps.map((p) => p.getAttribute("d")).join("|"));
+    const before = await fins();
+    await page.locator("input[aria-label='Shift the fins']").fill("1.5");
+    await page.waitForFunction((b) => [...document.querySelectorAll(".slices-preview g path")].map((p) => p.getAttribute("d")).join("|") !== b, before, { timeout: 30000 });
+    await page.click("button:has-text('Centre them')");
+    await page.waitForFunction((b) => [...document.querySelectorAll(".slices-preview g path")].map((p) => p.getAttribute("d")).join("|") === b, before, { timeout: 30000 });
+  }
   await page.click("button[role=radio]:has-text('NW–SE')");
   await page.click("label.check-row:has-text('Crossed')");
   // Saved as a preset, changed, then put back from it.
