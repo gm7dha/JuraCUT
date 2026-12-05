@@ -10,7 +10,7 @@
  */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { chromium } from "playwright";
@@ -351,6 +351,24 @@ try {
   await page.evaluate(() => window.juracutStore.getState().undo());
   list = await items();
   expect(list.length === 8, "the slices undone");
+
+  step = "island in slices: numbered fins with a build guide instead of numbers on the base";
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "slices");
+  await page.click(".library-card:has-text('Island in slices')");
+  await page.waitForSelector(".slices-preview path");
+  await page.click("button[role=radio]:has-text('Numbers')");
+  await page.waitForSelector("label.check-row:has-text('use a build guide instead')");
+  await page.click("label.check-row:has-text('use a build guide instead')");
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
+  const [guideFile] = await Promise.all([page.waitForEvent("download"), page.click("button:has-text('Save build guide')")]);
+  const guideBytes = readFileSync(await guideFile.path());
+  expect(guideFile.suggestedFilename().endsWith("build guide.png") && guideBytes.subarray(1, 4).toString() === "PNG" && guideBytes.length > 5000, `a build guide picture (got ${guideFile.suggestedFilename()}, ${guideBytes.length} bytes)`);
+  if (process.env.SMOKE_SHOTS_DIR) writeFileSync(`${process.env.SMOKE_SHOTS_DIR}/guide.png`, guideBytes);
+  await page.click("button:has-text('Put on the bed')");
+  list = await items();
+  expect(!list.some((i) => / — number /.test(i.name)) && list.some((i) => / — fin \d+ number$/.test(i.name)), "numbers on the fins, none on the base");
+  await page.evaluate(() => window.juracutStore.getState().undo());
 
   step = "group, line up and space out";
   await page.evaluate(() => {

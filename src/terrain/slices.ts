@@ -70,6 +70,11 @@ export interface SliceSpec {
   /** Engrave each fin's number on it and beside its slots, so they go back in the right order. */
   numbers: boolean;
   /**
+   * A build guide instead of numbers on the base (missing = no): the fins keep their numbers, but the base is left
+   * clean, and a picture of the base with each fin's number where it stands is saved to build from.
+   */
+  guide?: boolean;
+  /**
    * An alignment line (missing = no): one line scored across the base crossing every fin once, and a matching tick
    * scored at each fin's foot — line the tick up with the line and the fin is in its place, the right way round.
    */

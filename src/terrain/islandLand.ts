@@ -15,6 +15,11 @@ export interface IslandOnly {
    * a closed-in patch holding one is never filled in. Used with no keep points too (a trimmed area, decided already).
    */
   sea?: { e: number; n: number }[];
+  /**
+   * Outlines (OS grid m) whose land is never kept, whatever else is chosen: land beyond a border (Scotland stops at the
+   * English border), or another country across a narrow sea. Taken out before anything else.
+   */
+  leaveOut?: { e: number; n: number }[][];
 }
 
 /** Land (m², or share of what's kept) the cut may give to the other side, beyond its own shaved coast, before saying so. */
@@ -110,6 +115,7 @@ export function stretches(nx: number, ny: number, ok: (c: number) => boolean, sa
 export function keepLand(isLand: Uint8Array, nx: number, ny: number, land: IslandLand, warnings: string[], only?: OnlyCells, heightOf?: (c: number) => number) {
   const N = nx * ny;
   const spec = { land };
+  if (only?.leaveOut?.length) leaveOutLand(isLand, nx, ny, only.leaveOut);
   const masses = stretches(nx, ny, (c) => isLand[c] === 1);
   if (!masses.count) throw new Error("There's no land in this area — it's all sea.");
   // A listed island: just it ("biggest"), or it and the islands round it ("islands", cut free of the mainland and of land
@@ -140,6 +146,35 @@ export function keepLand(isLand: Uint8Array, nx: number, ny: number, land: Islan
   }
 }
 
+/** Takes the land whose cell middles lie inside any of the outlines (cells) away (`isLand` changed in place); how many cells went. */
+export function leaveOutLand(isLand: Uint8Array, nx: number, ny: number, outlines: XY[][]): number {
+  let gone = 0;
+  for (const ring of outlines) {
+    if (ring.length < 3) continue;
+    let [y0, y1] = [Infinity, -Infinity];
+    for (const p of ring) [y0, y1] = [Math.min(y0, p[1]), Math.max(y1, p[1])];
+    // Row by row: where the outline crosses the row through the cells' middles, even–odd.
+    for (let j = Math.max(0, Math.floor(y0)); j <= Math.min(ny - 1, Math.ceil(y1)); j++) {
+      const y = j + 0.5;
+      const xs: number[] = [];
+      for (let k = 0; k < ring.length; k++) {
+        const [a, b] = [ring[k], ring[(k + 1) % ring.length]];
+        if (a[1] <= y !== b[1] <= y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2)
+        for (let i = Math.max(0, Math.ceil(xs[k] - 0.5)); i <= Math.min(nx - 1, Math.floor(xs[k + 1] - 0.5)); i++) {
+          const c = j * nx + i;
+          if (isLand[c]) {
+            isLand[c] = 0;
+            gone++;
+          }
+        }
+    }
+  }
+  return gone;
+}
+
 /** An `IslandOnly` on one grid: its points in cells (fractional, from the grid's south-west corner) and distances in cells. */
 export interface OnlyCells {
   keep: XY[];
@@ -148,6 +183,8 @@ export interface OnlyCells {
   /** How far an apart point looks (cells; missing: `reach`). */
   apartReach?: number;
   widest: number;
+  /** `IslandOnly.leaveOut`, in cells. */
+  leaveOut?: XY[][];
   /** m² per cell (missing: only the share of the island counts). */
   cellArea?: number;
   /**
@@ -174,6 +211,7 @@ export function onlyCells(only: IslandOnly, sw: { e: number; n: number }, cellM:
     apartReach: APART_REACH / cellM,
     widest: WIDEST_NECK / cellM,
     cellArea: cellM * cellM,
+    ...(only.leaveOut?.length ? { leaveOut: only.leaveOut.map((ring) => ring.map(at)) } : {}),
     ...(edges ? { edges } : {}),
   };
 }
