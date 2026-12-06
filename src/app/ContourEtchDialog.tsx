@@ -1,0 +1,508 @@
+/**
+ * The Contour etch window: a real island etched into wood as a map — coast, contours (the hundreds thicker and
+ * labelled), and whichever of roads, tracks, paths, railways, rivers, streams, lochs, reservoirs, woods, buildings and
+ * names are wanted. Any road, path, river, loch or wood can also be clicked off (and on again) in the preview. Heights
+ * come from the height tiles; the land and coast from the same code as Island relief (terrain/relief.ts); the map from
+ * OpenStreetMap (etchMapFetch.ts, kept in this browser so it loads at once next time). The pure work is in
+ * terrain/contourEtch.ts and model/etchItems.ts.
+ */
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+
+import { FONTS, type FontId } from "../geometry/text";
+import { newId } from "../model/document";
+import { etchItems, lineOutlines } from "../model/etchItems";
+import { ETCH_PRESETS_KEY } from "../model/presets";
+import { makeText } from "../model/shapes";
+import { useDocument, useStore } from "../model/store";
+import { ETCH_DEFAULTS, etchGround, etchProblems, groundKey, makeEtch, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
+import { mapSummary, readEtchMap, type EtchMap } from "../terrain/etchMap";
+import type { ReliefIsland } from "../terrain/relief";
+import { itemPathData } from "./BedView";
+import { useEtchMap } from "./etchMapFetch";
+import { Icons } from "./icons";
+import { IslandChoice } from "./IslandChoice";
+import { Num, useIslandPlace } from "./islandPlace";
+import { Modal } from "./Modal";
+import { PresetBar } from "./PresetBar";
+import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
+
+const ETCH_OPTIONAL = ["leaveOut", "dropped"] as const;
+const NONE: string[] = [];
+/** Names' fonts offered (those that read well small). */
+const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
+/** The preview's wood and burn colours. */
+const WOOD = "#ecd6b0";
+const BURN = "#5b3a1e";
+const PICKED_OFF = "#c0392b";
+
+type Key = keyof EtchSpec;
+
+export function ContourEtchDialog() {
+  const openDialog = useStore((s) => s.openDialog);
+  const doc = useDocument();
+  const close = () => openDialog(null);
+  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
+  const [spec, setSpec] = useState<EtchSpec>(() => ({ ...ETCH_DEFAULTS, size: Math.min(ETCH_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)) }));
+  const set = <K extends Key>(k: K, v: EtchSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
+  // The name follows the island chosen, unless it was typed (or came with a preset) for that same island.
+  const [nameFor, setNameFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (nameFor !== placeId) setSpec((s) => ({ ...s, name: placeName }));
+  }, [placeName, placeId, nameFor]);
+  // Things picked off by hand belong to that island.
+  const [droppedFor, setDroppedFor] = useState(areaKey);
+  useEffect(() => {
+    if (droppedFor !== areaKey) {
+      setDroppedFor(areaKey);
+      if (!loadingPreset.current) setSpec((s) => ({ ...s, dropped: undefined }));
+      loadingPreset.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaKey]);
+  const loadingPreset = useRef(false);
+
+  const later = useDeferredValue(spec);
+  const problems = etchProblems(later);
+  // The land and contours: worked out again only when they change.
+  const gKey = groundKey(later);
+  const ground = useMemo(() => {
+    if (!grid || !area || problems.length) return { ground: null, error: null as string | null };
+    try {
+      return { ground: etchGround(grid, area, later, coast, names), error: null };
+    } catch (e) {
+      return { ground: null, error: e instanceof Error ? e.message : "This area couldn't be drawn." };
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grid, areaKey, gKey, problems.length, coast, names]);
+
+  // The map: OpenStreetMap's for the land's box (with a kilometre round it), or a file chosen by hand.
+  const [fileMap, setFileMap] = useState<{ key: string; name: string; map: EtchMap } | null>(null);
+  const [again, setAgain] = useState(0);
+  const g = ground.ground;
+  const box = useMemo(() => {
+    if (!g) return null;
+    const k = g.relief.scale;
+    return { sw: { e: g.relief.origin.e - 1000, n: g.relief.origin.n - 1000 }, width: g.relief.width / k + 2000, height: g.relief.height / k + 2000 };
+  }, [g]);
+  const fetched = useEtchMap(fileMap && fileMap.key === areaKey ? null : box, spec.buildings, again);
+  const map = fileMap && fileMap.key === areaKey ? fileMap.map : fetched.status === "ready" ? fetched.map : null;
+
+  const made = useMemo((): { etch: Etch | null; error: string | null } => {
+    if (!g || !grid) return { etch: null, error: ground.error };
+    try {
+      return { etch: makeEtch(g, later, map, grid), error: null };
+    } catch (e) {
+      return { etch: null, error: e instanceof Error ? e.message : "This couldn't be drawn." };
+    }
+  }, [g, later, map, grid, ground.error]);
+  const etch = made.etch;
+
+  const [outW, outH] = etch ? (etch.frame ? [etch.frame.w, etch.frame.h] : [etch.width, etch.height]) : [0, 0];
+  const fits = !etch || (outW + 10 <= doc.bed[0] && outH + 10 <= doc.bed[1]) || (outH + 10 <= doc.bed[0] && outW + 10 <= doc.bed[1]);
+  const allProblems = [...etchProblems(spec), ...(fits ? [] : ["That's bigger than the bed: make it smaller, or the frame narrower."])];
+
+  const insert = () => {
+    if (!etch) return;
+    const s = useStore.getState();
+    const taken = new Set(doc.items.map((it) => it.id));
+    const freshId = () => {
+      const id = newId(taken);
+      taken.add(id);
+      return id;
+    };
+    const items = etchItems(etch, spec, spec.name || placeName || "Island", freshId);
+    s.addItems(items);
+    close();
+    s.requestFit();
+    s.showToast(`Put the contour etch on the bed (${items.length} shapes): the lines are scored (line engraving) and the names ${spec.labelStyle === "score" ? "outlined" : "filled in"}. Try the power on an offcut of the same wood first.`, "success");
+  };
+
+  const toggleDropped = (id: string) =>
+    setSpec((s) => {
+      const d = new Set(s.dropped ?? []);
+      if (d.has(id)) d.delete(id);
+      else d.add(id);
+      return { ...s, dropped: d.size ? [...d] : undefined };
+    });
+
+  const readFile = async (file: File) => {
+    try {
+      const m = readEtchMap(await file.text());
+      setFileMap({ key: areaKey, name: file.name, map: m });
+      useStore.getState().showToast(`Using ${file.name}: ${mapSummary(m)}.`, "success");
+    } catch (e) {
+      useStore.getState().showToast(e instanceof Error ? e.message : "That map file couldn't be read.", "error");
+    }
+  };
+
+  const check = (k: Key, label: string, hint?: string) => (
+    <label className="check-row" title={hint}>
+      <input type="checkbox" checked={!!spec[k]} onChange={(e) => set(k, e.target.checked as never)} />
+      {label}
+    </label>
+  );
+  const choice = (k: Key, label: string, options: [number, string][], hint?: string) => (
+    <label className="field" title={hint}>
+      <span>{label}</span>
+      <select value={String(spec[k])} aria-label={label} onChange={(e) => set(k, Number(e.target.value) as never)}>
+        {options.map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const n = (layer: keyof Etch["counts"]) => (etch?.counts[layer] ? ` (${etch.counts[layer]})` : "");
+
+  const mapStatus = (() => {
+    if (fileMap && fileMap.key === areaKey)
+      return (
+        <p className="small muted">
+          Using the map file {fileMap.name}: {mapSummary(fileMap.map)}.{" "}
+          <button type="button" className="text-button" onClick={() => setFileMap(null)}>
+            Fetch it instead
+          </button>
+        </p>
+      );
+    if (fetched.status === "none") return fetched.message ? <p className="small muted">{fetched.message}</p> : null;
+    if (fetched.status === "fetching")
+      return (
+        <p className="small muted" aria-live="polite">
+          Getting the roads, paths, water and names from OpenStreetMap — {fetched.done} of {fetched.total} {fetched.total === 1 ? "piece" : "pieces"}… A big island can take a few minutes the first time; this browser keeps it, so next time it's quick.
+        </p>
+      );
+    if (fetched.status === "failed")
+      return (
+        <p className="small muted">
+          {fetched.message}{" "}
+          <button type="button" className="text-button" onClick={() => setAgain((a) => a + 1)}>
+            Try again
+          </button>
+        </p>
+      );
+    return (
+      <p className="small muted">
+        Map details from OpenStreetMap (© OpenStreetMap contributors): {mapSummary(fetched.map)}.{fetched.kept ? ` ${fetched.kept === fetched.tiles ? "Loaded from this browser." : `${fetched.kept} of ${fetched.tiles} pieces from this browser.`}` : " Kept in this browser for a month."}
+        {fetched.failed ? (
+          <>
+            {" "}
+            {fetched.failed} {fetched.failed === 1 ? "piece" : "pieces"} couldn't be fetched ({fetched.message}).{" "}
+            <button type="button" className="text-button" onClick={() => setAgain((a) => a + 1)}>
+              Try again
+            </button>
+          </>
+        ) : null}
+      </p>
+    );
+  })();
+
+  return (
+    <Modal title="Contour etch" onClose={close} width={1180}>
+      <p className="small" style={{ marginTop: 0 }}>
+        A real island etched into wood as a map: the coast, contour lines (every hundred metres thicker, with its height), and as much of the map as you like — roads, tracks, paths up the hills, railways, rivers and streams, lochs and reservoirs, woods, buildings, and the names of hills, towns, villages and lochs. Tick what you want; click any road, path, river, loch or wood in the preview to leave it off (and again to put it back).
+      </p>
+      <div className="trace-layout etch-layout">
+        <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
+          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
+        </div>
+        <div className="trace-side etch-side">
+          <PresetBar<EtchSpec>
+            storageKey={ETCH_PRESETS_KEY}
+            defaults={ETCH_DEFAULTS}
+            optional={ETCH_OPTIONAL}
+            suggested={spec.name || placeName || "Island"}
+            current={() => ({ place: placeSettings, spec })}
+            onLoad={(p) => {
+              loadingPreset.current = true;
+              setPlaceSettings(p.place);
+              setSpec(p.spec);
+              setNameFor(p.place.placeId);
+              useStore.getState().showToast(`Using the preset “${p.name}”.`, "success");
+            }}
+            onToast={(t) => useStore.getState().showToast(t, "info")}
+          />
+          {picker}
+          {coastNote(etch?.coastFrom)}
+          <label className="field">
+            <span>Land kept</span>
+            <select value={spec.land} onChange={(e) => set("land", e.target.value as EtchSpec["land"])} aria-label="Land kept">
+              <option value="islands">Every island (not land running off the edge)</option>
+              <option value="biggest">Only the biggest island</option>
+              <option value="all">All the land</option>
+            </select>
+          </label>
+          {spec.land !== "biggest" && etch && <IslandChoice islands={etch.islands} leaveOut={spec.leaveOut ?? NONE} onChange={(v) => set("leaveOut", v)} state={(x: ReliefIsland) => (x.why === "small" ? "too small at this size" : "on the board")} />}
+          {mapStatus}
+          <details className="etch-file">
+            <summary className="small">Use a map file instead…</summary>
+            <p className="small muted">
+              On openstreetmap.org, zoom in until the scale bar shows 200 m (or at least 1 km), move to the area, press Export and save the .osm file it gives you — then choose it here. Export only takes small areas; for a whole island, the map is fetched for you.
+            </p>
+            <input type="file" accept=".osm,.xml,application/xml,text/xml" aria-label="OpenStreetMap file" onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} />
+          </details>
+
+          <div className="field-label">Size</div>
+          <div className="field-row">
+            <Num label="Island size" value={spec.size} onChange={(v) => set("size", v)} unit="mm" min={40} max={2000} hint="The island's longer side." />
+            <Num label="Frame" value={spec.frame} onChange={(v) => set("frame", v)} unit="mm" min={0} max={60} hint="A scored border this far round it, with the name along the bottom (0: none)." />
+          </div>
+          {spec.frame > 0 && (
+            <>
+              <label className="field">
+                <span>Name on the frame</span>
+                <input type="text" value={spec.name} aria-label="Name on the frame" onChange={(e) => (setNameFor(placeId), set("name", e.target.value))} />
+              </label>
+              {check("scaleBar", "A scale bar along the top")}
+            </>
+          )}
+
+          <div className="field-label">Coast and contours</div>
+          {check("coast", "The coast's outline")}
+          {spec.coast && choice("coastWeight", "Coast thickness", [[1, "1 line"], [2, "2 lines"], [3, "3 lines"], [4, "4 lines"]], "Thicker lines are etched as several lines side by side.")}
+          {choice("interval", "A contour every", [[0, "No contours"], [5, "5 m"], [10, "10 m"], [20, "20 m"], [25, "25 m"], [50, "50 m"], [100, "100 m"]])}
+          {spec.interval > 0 && (
+            <>
+              {choice("index", "Thicker every", [[0, "None thicker"], [50, "50 m"], [100, "100 m"], [200, "200 m"], [250, "250 m"], [500, "500 m"]])}
+              {spec.index > 0 && choice("indexWeight", "Thick contours", [[2, "2 lines"], [3, "3 lines"], [4, "4 lines"]])}
+              {spec.index > 0 && check("contourLabels", "Heights written along the thick contours")}
+              <label className="field">
+                <span>Smoothing</span>
+                <input type="range" className="trace-slider" min={0} max={3} step={1} value={spec.smooth} aria-label="Smoothing" onChange={(e) => set("smooth", Number(e.target.value))} />
+              </label>
+            </>
+          )}
+
+          <div className="field-label">Roads{n("road")}</div>
+          {ROAD_KEYS.map(([, k, label]) => (
+            <span key={k}>{check(k, label)}</span>
+          ))}
+          <div className="field-label">Tracks and paths</div>
+          {check("tracks", `Tracks (long dashes)${n("track")}`)}
+          <label className="field">
+            <span>Footpaths (short dashes){n("path")}</span>
+            <select value={spec.paths} aria-label="Footpaths" onChange={(e) => set("paths", e.target.value as EtchSpec["paths"])}>
+              <option value="none">None</option>
+              <option value="hills">Only paths up the hills</option>
+              <option value="all">Every footpath</option>
+            </select>
+          </label>
+          {spec.paths === "hills" && <Num label="Counts as up a hill if it climbs" value={spec.hillClimb} onChange={(v) => set("hillClimb", v)} unit="m" min={10} max={1000} step={10} hint="Also any path on a walking route, graded as a mountain path, or reaching the higher ground." />}
+          {check("rail", `Railways${n("rail")}`)}
+
+          <div className="field-label">Water</div>
+          {check("rivers", `Rivers${n("river")}`)}
+          {check("canals", "Canals")}
+          {check("streams", `Streams and burns${n("stream")}`)}
+          {check("lochs", "Lochs and lakes")}
+          {check("reservoirs", "Reservoirs")}
+          {check("ponds", "Ponds and lochans")}
+          {choice("waterHatch", "Water shading", [[0, "Outline only"], [0.5, "Lines 0.5 mm apart"], [0.8, "Lines 0.8 mm apart"], [1.2, "Lines 1.2 mm apart"]], "Fills lochs and reservoirs with fine lines so they stand out.")}
+
+          <div className="field-label">Woods and buildings</div>
+          {check("woods", `Woods' edges (dotted)${n("wood")}`)}
+          {check("trees", "Little trees inside woods")}
+          {check("buildings", `Buildings${n("building")}`, "Towns have thousands: they're fetched only when this is ticked.")}
+
+          <div className="field-label">Names</div>
+          {check("peakNames", "Hill names")}
+          {check("peakHeights", "Hill heights")}
+          {check("summitMarks", "A triangle on each summit")}
+          {check("towns", "Towns")}
+          {check("villages", "Villages")}
+          {check("hamlets", "Hamlets and farms")}
+          {check("waterNames", "Lochs and reservoirs")}
+          {check("woodNames", "Woods")}
+          {check("huts", "Bothies and huts")}
+          <div className="field-row">
+            <Num label="Name size" value={spec.labelSize} onChange={(v) => set("labelSize", v)} unit="mm" min={0.8} max={20} step={0.1} hint="Capital height of a village's name; towns are bigger, farms smaller." />
+            <label className="field">
+              <span>Font</span>
+              <select value={spec.labelFont} aria-label="Font" onChange={(e) => set("labelFont", e.target.value as FontId)}>
+                {LABEL_FONTS.map((f) => (
+                  <option key={f} value={f}>
+                    {FONTS[f].label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="segmented two" role="radiogroup" aria-label="Names are">
+            {(
+              [
+                ["engrave", "Filled in", "Engraved solid: bold and easy to read."],
+                ["score", "Outlined", "Only the letters' outlines, scored: much quicker, finer."],
+              ] as const
+            ).map(([k, label, hint]) => (
+              <button key={k} type="button" role="radio" aria-checked={spec.labelStyle === k} className={spec.labelStyle === k ? "selected" : ""} title={hint} onClick={() => set("labelStyle", k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {check("knockout", "Keep lines clear of the names")}
+
+          {etch && etch.pickedOff > 0 && (
+            <p className="small">
+              {etch.pickedOff} picked off by hand.{" "}
+              <button type="button" className="text-button" onClick={() => set("dropped", undefined)}>
+                Put them all back
+              </button>
+            </p>
+          )}
+          {etch?.warnings.map((w) => (
+            <p key={w} className="dialog-hint attention">
+              {w}
+            </p>
+          ))}
+          {allProblems.map((p) => (
+            <p key={p} className="dialog-hint attention">
+              {p}
+            </p>
+          ))}
+          <p className="muted small">Heights from the open Terrain Tiles on AWS (Mapzen: SRTM, EU-DEM, OS Terrain and other open data).</p>
+        </div>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="text-button" onClick={close}>
+          Cancel
+        </button>
+        <button type="button" className="primary-button" disabled={!etch || allProblems.length > 0} onClick={insert}>
+          <Icons.Plus size={18} /> Put on the bed
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
+
+/** The etch on wood: lines as they'll burn (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
+function EtchPreview({ etch, spec, onToggle }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [view, setView] = useState<Orbit | null>(null);
+  const [hover, setHover] = useState<{ id: string; name?: string; off?: boolean } | null>(null);
+  const frame = etch.frame;
+  const content: [number, number, number, number] = frame ? [frame.x, -(frame.y + frame.h), frame.x + frame.w, -frame.y] : [0, -etch.height, etch.width, 0];
+  const pad = Math.max(content[2] - content[0], content[3] - content[1]) * 0.03;
+  const box: [number, number, number, number] = [content[0] - pad, content[1] - pad, content[2] - content[0] + 2 * pad, content[3] - content[1] + 2 * pad];
+  const shown = view ?? fitted(ORBIT_START, content, box);
+  const vb = orbitViewBox(box, shown);
+  const latest = useRef({ shown, box, vb });
+  latest.current = { shown, box, vb };
+  // A new island (or size) starts fitted.
+  const sizeKey = `${Math.round(etch.width)}x${Math.round(etch.height)}`;
+  useEffect(() => setView(null), [sizeKey]);
+
+  const toDrawing = (x: number, y: number) => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const r = svg.getBoundingClientRect();
+    const [vx, vy, vw, vh] = latest.current.vb;
+    const perPx = Math.max(vw / r.width, vh / r.height);
+    const [ox, oy] = [vx + vw / 2 - (r.width / 2) * perPx, vy + vh / 2 - (r.height / 2) * perPx];
+    return { at: [ox + (x - r.left) * perPx, oy + (y - r.top) * perPx] as [number, number], perPx };
+  };
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = toDrawing(e.clientX, e.clientY);
+      if (p) setView(zoomedAt(latest.current.shown, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), p.at, latest.current.box));
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, []);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const onDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+  };
+  const onMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const d = drag.current;
+    if (!d || !e.buttons) return;
+    const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    if (!d.moved) e.currentTarget.setPointerCapture(e.pointerId);
+    d.moved = true;
+    const p = toDrawing(e.clientX, e.clientY);
+    if (p) setView(pannedBy(latest.current.shown, dx, dy, p.perPx));
+    drag.current = { x: e.clientX, y: e.clientY, moved: true };
+  };
+  const onUp = () => {
+    setTimeout(() => (drag.current = null), 0);
+  };
+
+  // Lines by kind (drawn once each), the map's own pickable on top.
+  const paths = useMemo(() => {
+    const out: { d: string; w: number; dash?: string; id?: string; name?: string; off?: true }[] = [];
+    for (const l of [...etch.lines, ...etch.pickedOffLines.map((x) => ({ ...x, off: true as const }))]) {
+      const pts = l.pts.map((p) => `${p[0].toFixed(2)},${(-p[1]).toFixed(2)}`).join("L");
+      const w = (STROKE[l.layer] ?? 0.12) + (l.weight - 1) * 0.12;
+      out.push({ d: `M${pts}${l.closed ? "Z" : ""}`, w, ...(l.dash ? { dash: `${l.dash[0]} ${l.dash[1]}` } : {}), ...(l.id ? { id: l.id, name: l.name } : {}), ...("off" in l ? { off: true as const } : {}) });
+    }
+    return out;
+  }, [etch]);
+  const words = useMemo(() => etch.labels.map((t, i) => ({ d: itemPathData({ ...makeText(`t${i}`, t.at[0], t.at[1], t.text, t.size), align: "centre", font: t.font, angle: t.angle }), key: i })), [etch]);
+  const frameItems = useMemo(() => {
+    if (!frame) return [];
+    let k = 0;
+    return etchItems({ ...etch, lines: [], labels: [] }, spec, "x", () => `f${k++}`, [frame.x, frame.y]).map((it) => ({ d: itemPathData(it), text: it.kind === "text" }));
+  }, [etch, frame, spec]);
+  void lineOutlines;
+  return (
+    <div className="etch-preview-wrap">
+      <svg
+        ref={svgRef}
+        viewBox={vb.join(" ")}
+        preserveAspectRatio="xMidYMid meet"
+        className="etch-preview"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onDoubleClick={() => setView(null)}
+      >
+        <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill={WOOD} />
+        <g fill="none" stroke={BURN} strokeLinecap="round" strokeLinejoin="round">
+          {paths.map((p, i) => (
+            <path key={i} d={p.d} strokeWidth={p.off ? 0.12 : p.w} stroke={p.off ? PICKED_OFF : undefined} strokeDasharray={p.off ? "0.6 0.6" : p.dash} opacity={hover && p.id === hover.id ? 0.5 : p.off ? 0.8 : 1} />
+          ))}
+        </g>
+        <g transform="scale(1 -1)" fill={spec.labelStyle === "score" ? "none" : BURN} stroke={spec.labelStyle === "score" ? BURN : "none"} strokeWidth={0.06}>
+          {words.map((w) => (
+            <path key={w.key} d={w.d} fillRule="evenodd" />
+          ))}
+          {frameItems.map((f, i) => (
+            <path key={i} d={f.d} fill={f.text ? BURN : "none"} stroke={f.text ? "none" : BURN} strokeWidth={0.15} fillRule="evenodd" />
+          ))}
+        </g>
+        {/* Wide see-through strokes over the map's lines, to click. */}
+        <g fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
+          {paths.map((p, i) =>
+            p.id ? (
+              <path
+                key={i}
+                d={p.d}
+                strokeWidth={Math.max(1.2, 6 * (vb[2] / 800))}
+                pointerEvents="stroke"
+                onPointerEnter={() => setHover({ id: p.id!, name: p.name, off: p.off })}
+                onPointerLeave={() => setHover(null)}
+                onClick={() => !drag.current?.moved && onToggle(p.id!)}
+              >
+                <title>{`${p.name ?? "Unnamed"} — click to ${p.off ? "put it back" : "leave it off"}`}</title>
+              </path>
+            ) : null,
+          )}
+        </g>
+      </svg>
+      <div className="small muted etch-preview-help">
+        {hover ? `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.` : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red); click again to put it back."}
+        {view && (
+          <button type="button" className="text-button" onClick={() => setView(null)}>
+            See it all
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

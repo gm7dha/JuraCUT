@@ -37,7 +37,7 @@ const coastsKept = new Map<string, XY[][]>();
 export type CoastState = { key: string; status: "fetching"; since: number; wait: number; attempt?: number } | { key: string; status: "ready"; lines: XY[][] | null } | { key: string; status: "failed"; message: string };
 
 /** Asking OpenStreetMap's map service from the browser (overpass.ts): every server at once, tried again when busy. */
-const browserAsk = (signal: AbortSignal, retrying: (attempt: number) => void): OverpassAsk => ({
+export const browserAsk = (signal: AbortSignal, retrying: (attempt: number) => void): OverpassAsk => ({
   fetch: (url, init) => fetch(url, init),
   sleep: (ms) =>
     new Promise<void>((done) => {

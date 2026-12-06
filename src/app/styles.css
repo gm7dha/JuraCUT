@@ -2127,3 +2127,48 @@ kbd {
 .slices-shift-slider {
   flex: 1;
 }
+
+/* Contour etch window */
+.etch-layout {
+  grid-template-columns: 1fr 340px;
+}
+
+.etch-side {
+  max-height: 66vh;
+  overflow: auto;
+  padding-right: 6px;
+}
+
+.etch-preview-box {
+  padding: 0;
+  overflow: hidden;
+}
+
+.etch-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.etch-preview {
+  flex: 1;
+  width: 100%;
+  min-height: 420px;
+  max-height: calc(66vh - 30px);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.etch-preview-help {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+}
+
+.etch-file summary {
+  cursor: pointer;
+}

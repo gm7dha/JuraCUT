@@ -22,6 +22,7 @@ export interface Preset<T> {
 
 export const SLICES_PRESETS_KEY = "juracut.slicesPresets";
 export const RELIEF_PRESETS_KEY = "juracut.reliefPresets";
+export const ETCH_PRESETS_KEY = "juracut.etchPresets";
 /** At most this many presets per window; names at most this long. */
 export const MOST_PRESETS = 50;
 export const LONGEST_NAME = 60;
