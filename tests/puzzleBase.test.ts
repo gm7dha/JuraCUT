@@ -3,7 +3,7 @@
  * lift it out), the engraving in a strip under it, a backing board; JuraCAD's parcel read (link/juraLink.ts).
  */
 import { describe, expect, it } from "vitest";
-import { boardSize, frameNote, NOTCH_R, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
+import { boardSize, frameNote, NOTCH_R, puzzleBaseItems, puzzleBaseProblems, PUSHED_CLEARANCE, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
 import { itemBox, itemOutlines } from "../src/model/shapes";
 import { puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
 
@@ -102,5 +102,36 @@ describe("a base for a printed puzzle", () => {
     const m = readMessage({ type: "parcel", tab: "t", parcel: { id: "p", from: "juracad", to: "juracut", name: "Scotland", kind: "puzzle-base", content: text } });
     expect(m?.type).toBe("parcel");
     expect(readMessage({ type: "parcel", tab: "t", parcel: { id: "p", from: "juracad", to: "juracut", name: "x", kind: "zip", content: "" } })).toBeNull();
+  });
+});
+
+describe("a window for the puzzle pushed together", () => {
+  const sq = (w: number, h: number): [number, number][][] => [
+    [
+      [0, 0],
+      [w, 0],
+      [w, h],
+      [0, h],
+    ],
+  ];
+  it("is cut to the size pushed together with a little room, when JuraCAD sends it", () => {
+    const sent = readPuzzleBase(puzzleBaseText({ width: 168.5, height: 246, name: "Arran", pushed: { width: 167.2, height: 242.6 } }))!;
+    const size = sizeFromSent(sent);
+    expect(size).toEqual({ width: 167.2, height: 242.6, clearance: PUSHED_CLEARANCE });
+    const [ww, wh] = windowSize({ ...SPEC, ...size });
+    expect(ww).toBeCloseTo(167.2 + 2 * PUSHED_CLEARANCE, 9);
+    // 3.4 mm shorter as built + 0.8 room: the 4 mm gap at the top is gone.
+    expect(wh).toBeCloseTo(243, 9);
+  });
+  it("follows the shape pushed together; a rectangle of it unticked", () => {
+    const sent = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78, windows: sq(99, 78) } }))!;
+    expect(sizeFromSent(sent)).toEqual({ width: 99, height: 78, clearance: PUSHED_CLEARANCE, windows: sq(99, 78) });
+    expect(sizeFromSent(sent, false)).toEqual({ width: 99, height: 78, clearance: PUSHED_CLEARANCE });
+  });
+  it("keeps the size as built and the usual room from an older JuraCAD, or a shape it couldn't push together", () => {
+    const old = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80) }))!;
+    expect(sizeFromSent(old)).toEqual({ width: 100, height: 80, clearance: PUZZLE_BASE_DEFAULTS.clearance, windows: sq(100, 80) });
+    const noShape = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78 } }))!;
+    expect(sizeFromSent(noShape)).toEqual({ width: 100, height: 80, clearance: PUZZLE_BASE_DEFAULTS.clearance, windows: sq(100, 80) });
   });
 });

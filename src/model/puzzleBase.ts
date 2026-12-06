@@ -59,6 +59,33 @@ export const PUZZLE_BASE_DEFAULTS: PuzzleBaseSpec = {
   details: "",
 };
 
+/**
+ * The room each side when JuraCAD sends the puzzle's size pushed together (newer JuraCADs): that size already takes up
+ * every gap between the pieces, so a little room is enough for it to drop in, and it can't slide down and leave a gap at
+ * the top when the base stands on a stand.
+ */
+export const PUSHED_CLEARANCE = 0.2;
+
+/** What JuraCAD sent about the puzzle's size (juraLink.ts `PuzzleBaseInfo`'s sizes). */
+export interface SentSize {
+  width: number;
+  height: number;
+  windows?: Pt[][];
+  pushed?: { width: number; height: number; windows?: Pt[][] };
+}
+
+/**
+ * The size, shape and room the window starts with from what JuraCAD sent: pushed together (with PUSHED_CLEARANCE) when it
+ * says, else the size as built with the usual room. `shaped` false: a rectangle.
+ */
+export function sizeFromSent(sent: SentSize, shaped = true): Pick<PuzzleBaseSpec, "width" | "height" | "clearance" | "windows"> {
+  const p = sent.pushed;
+  // A shaped window pushed together needs the shape pushed together too; without it, the shape as built.
+  const wantShape = shaped && !!sent.windows;
+  if (p && (!wantShape || p.windows)) return { width: p.width, height: p.height, clearance: PUSHED_CLEARANCE, ...(wantShape && p.windows ? { windows: p.windows } : {}) };
+  return { width: sent.width, height: sent.height, clearance: PUZZLE_BASE_DEFAULTS.clearance, ...(shaped && sent.windows ? { windows: sent.windows } : {}) };
+}
+
 /** Coast & Contour's artwork the base can use: loops in mm, y up (slices.ts' BrandArt parts). */
 export interface BaseArt {
   logo?: { w: number; h: number; loops: Pt[][] };

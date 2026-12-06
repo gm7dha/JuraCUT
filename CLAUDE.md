@@ -267,6 +267,9 @@
   laser-library design (no JuraCAD twin): it belongs beside the printed puzzle and uses Coast & Contour's artwork. Its card is in
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
+  Pushed together: newer JuraCADs send `pushed` {width, height, windows?} (the puzzle with its pieces' gaps closed, as on a
+  stand); `sizeFromSent(sent, shaped)` starts the window at that size (and shape) with `PUSHED_CLEARANCE` 0.2 a side, else
+  (older parcels, or a shape it couldn't push) the size as built with the usual 0.4. Tests: tests/puzzleBase.
   Shaped window (the owner's wish: for puzzles that follow the coast): the parcel's `windows` (outside loops, box at 0, 0) →
   `PuzzleBaseSpec.windows` (missing = the rectangle; typing a width/height drops it, the "Window shaped to the puzzle" tick
   puts it back) → pure `src/model/baseWindow.ts` `shapedWindow(rings, clearance, notch)` on a distance grid (≤ 2.5M cells,

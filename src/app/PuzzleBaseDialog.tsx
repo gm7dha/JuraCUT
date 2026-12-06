@@ -9,7 +9,7 @@ import type { Pt } from "../geometry/segments";
 import { itemOutlines } from "../model/shapes";
 import { newId } from "../model/document";
 import { BRIDGE } from "../model/baseWindow";
-import { BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
+import { BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, isBrandArt, type BrandArt } from "../terrain/slices";
 import { Icons } from "./icons";
@@ -46,14 +46,19 @@ export function PuzzleBaseDialog() {
   const [sent] = useState(() => takeSentBase());
   const [spec, setSpec] = useState<PuzzleBaseSpec>(() => ({
     ...PUZZLE_BASE_DEFAULTS,
-    ...(sent ? { width: sent.width, height: sent.height, name: sent.name, details: sent.details ?? "" } : {}),
-    ...(sent?.windows ? { windows: sent.windows } : {}),
+    ...(sent ? { ...sizeFromSent(sent), name: sent.name, details: sent.details ?? "" } : {}),
     ...(sent?.seaTop !== undefined ? { frame: Math.round(sent.seaTop * 10) / 10 } : doc.material.thickness > 0 ? { frame: doc.material.thickness } : {}),
   }));
   const set = <K extends keyof PuzzleBaseSpec>(k: K, v: PuzzleBaseSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
   // Typing a size by hand makes a rectangle (the outline sent is for one size only); the tick puts the shape back.
   const setSize = (k: "width" | "height", v: number) => setSpec((s) => ({ ...s, [k]: v, windows: undefined }));
-  const shapeTo = (on: boolean) => setSpec((s) => (on && sent?.windows ? { ...s, width: sent.width, height: sent.height, windows: sent.windows } : { ...s, windows: undefined }));
+  const shapeTo = (on: boolean) =>
+    setSpec((s) => {
+      if (!sent?.windows) return { ...s, windows: undefined };
+      const { clearance: _room, ...size } = sizeFromSent(sent, on);
+      void _room;
+      return { ...s, ...size, windows: on ? size.windows : undefined };
+    });
   const shaped = windowShape(spec);
   const art = useArt(sent?.islandId);
   const shapeFailed = !!spec.windows && !shaped ? ["The puzzle's outline couldn't be made into a window — untick “Window shaped to the puzzle” for a rectangle."] : [];
@@ -107,6 +112,9 @@ export function PuzzleBaseDialog() {
         <p className="small">
           From JuraCAD: a puzzle of {fmt(sent.width)} × {fmt(sent.height)} mm{sent.windows ? " across, following its coast" : ""}
           {sent.seaTop !== undefined ? `, its ${sent.windows ? "sea (or coast)" : "sea"} ${fmt(sent.seaTop)} mm above its underside` : ""}.
+          {sent.pushed
+            ? ` With its pieces pushed together (as they close up when the base stands on a stand) it's ${fmt(sent.pushed.width)} × ${fmt(sent.pushed.height)} mm, so the window is cut to that, with a little room.`
+            : ""}
         </p>
       )}
       <div className="trace-layout">
@@ -127,7 +135,7 @@ export function PuzzleBaseDialog() {
         <div className="trace-side">
           <div className="field-label">The puzzle</div>
           <div className="field-row">
-            <Num label="Width" value={spec.width} onChange={(v) => setSize("width", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside width, put together (JuraCAD shows it as “The finished puzzle”)." />
+            <Num label="Width" value={spec.width} onChange={(v) => setSize("width", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside width, put together with its pieces pushed together (JuraCAD shows it as “Pushed together”)." />
             <Num label="Height" value={spec.height} onChange={(v) => setSize("height", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside height (north to south), put together." />
             <Num label="Room each side" value={spec.clearance} onChange={(v) => set("clearance", v)} unit="mm" min={0} max={3} step={0.1} hint="How much bigger than the puzzle the window is, each side, so it drops in easily (the laser's kerf makes the window a little bigger still: export without the kerf allowance for this one)." />
           </div>
