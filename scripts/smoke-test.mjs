@@ -440,26 +440,39 @@ try {
   await page.waitForSelector(".etch-preview path");
   await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
   // The minor road picked off in the preview (its click target), then counted.
-  await page.locator(".etch-preview path:has(title:text-matches('The String'))").first().dispatchEvent("click");
-  await page.waitForSelector("text=1 picked off by hand");
+  // The preview is drawn again whenever a choice changes (and as the pretend map comes in), so each click or drag is tried
+  // again — only while its count hasn't shown — in case it landed on a drawing about to be replaced.
+  const untilShown = async (text, act) => {
+    for (let k = 0; k < 4; k++) {
+      if (await page.locator(`text=${text}`).count()) return;
+      await act();
+      try {
+        await page.waitForSelector(`text=${text}`, { timeout: 8000 });
+        return;
+      } catch {}
+    }
+    await page.waitForSelector(`text=${text}`, { timeout: 5000 });
+  };
+  const middleOf = async (title) => {
+    const r = await page.locator(`.etch-preview path:has(title:text-matches('${title}'))`).first().boundingBox();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  };
+  await untilShown("1 picked off by hand", () => page.locator(".etch-preview path:has(title:text-matches('The String'))").first().dispatchEvent("click"));
   // A name clicked off: greyed in the preview, not put on the bed.
-  {
-    const r = await page.locator(".etch-preview path:has(title:text-matches('Brodick'))").first().boundingBox();
-    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
-  }
-  await page.waitForSelector("text=2 picked off by hand");
+  await untilShown("2 picked off by hand", async () => {
+    const [x, y] = await middleOf("Brodick");
+    await page.mouse.click(x, y);
+  });
   // A name dragged to a new place (once the hidden one has settled as greyed).
   await page.waitForSelector(".etch-preview path:has(title:text-matches('Brodick.*put it back'))", { state: "attached" });
-  {
-    const hit = page.locator(".etch-preview path:has(title:text-matches('Goat Fell'))").first();
-    const r = await hit.boundingBox();
-    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await untilShown("1 name moved by hand", async () => {
+    const [x, y] = await middleOf("Goat Fell");
+    await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(r.x + r.width / 2 + 20, r.y + r.height / 2 + 10, { steps: 5 });
-    await page.mouse.move(r.x + r.width / 2 + 40, r.y + r.height / 2 + 25, { steps: 5 });
+    await page.mouse.move(x + 20, y + 10, { steps: 5 });
+    await page.mouse.move(x + 40, y + 25, { steps: 5 });
     await page.mouse.up();
-    await page.waitForSelector("text=1 name moved by hand");
-  }
+  });
   await page.click("button:has-text('Put on the bed')");
   list = await items();
   for (const want of ["coast", "contours", "thick contours", "roads", "paths", "lochs and reservoirs", "frame", "Goat Fell 874", "Loch Tanna"])

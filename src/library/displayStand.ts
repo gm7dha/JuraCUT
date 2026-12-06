@@ -6,9 +6,9 @@
  * Three pieces that slot together, no glue: two legs and a brace. Each leg stands on its edge behind the board, square
  * to it: its front edge leans back at the display angle and the board rests on it, its bottom sits in a notch at the
  * leg's toe (a small lip in front stops it sliding), and its back edge comes down from the summit at the top of the
- * front edge as a mountain ridge. The brace stands behind the board, across both legs (a halving joint at each: the
- * brace's slots go up from its bottom, the legs' down from their shoulders), its top a skyline of peaks between the
- * legs and the logo engraved under them. Seen from the front only the two lips (the leg's thickness wide) show under
+ * front edge in a straight line to its shoulder. The brace stands behind the board, across both legs (a halving joint at
+ * each: the brace's slots go up from its bottom, the legs' down from their shoulders), straight-topped, with the logo
+ * engraved between the legs (v0.61.1: the owner asked for it plain, without the mountains). Seen from the front only the two lips (the leg's thickness wide) show under
  * the board.
  *
  * Leg coordinates: x forwards (towards whoever looks at the board), y up, the table at y = 0; the board's bottom back
@@ -33,15 +33,6 @@ export const SPREAD = 0.55;
 /** The brace's arch underneath (and the leg's): how high it rises. */
 export const ARCH = 5;
 
-/** The leg's ridge, top to bottom: share of the way back (from the summit to the shoulder), share of the height left. */
-const RIDGE: [number, number][] = [
-  [0, 1], [0.16, 0.78], [0.26, 0.83], [0.44, 0.48], [0.55, 0.54], [0.74, 0.2], [0.84, 0.24], [1, 0],
-];
-/** The brace's skyline, left to right between the legs: share of the way across, share of the peaks' height. */
-const SKYLINE: [number, number][] = [
-  [0, 0], [0.1, 0.25], [0.18, 0.18], [0.32, 0.7], [0.4, 0.55], [0.52, 1], [0.62, 0.62], [0.7, 0.72], [0.82, 0.35], [0.9, 0.42], [1, 0],
-];
-
 export interface StandSpec {
   /** The board's width and height (up its face), and thickness. */
   width: number;
@@ -55,7 +46,6 @@ export interface StandSpec {
   clearance: number;
   /** The halving slots are drawn this much narrower (0 when Export's kerf does it). */
   kerf: number;
-  mountains: boolean;
   logo: boolean;
 }
 
@@ -67,7 +57,6 @@ export const specOf = (v: Values): StandSpec => ({
   thickness: n(v, "thickness"),
   clearance: n(v, "clearance"),
   kerf: n(v, "kerf"),
-  mountains: v.mountains !== false,
   logo: v.logo !== false,
 });
 
@@ -84,7 +73,6 @@ export function standPlan(s: StandSpec) {
   const summit = P(support, 0);
   /** The brace's straight-topped height (the legs' shoulders): the joint is half of it each. */
   const shoulder = Math.max(30, 3 * t + 10);
-  const peaks = Math.max(0, Math.min(40, summit[1] - 10 - shoulder));
   const run = Math.max(25, 0.45 * (summit[1] - shoulder));
   const ridgeEnd = summit[0] - run;
   const braceAt = ridgeEnd - (t / 2 + 6);
@@ -94,7 +82,7 @@ export function standPlan(s: StandSpec) {
   const ear = Math.max(10, 1.5 * t);
   const spread = Math.max(60, Math.min(SPREAD * s.width, s.width - t - 2 * ear - 30));
   const length = spread + t + 2 * ear;
-  return { sin, cos, t, P, gap, front, support, summit, shoulder, peaks, run, ridgeEnd, braceAt, rear, toe, ear, spread, length, boardTop: LIFT + s.height * sin };
+  return { sin, cos, t, P, gap, front, support, summit, shoulder, run, ridgeEnd, braceAt, rear, toe, ear, spread, length, boardTop: LIFT + s.height * sin };
 }
 
 /** A closed outline of lines, with an arc wherever `arcs` marks the corner after which one starts (mid, to). */
@@ -113,14 +101,14 @@ export function legOutline(s: StandSpec): Pt[] {
   const p = standPlan(s);
   const { P, gap, front, t, shoulder } = p;
   const slot = t - s.kerf;
-  const ridge: Pt[] = (s.mountains ? RIDGE : [[0, 1], [1, 0]] as [number, number][]).map(([f, h]): Pt => [r6(p.summit[0] - f * p.run), r6(shoulder + h * (p.summit[1] - shoulder))]);
   return [
     p.toe,
     P(SEAT, front),
     P(SEAT, gap),
     P(0, gap),
     P(0, 0),
-    ...ridge,
+    p.summit,
+    [r6(p.ridgeEnd), shoulder],
     [r6(p.braceAt + slot / 2), shoulder],
     [r6(p.braceAt + slot / 2), r6(shoulder / 2)],
     [r6(p.braceAt - slot / 2), r6(shoulder / 2)],
@@ -151,9 +139,6 @@ export function braceOutline(s: StandSpec): { pts: Pt[]; arch: [number, number];
     [r6(x + slot / 2), 0],
   ];
   const inner: [number, number] = [r6(legL + t / 2 + 3), r6(legR - t / 2 - 3)];
-  const sky: Pt[] = s.mountains && p.peaks > 0
-    ? [...SKYLINE].reverse().map(([f, h]): Pt => [r6(inner[0] + f * (inner[1] - inner[0])), r6(shoulder + h * p.peaks)])
-    : [];
   const arch: [number, number] = [r6(legL + t / 2 + 8), r6(legR - t / 2 - 8)];
   const pts: Pt[] = [
     [r6(-half), 0],
@@ -163,7 +148,6 @@ export function braceOutline(s: StandSpec): { pts: Pt[]; arch: [number, number];
     ...notch(legR),
     [r6(half), 0],
     [r6(half), shoulder],
-    ...sky,
     [r6(-half), shoulder],
   ];
   return { pts, arch, inner };
@@ -212,9 +196,9 @@ export const displayStand: LibraryDesign = {
   group: "Display stands",
   icon:
     '<path d="M34 40 L22 8" stroke-width="3" />' +
-    '<path d="M36 40h2l-4-10" opacity=".7"/><path d="M8 40h28" /><path d="M30 24 L26 27 L24 25 L20 31 L17 30 L13 36 L10 36 L8 40" opacity=".7"/>',
+    '<path d="M36 40h2l-4-10" opacity=".7"/><path d="M8 40h28" /><path d="M29 22 L12 34 H8 V40" opacity=".7"/>',
   description:
-    "A stand for Coast & Contour's island slices and contour etches, out of sight behind the board: two legs with a mountain ridge on their backs and a brace across them with a skyline of peaks and the Coast & Contour logo engraved on it. The three pieces slot together, no glue. The board leans back at the angle you choose (70° from the table is the usual for display), its bottom sitting in a notch at the legs' toes.",
+    "A stand for Coast & Contour's island slices and contour etches, out of sight behind the board: two plain legs and a brace across them with the Coast & Contour logo engraved on it. The three pieces slot together, no glue. The board leans back at the angle you choose (70° from the table is the usual for display), its bottom sitting in a notch at the legs' toes.",
   inputs: (m) => [
     { key: "width", label: "Board width", kind: "number", unit: "mm", default: 250, min: 100, max: 1000, help: "The width of the board you'll stand on it." },
     { key: "height", label: "Board height", kind: "number", unit: "mm", default: 200, min: 80, max: 1000, help: "From the board's bottom edge to its top, up its face." },
@@ -222,8 +206,7 @@ export const displayStand: LibraryDesign = {
     { key: "angle", label: "Lean (degrees from the table)", kind: "count", default: 70, min: 55, max: 80, help: "90 would be upright. 70 (leaning back 20°) suits a shelf or table; 60 shows it more from above. Much steeper than 75 and island slices with tall fins lean forward enough to tip." },
     { key: "thickness", label: "Stand thickness", kind: "number", unit: "mm", default: m.thickness || 6, min: 2, max: 12, help: "The sheet you cut the stand from. Measure it: 6 mm plywood is often 5.8–6.2 mm." },
     { key: "clearance", label: "Room round the board", kind: "number", unit: "mm", default: 0.5, min: 0, max: 3, help: "The notch is this much wider than the board, so it drops in easily." },
-    { key: "mountains", label: "Mountain ridge and skyline", kind: "toggle", default: true, help: "The legs' backs and the brace's top cut as mountains. Off: plain straight edges." },
-    { key: "logo", label: "Coast & Contour logo", kind: "toggle", default: true, help: "Engraved on the brace, under its peaks." },
+    { key: "logo", label: "Coast & Contour logo", kind: "toggle", default: true, help: "Engraved on the brace, between the legs." },
     { key: "kerf", label: "Slot allowance", kind: "number", unit: "mm", default: 0, min: 0, max: 1, help: "The joints' slots are drawn this much narrower so they fit snugly. Leave at 0 if you tick “Allow for the kerf” when you export." },
   ],
   problems: (v) => standProblems(specOf(v)),
