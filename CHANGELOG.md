@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.61.1 — The display stand made plain
+## v0.61.2 — Rounded corners on the display stand
+
+- The display stand's corners are now rounded: the top of each leg most, the heel and the brace's top corners less,
+  the little lip at the toe just softened. A new **Round the corners** box sets how round (4 mm usually; 0 for square
+  corners). The notch the board sits in and the slots that join the pieces always stay square, so everything still
+  fits snugly.
+
+## v0.61.1 — The display stand made plain · commit `53e5af4`
 
 - The display stand's mountains are gone: the legs' backs are now a straight line and the brace is a plain strip
   with the Coast & Contour logo engraved on it. The "Mountain ridge and skyline" choice is gone with them.

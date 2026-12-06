@@ -125,6 +125,35 @@ describe("display stand", () => {
     });
   }
 
+  it("rounds the corners, leaving the notch and the joints square", () => {
+    const made = make();
+    const leg = itemOutlines(made.items[0])[0];
+    const brace = itemOutlines(made.items[2])[0];
+    const arcs = (o: typeof leg) => o.segments.filter((g) => g.kind === "arc").length;
+    // Leg: toe, lip (2), summit, shoulder, heel (2) rounded + the arch; brace: 4 corners + the arch.
+    expect(arcs(leg)).toBe(8);
+    expect(arcs(brace)).toBe(5);
+    // Every piece joins up end to start.
+    for (const o of [leg, brace])
+      o.segments.forEach((g, i) => {
+        const next = o.segments[(i + 1) % o.segments.length];
+        const end = g.kind === "line" || g.kind === "arc" ? g.to : null;
+        const start = next.kind === "line" || next.kind === "arc" ? next.from : null;
+        expect(Math.hypot(end![0] - start![0], end![1] - start![1])).toBeLessThan(1e-5);
+      });
+    // The notch and slot corners are still exactly where they were.
+    const s = spec();
+    const p = standPlan(s);
+    const ends = leg.segments.map((g) => (g.kind === "line" || g.kind === "arc" ? g.from : [NaN, NaN]));
+    const x0 = Math.min(...ends.map((q) => q[0]));
+    const placedLeg = legOutline(s).map(([x, y]) => [x - p.rear + x0, y]);
+    for (const k of [3, 4, 7, 8, 9, 10]) expect(ends.some((q) => Math.hypot(q[0] - placedLeg[k][0], q[1] - placedLeg[k][1] - ends.reduce((m, e) => Math.min(m, e[1]), Infinity)) < 1e-5)).toBe(true);
+    // Square when asked.
+    const square = make({ round: 0 });
+    expect(arcs(itemOutlines(square.items[0])[0])).toBe(1);
+    expect(arcs(itemOutlines(square.items[2])[0])).toBe(1);
+  });
+
   it("fits the logo under the skyline, between the legs", () => {
     const s = spec();
     const place = logoPlace(s)!;
