@@ -518,7 +518,8 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
           home: t.home ?? t.at,
           moved: !!t.moved,
           off,
-          key: i,
+          // Keyed by the name, so the box being dragged stays the same one when the etch is worked out again.
+          key: t.id ?? `n${i}`,
         };
       }),
     [etch],
@@ -595,7 +596,7 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
                 }}
                 onPointerMove={(e) => {
                   const d = nameDragRef.current;
-                  if (!d || d.id !== w.id) return;
+                  if (!d) return;
                   const p = toDrawing(e.clientX, e.clientY);
                   if (!p) return;
                   const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 4;
@@ -604,9 +605,9 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
                 onPointerUp={() => {
                   const d = nameDragRef.current;
                   setNameDrag(null);
-                  if (!d || d.id !== w.id) return;
-                  if (!d.moved) onToggleName(w.id!);
-                  else onMoveName(w.id!, [d.from[0] + d.dx - d.home[0], d.from[1] + d.dy - d.home[1]]);
+                  if (!d) return;
+                  if (!d.moved) onToggleName(d.id);
+                  else onMoveName(d.id, [d.from[0] + d.dx - d.home[0], d.from[1] + d.dy - d.home[1]]);
                 }}
                 onPointerCancel={() => setNameDrag(null)}
                 onDoubleClick={(e) => {

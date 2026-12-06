@@ -436,7 +436,8 @@ try {
     await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
   }
   await page.waitForSelector("text=2 picked off by hand");
-  // A name dragged to a new place.
+  // A name dragged to a new place (once the hidden one has settled as greyed).
+  await page.waitForSelector(".etch-preview path:has(title:text-matches('Brodick.*put it back'))", { state: "attached" });
   {
     const hit = page.locator(".etch-preview path:has(title:text-matches('Goat Fell'))").first();
     const r = await hit.boundingBox();
