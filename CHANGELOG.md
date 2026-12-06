@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.59.1 — Contour etch: an island's key hills are always named
+## v0.60 — Heights in full detail for every island
+
+- Island in slices, Island relief and Contour etch now read the height data at its full detail: a height every ~21 m
+  for every island in the list (Shetland, the biggest, every ~40 m). Before, bigger islands were read more coarsely —
+  Skye, Lewis and Harris, Orkney and Shetland only every 80–125 m, Mull, Islay, Jura, Man and Anglesey every 45–60 m —
+  so ridges, summits and steep slopes on the fins are now as sharp as the data allows.
+- It's fetched a few pieces at a time and the window counts them in ("12 of 380 pieces…"). Big islands take a little
+  longer the first time each session.
+- The coastline already comes from OpenStreetMap in full for every island in the list (it's only traced from the
+  heights for Scotland and Great Britain, too big to fetch, or when the map service can't be reached — then "Try
+  again" asks once more).
+
+## v0.59.1 — Contour etch: an island's key hills are always named · commit `21de0cb`
 
 - Every island in the list now has its key hills — its highest, and the best known (Munros, Corbetts, Grahams,
   Marilyns, county tops) — checked against OpenStreetMap and published hill lists. Arran's are Goat Fell, Caisteal

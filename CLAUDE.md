@@ -126,6 +126,11 @@
   rect + name; `testStripItems`). UI `src/app/IslandReliefDialog.tsx` (dialog "island"; Library card under "Maps" and
   in search via `ISLAND_WORDS`; heights by `readHeights(loadTerrainTile, …, zoomFor)` — `src/app/terrainTiles.ts` —
   kept per area for the session; `pretendHeights` + `window.juracutRelief` for the smoke test). Tests: tests/relief.
+  v0.60 full detail (all three island windows, via useIslandPlace): elevation.ts `fullDetail` (spacing = max(z12's pixel ≈ 21 m,
+  longer side / FULL_CELLS 3000); the coarsest zoom whose pixel ≤ spacing, ≤ FULL_ZOOM 12, ≤ MOST_FULL_TILES 900) →
+  `readHeights(…, opts: FullReadOptions)` (atOnce 8 at a time, tiles kept as Int16 decimetres, `progress`; grid points
+  placed exactly every FULL_STRIDE 16 and by straight lines between; no opts = exactly as before). `loadingNote`
+  ("n of N pieces"). Tests: tests/fullHeights. elevation.ts is no longer byte-identical to JuraCAD's (readHeights' opts).
   v0.50: `ReliefSpec.leaveOut` (keys, as Island in slices: `listIslands` right after keepLand, before the scale, so leaving
   one out makes the rest bigger) and `Relief.islands` (`ReliefIsland`: kept, or `why` chosen/small — under LEAST_ISLET);
   makeRelief's 5th argument `names`. The tick list is the shared `src/app/IslandChoice.tsx` (both windows; `state` says what

@@ -111,21 +111,48 @@ export function areaProblem(sw: GridPoint | null, width: number, height: number,
  * Read the heights of an area (`sw` = its south-west corner, `width` east × `height` north, metres) into a grid
  * `spacing` metres apart (default: about the data's own spacing). Tiles come from `load`.
  */
-export async function readHeights(load: TileLoader, sw: GridPoint, width: number, height: number, spacing?: number, z = TILE_ZOOM): Promise<HeightGrid> {
+export async function readHeights(load: TileLoader, sw: GridPoint, width: number, height: number, spacing?: number, z = TILE_ZOOM, opts?: FullReadOptions): Promise<HeightGrid> {
   const step = spacing ?? Math.max(10, Math.min(width, height) / 400);
   const nx = Math.max(2, Math.ceil(width / step) + 1);
   const ny = Math.max(2, Math.ceil(height / step) + 1);
-  const tiles = new Map<string, TilePixels>();
-  await Promise.all(
-    tilesFor(sw, width + step, height + step, z).map(async ([x, y]) => {
-      tiles.set(`${x}/${y}`, await load(z, x, y));
-    }),
-  );
+  // Each tile's heights: its own colours (as before), or — reading in full detail, hundreds of tiles — kept small as
+  // decimetres (Int16, half the memory) as soon as it arrives, so the pictures themselves aren't all held at once.
+  const tiles = new Map<string, TilePixels | Int16Array>();
+  const list = tilesFor(sw, width + step, height + step, z);
+  const take = async ([x, y]: [number, number]) => {
+    const t = await load(z, x, y);
+    if (!opts) {
+      tiles.set(`${x}/${y}`, t);
+      return;
+    }
+    const dm = new Int16Array(256 * 256);
+    for (let iy = 0; iy < 256; iy++)
+      for (let ix = 0; ix < 256; ix++) {
+        const k = (Math.min(iy, t.height - 1) * t.width + Math.min(ix, t.width - 1)) * 4;
+        dm[iy * 256 + ix] = Math.max(-32767, Math.min(32767, Math.round(terrariumHeight(t.data[k], t.data[k + 1], t.data[k + 2]) * 10)));
+      }
+    tiles.set(`${x}/${y}`, dm);
+    opts.progress?.(tiles.size, list.length);
+  };
+  if (!opts) await Promise.all(list.map(take));
+  else {
+    // A few at a time: the height server and the browser both cope better than with hundreds at once.
+    let next = 0;
+    const worker = async () => {
+      while (next < list.length) await take(list[next++]);
+    };
+    await Promise.all(Array.from({ length: Math.max(1, opts.atOnce ?? 8) }, worker));
+  }
   const pixel = (px: number, py: number): number => {
     const tx = Math.floor(px / 256);
     const ty = Math.floor(py / 256);
     const t = tiles.get(`${tx}/${ty}`);
     if (!t) return 0;
+    if (t instanceof Int16Array) {
+      const ix = Math.min(Math.max(Math.floor(px - tx * 256), 0), 255);
+      const iy = Math.min(Math.max(Math.floor(py - ty * 256), 0), 255);
+      return t[iy * 256 + ix] / 10;
+    }
     const ix = Math.min(Math.max(Math.floor(px - tx * 256), 0), t.width - 1);
     const iy = Math.min(Math.max(Math.floor(py - ty * 256), 0), t.height - 1);
     const k = (iy * t.width + ix) * 4;
@@ -135,11 +162,44 @@ export async function readHeights(load: TileLoader, sw: GridPoint, width: number
   const sx = step;
   const sy = step;
   const h = new Float32Array(nx * ny);
-  for (let j = 0; j < ny; j++)
+  // Where each grid point falls on the tiles: worked out exactly at every point, or — in full detail, millions of
+  // points — exactly every STRIDE points and in between by straight lines (the map projection is so smooth over a few
+  // hundred metres that this is the same to well under a millimetre on the ground).
+  const stride = opts ? FULL_STRIDE : 1;
+  const exact = (i: number, j: number): [number, number] => {
+    const ll = gridToLatLon({ e: sw.e + i * sx, n: sw.n + j * sy });
+    return worldPixel(ll.lat, ll.lon, z);
+  };
+  const cols = Math.ceil((nx - 1) / stride) + 1;
+  let lower: [number, number][] | null = null;
+  let upper: [number, number][] | null = null;
+  let lowerRow = -1;
+  for (let j = 0; j < ny; j++) {
+    let wxy: (i: number) => [number, number];
+    if (stride === 1) wxy = (i) => exact(i, j);
+    else {
+      const r0 = Math.floor(j / stride) * stride;
+      const r1 = Math.min(r0 + stride, (Math.ceil((ny - 1) / stride)) * stride);
+      if (lowerRow !== r0) {
+        lower = Array.from({ length: cols }, (_, c) => exact(c * stride, r0));
+        upper = r1 > r0 ? Array.from({ length: cols }, (_, c) => exact(c * stride, r1)) : lower;
+        lowerRow = r0;
+      }
+      const ty = r1 > r0 ? (j - r0) / (r1 - r0) : 0;
+      wxy = (i) => {
+        const c = Math.floor(i / stride);
+        const c1 = Math.min(c + 1, cols - 1);
+        const tx = c1 > c ? (i - c * stride) / stride : 0;
+        const [a, b, d, e] = [lower![c], lower![c1], upper![c], upper![c1]];
+        return [
+          (a[0] * (1 - tx) + b[0] * tx) * (1 - ty) + (d[0] * (1 - tx) + e[0] * tx) * ty,
+          (a[1] * (1 - tx) + b[1] * tx) * (1 - ty) + (d[1] * (1 - tx) + e[1] * tx) * ty,
+        ];
+      };
+    }
     for (let i = 0; i < nx; i++) {
-      const ll = gridToLatLon({ e: sw.e + i * sx, n: sw.n + j * sy });
       // Pixel centres are at +0.5: sample smoothly between the four nearest.
-      const [wx, wy] = worldPixel(ll.lat, ll.lon, z);
+      const [wx, wy] = wxy(i);
       const [fx, fy] = [wx - 0.5, wy - 0.5];
       const [x0, y0] = [Math.floor(fx), Math.floor(fy)];
       const [ax, ay] = [fx - x0, fy - y0];
@@ -147,7 +207,48 @@ export async function readHeights(load: TileLoader, sw: GridPoint, width: number
       // The sea is coded as depths: a puzzle's base is the shore.
       h[j * nx + i] = Math.max(v, 0);
     }
+  }
   return { e0: sw.e, n0: sw.n, spacing: step, nx, ny, h };
+}
+
+/** Reading heights in full detail (`readHeights`' last argument): a few tiles at a time, kept small, with progress. */
+export interface FullReadOptions {
+  /** How many tiles are fetched at once (default 8). */
+  atOnce?: number;
+  progress?: (done: number, total: number) => void;
+}
+
+/** In full detail, grid points worked out exactly this often (and in between by straight lines). */
+export const FULL_STRIDE = 16;
+/** The finest the height tiles go (≈ 21 m a pixel in Scotland) — finer zooms add nothing in Britain. */
+export const FULL_ZOOM = 12;
+/** A big area's longer side in full detail is this many grid steps (≈ 30 m for Skye). */
+export const FULL_CELLS = 3000;
+/** The most tiles read for an area in full detail. */
+export const MOST_FULL_TILES = 900;
+
+/** Metres a tile pixel covers at zoom z and latitude lat. */
+export function pixelMetres(z: number, lat: number): number {
+  return (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z);
+}
+
+/**
+ * Full detail for an area: the grid spacing (m) — the height data's own (≈ 21 m), or for big areas the area's longer
+ * side / FULL_CELLS — and the coarsest zoom whose pixels are no bigger than that spacing (at most FULL_ZOOM, within
+ * MOST_FULL_TILES tiles). So every grid point reads a real height pixel, and no more tiles are fetched than are used.
+ */
+export function fullDetail(sw: GridPoint, width: number, height: number): { spacing: number; zoom: number; tiles: number } {
+  const lat = gridToLatLon({ e: sw.e + width / 2, n: sw.n + height / 2 }).lat;
+  // Finer than the data itself would only fill memory; a big area's longer side in FULL_CELLS steps.
+  const spacing = Math.max(pixelMetres(FULL_ZOOM, lat), Math.max(width, height) / FULL_CELLS);
+  let zoom = FULL_ZOOM;
+  for (let z = 3; z <= FULL_ZOOM; z++)
+    if (pixelMetres(z, lat) <= spacing * 1.05) {
+      zoom = z;
+      break;
+    }
+  while (zoom > 3 && tilesFor(sw, width, height, zoom).length > MOST_FULL_TILES) zoom--;
+  return { spacing, zoom, tiles: tilesFor(sw, width, height, zoom).length };
 }
 
 /** A grid made from a height function — for tests and previews. */
