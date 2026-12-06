@@ -49,7 +49,7 @@ export function ContourEtchDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, loadingNote, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
   const [spec, setSpec] = useState<EtchSpec>(() => ({ ...ETCH_DEFAULTS, size: Math.min(ETCH_DEFAULTS.size, Math.round(Math.min(doc.bed[0], doc.bed[1]) - 40)) }));
   const set = <K extends Key>(k: K, v: EtchSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
   // The name follows the island chosen, unless it was typed (or came with a preset) for that same island.
@@ -241,7 +241,7 @@ export function ContourEtchDialog() {
       </p>
       <div className="trace-layout etch-layout">
         <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
-          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
+          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? loadingNote : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
         </div>
         <div className="trace-side etch-side">
           <PresetBar<EtchSpec>

@@ -275,7 +275,7 @@ export function IslandSlicesDialog() {
   const openDialog = useStore((s) => s.openDialog);
   const doc = useDocument();
   const close = () => openDialog(null);
-  const { area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
+  const { area, areaKey, problem, placeName, grid, loading, loadingNote, error, picker, coast, coastNote, names, placeId, placeSettings, setPlaceSettings } = useIslandPlace();
   const art = useBrandArt(placeId);
   const [spec, setSpec] = useState<SliceSpec>(() => ({
     ...SLICE_DEFAULTS,
@@ -402,7 +402,7 @@ export function IslandSlicesDialog() {
       </p>
       <div className="trace-layout slices-layout">
         <div className="trace-preview">
-          {sl ? <SlicesPreview sl={sl} thickness={spec.thickness} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems[0] || "Working it out…")}</p>}
+          {sl ? <SlicesPreview sl={sl} thickness={spec.thickness} /> : <p className="muted">{loading ? loadingNote : error ?? made.error ?? problem ?? (allProblems[0] || "Working it out…")}</p>}
         </div>
         <div className="trace-side slices-side">
           <PresetBar<SliceSpec>

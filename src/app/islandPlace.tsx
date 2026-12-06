@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PresetPlace } from "../model/presets";
 
 import { coastBox, coastOnGrid, coastQuery, coastWaitMs } from "../terrain/coastline";
-import { areaProblem, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
+import { areaProblem, fullDetail, readHeights, zoomFor, type HeightGrid } from "../terrain/elevation";
 import { ISLANDS } from "../terrain/islands";
 import { latLonToGrid, parseGridRef } from "../terrain/osGrid";
 import type { ReliefArea } from "../terrain/relief";
@@ -94,6 +94,7 @@ export function useIslandPlace() {
   }, [place, ref, kmWide, kmTall]);
   const areaKey = area ? `${area.sw.e},${area.sw.n},${area.width},${area.height}` : "";
   const zoom = area ? zoomFor(area.sw, area.width, area.height) : 0;
+  const [heightsDone, setHeightsDone] = useState<[number, number]>([0, 0]);
   const problem = area ? areaProblem(area.sw, area.width, area.height, 1300000, zoom) : "That isn't a grid reference I can read — try one like NR 950 400.";
   const placeName = place?.name ?? "";
 
@@ -112,8 +113,11 @@ export function useIslandPlace() {
     let live = true;
     setGrid(null);
     setLoading(true);
-    const spacing = Math.max(10, Math.max(area.width, area.height) / 1000);
-    readHeights(loadTerrainTile, area.sw, area.width, area.height, spacing, zoom)
+    // Every height the data has (≈ 21 m apart, the finest the height tiles go in Britain), or for big areas as fine as
+    // the area's size sensibly allows — fullDetail picks the spacing and the tiles' zoom to match.
+    const full = fullDetail(area.sw, area.width, area.height);
+    setHeightsDone([0, full.tiles]);
+    readHeights(loadTerrainTile, area.sw, area.width, area.height, full.spacing, full.zoom, { atOnce: 8, progress: (d, t) => live && setHeightsDone([d, t]) })
       .then((g) => {
         heightsKept.set(areaKey, g);
         if (live) setGrid(g);
@@ -284,5 +288,7 @@ export function useIslandPlace() {
     setKmWide(p.kmWide);
     setKmTall(p.kmTall);
   };
-  return { placeId, area, areaKey, problem, placeName, grid, loading, error, picker, coast, coastNote, names: placeNames, placeSettings, setPlaceSettings };
+  // What the window says while the heights come in.
+  const loadingNote = heightsDone[1] > 1 ? `Fetching the heights in full detail — ${heightsDone[0]} of ${heightsDone[1]} pieces…` : "Fetching the heights…";
+  return { placeId, area, areaKey, problem, placeName, grid, loading, loadingNote, error, picker, coast, coastNote, names: placeNames, placeSettings, setPlaceSettings };
 }
