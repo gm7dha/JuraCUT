@@ -19,6 +19,7 @@ import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etc
 import type { ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
 import { useEtchMap } from "./etchMapFetch";
+import { keyHillsOf } from "../terrain/keyHills";
 import { Icons } from "./icons";
 import { IslandChoice } from "./IslandChoice";
 import { Num, useIslandPlace } from "./islandPlace";
@@ -94,14 +95,16 @@ export function ContourEtchDialog() {
   const fetched = useEtchMap(fileMap && fileMap.key === areaKey ? null : box, spec.buildings, again);
   const map = fileMap && fileMap.key === areaKey ? fileMap.map : fetched.status === "ready" ? fetched.map : null;
 
+  // The island's highest and best-known hills (keyHills.ts): always named.
+  const keyHills = useMemo(() => keyHillsOf(placeId), [placeId]);
   const made = useMemo((): { etch: Etch | null; error: string | null } => {
     if (!g || !grid) return { etch: null, error: ground.error };
     try {
-      return { etch: makeEtch(g, later, map, grid), error: null };
+      return { etch: makeEtch(g, later, map, grid, keyHills), error: null };
     } catch (e) {
       return { etch: null, error: e instanceof Error ? e.message : "This couldn't be drawn." };
     }
-  }, [g, later, map, grid, ground.error]);
+  }, [g, later, map, grid, ground.error, keyHills]);
   const etch = made.etch;
 
   const [outW, outH] = etch ? (etch.frame ? [etch.frame.w, etch.frame.h] : [etch.width, etch.height]) : [0, 0];

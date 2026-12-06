@@ -6,7 +6,18 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.59 — Contour etch: move names by hand, and only the main ones
+## v0.59.1 — Contour etch: an island's key hills are always named
+
+- Every island in the list now has its key hills — its highest, and the best known (Munros, Corbetts, Grahams,
+  Marilyns, county tops) — checked against OpenStreetMap and published hill lists. Arran's are Goat Fell, Caisteal
+  Abhail, Beinn Tarsuinn, Cìr Mhòr and Beinn Bharrain; Mull's Ben More, Dùn da Ghaoithe, Beinn Talaidh, Sgùrr Dearg and
+  Ben Buie; Skye's Sgùrr Alasdair, the Inaccessible Pinnacle, Sgùrr nan Gillean, Bruach na Frìthe, Blà Bheinn, Glamaig
+  and The Storr; and so on for every island.
+- These are named first of all, before towns, so they always find room. Even a name dragged on top of one can't push
+  it off. They're always kept by "Only the main hills and towns", and if the map ever lacks one it's added from the list.
+- The highest hill on the land is always treated as a key hill too.
+
+## v0.59 — Contour etch: move names by hand, and only the main ones · commit `5e5df62`
 
 - Drag any name or height in the preview to move it. The lines underneath are drawn again: they stop round the name
   where it is now and run on through where it was. Other names make room round it.

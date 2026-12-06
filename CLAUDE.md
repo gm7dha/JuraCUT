@@ -159,7 +159,11 @@
   there, others round them, knockOut at the new place; preview drags with pointer capture (a press without moving =
   hide), double-click = back; `mainOnly` → `mainPoints` (towns, MAIN_HILLS highest + `notable` hills ≤ MOST_NOTABLE_HILLS,
   villages ≥ BIG_VILLAGE then biggest/notable up to MAIN_VILLAGES); readEtchMap keeps `notable` (wikipedia/wikidata or
-  munro/corbett/graham/donald/marilyn… = yes) and `population`; tile keys "v4:"; `dropped` way ids → `pickedOffLines`). `Relief.origin` maps OS m to
+  munro/corbett/graham/donald/marilyn… = yes) and `population`; tile keys "v4:"; key hills (v0.59.1): pure
+  `src/terrain/keyHills.ts` `KEY_HILLS` (every ISLANDS id; highest first; lat/lon from OSM summit nodes or OS grid refs
+  from the hill lists — checked Dec 2026) → `keyHillsOf(placeId)` → makeEtch's 5th argument → `withKeyHills` (the map's
+  peak within KEY_HILL_REACH 800 m, else added; the land's highest peak always key) → rank 1000+, 4 corner tries, `must`
+  (placed at its first choice when nowhere is free), always in `mainPoints`; `dropped` way ids → `pickedOffLines`). `Relief.origin` maps OS m to
   board mm. `src/model/etchItems.ts` (`lineOutlines`: weight → parallel lines `LINE_GAP` apart, dashes, rail ticks;
   `etchItems` → one group: a scored shape per layer named "<island> — roads" etc., TextItems engraved or scored, frame +
   scale bar + name). App: `src/app/mapKeep.ts` (IndexedDB "juracut.etchMaps"), `src/app/etchMapFetch.ts` (`useEtchMap`:

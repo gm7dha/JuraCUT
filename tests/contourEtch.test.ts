@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
 import { gridToLatLon } from "../src/terrain/osGrid";
-import { ETCH_DEFAULTS, etchGround, haloOf, inHalo, labelBox, labelHalo, makeEtch, marchingSquares, mainPoints, MAIN_VILLAGES, movedName, movedOffsets, type EtchSpec } from "../src/terrain/contourEtch";
+import { ETCH_DEFAULTS, etchGround, haloOf, inHalo, labelBox, labelHalo, makeEtch, marchingSquares, mainPoints, MAIN_VILLAGES, movedName, movedOffsets, withKeyHills, type EtchSpec } from "../src/terrain/contourEtch";
+import { KEY_HILLS, keyHillsOf } from "../src/terrain/keyHills";
+import { ISLANDS } from "../src/terrain/islands";
 import { FONTS, textOutline } from "../src/geometry/text";
 import { pathPoints } from "../src/geometry/segments";
 import { etchQuery, mapTiles, mergeMaps, packMap, readEtchMap, unpackMap, MOST_TILES, type EtchMapPoint } from "../src/terrain/etchMap";
@@ -208,6 +210,48 @@ describe("contour etch", () => {
     // Kept in the browser with the same notes (places to the nearest metre).
     const plain = (ps: EtchMapPoint[]) => ps.map(({ at: _at, ...p }) => p);
     expect(plain(back.points)).toEqual(plain(m.points));
+  });
+
+  it("always names an island's key hills: missing from the map, crowded out or filtered", () => {
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 10, frame: 0 };
+    const g = etchGround(grid, area, s);
+    // A key hill the map hasn't got is added; one it has (Goat Fell, 300 m off) is the map's own.
+    const keys = [
+      { name: "Goat Fell", ele: 874, at: [110200, 208200] as [number, number] },
+      { name: "Wee Ben", ele: 300, at: [112000, 207000] as [number, number] },
+    ];
+    const e = makeEtch(g, { ...s, mainOnly: true }, m, grid, keys);
+    const texts = e.labels.map((l) => l.text);
+    expect(texts).toContain("Goat Fell 500");
+    expect(texts.some((t) => t.startsWith("Wee Ben"))).toBe(true);
+    // A name dragged right on top of Goat Fell doesn't push it off the map.
+    const corrie = makeEtch(g, s, m, grid, keys).labels.find((l) => l.text === "Corrie")!;
+    const goat = makeEtch(g, s, m, grid, keys).labels.find((l) => l.text === "Goat Fell 500")!;
+    const onTop = movedName(undefined, corrie.id!, [goat.at[0] - corrie.home![0], goat.at[1] - corrie.home![1]]);
+    const crowded = makeEtch(g, { ...s, movedNames: onTop }, m, grid, keys);
+    expect(crowded.labels.some((l) => l.text === "Goat Fell 500")).toBe(true);
+    // withKeyHills on its own: the highest hill is always a key one.
+    const pts: EtchMapPoint[] = [
+      { kind: "peak", name: "Low", ele: 100, at: [0, 0] },
+      { kind: "peak", name: "High", ele: 900, at: [5000, 0] },
+    ];
+    const k = withKeyHills(pts, [], (p) => p.ele ?? 0);
+    expect([...k.keys].map((p) => p.name)).toEqual(["High"]);
+  });
+
+  it("has key hills for every island in the list, each inside its island's area", () => {
+    for (const isl of ISLANDS) {
+      const hills = keyHillsOf(isl.id);
+      expect(hills.length, isl.id).toBeGreaterThan(0);
+      expect(hills.length, isl.id).toBe(KEY_HILLS[isl.id].length);
+      for (const h of hills) {
+        expect(h.at[0] >= isl.sw.e && h.at[0] <= isl.sw.e + isl.width && h.at[1] >= isl.sw.n && h.at[1] <= isl.sw.n + isl.height, `${isl.id}: ${h.name}`).toBe(true);
+      }
+      // The first listed is the highest.
+      expect(Math.max(...hills.map((h) => h.ele)), isl.id).toBe(hills[0].ele);
+    }
+    expect(keyHillsOf("arran")[0].name).toBe("Goat Fell");
   });
 
   it("puts on what's ticked, leaves off what isn't, and what's picked off by hand", () => {

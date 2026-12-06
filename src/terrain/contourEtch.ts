@@ -298,7 +298,7 @@ export function etchGround(grid: HeightGrid, area: ReliefArea, s: EtchSpec, coas
 }
 
 /** Everything to etch. `map` is OpenStreetMap's (null while it's fetched, or none). */
-export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, grid: HeightGrid): Etch {
+export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, grid: HeightGrid, keyHills: readonly KeyHillPoint[] = []): Etch {
   const { relief } = ground;
   const k = relief.scale;
   const toBoard = (p: [number, number]): Pt => [(p[0] - relief.origin.e) * k, (p[1] - relief.origin.n) * k];
@@ -365,7 +365,7 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
         count("building");
       }
     }
-    labels.push(...mapLabels(map, s, toBoard, onLand, grid, relief));
+    labels.push(...mapLabels(map, s, toBoard, onLand, grid, relief, keyHills));
   }
   // Contour heights along the thick lines.
   if (s.contourLabels && s.index > 0) labels.push(...contourLabels(lines.filter((l) => l.layer === "index"), s));
@@ -460,8 +460,56 @@ interface Placing extends EtchLabel {
   tries?: Pt[];
   /** A summit's triangle goes here. */
   mark?: Pt;
+  /** An island's key hill: always put down (at its first choice if nowhere is free). */
+  must?: boolean;
   /** Lines stop short of it. */
   box?: [number, number, number, number];
+}
+
+/** A key hill (keyHills.ts) on the OS grid. */
+export interface KeyHillPoint {
+  name: string;
+  ele: number;
+  at: [number, number];
+}
+
+/** How near (m) a map's hill must be to a key hill to be it. */
+export const KEY_HILL_REACH = 800;
+
+/**
+ * The points with the island's key hills marked: each key hill is the map's hill nearest it within KEY_HILL_REACH (its
+ * name and place as the map has them), or added as it's listed when the map hasn't got it — so the island's highest
+ * and best-known hills can never go missing. The highest hill on the land is always a key one too.
+ */
+export function withKeyHills(
+  points: readonly EtchMapPoint[],
+  keyHills: readonly KeyHillPoint[],
+  heightOf: (p: EtchMapPoint) => number,
+): { points: EtchMapPoint[]; keys: Set<EtchMapPoint> } {
+  const out = [...points];
+  const keys = new Set<EtchMapPoint>();
+  for (const k of keyHills) {
+    let best: EtchMapPoint | null = null;
+    let bestD = KEY_HILL_REACH;
+    for (const p of out) {
+      if (p.kind !== "peak") continue;
+      const d = Math.hypot(p.at[0] - k.at[0], p.at[1] - k.at[1]);
+      if (d < bestD) {
+        best = p;
+        bestD = d;
+      }
+    }
+    if (best) keys.add(best);
+    else {
+      const added: EtchMapPoint = { kind: "peak", name: k.name, ele: k.ele, at: k.at, notable: true };
+      out.push(added);
+      keys.add(added);
+    }
+  }
+  let top: EtchMapPoint | null = null;
+  for (const p of out) if (p.kind === "peak" && (!top || heightOf(p) > heightOf(top))) top = p;
+  if (top) keys.add(top);
+  return { points: out, keys };
 }
 
 /** How many of the highest hills, and of the biggest villages, "the main ones only" keeps. */
@@ -478,8 +526,8 @@ export const BIG_VILLAGE = 500;
  * MOST_NOTABLE_HILLS of those); villages of BIG_VILLAGE people or more, then the biggest, then the well known, up to
  * MAIN_VILLAGES. Hamlets, farms and huts aren't main ones.
  */
-export function mainPoints(points: readonly EtchMapPoint[], heightOf: (p: EtchMapPoint) => number): Set<EtchMapPoint> {
-  const keep = new Set<EtchMapPoint>();
+export function mainPoints(points: readonly EtchMapPoint[], heightOf: (p: EtchMapPoint) => number, keys: ReadonlySet<EtchMapPoint> = new Set()): Set<EtchMapPoint> {
+  const keep = new Set<EtchMapPoint>(keys);
   const hills = points.filter((p) => p.kind === "peak").sort((a, b) => heightOf(b) - heightOf(a));
   for (const h of hills.slice(0, MAIN_HILLS)) keep.add(h);
   for (const h of hills.filter((p) => p.notable).slice(0, MOST_NOTABLE_HILLS)) keep.add(h);
@@ -493,12 +541,17 @@ export function mainPoints(points: readonly EtchMapPoint[], heightOf: (p: EtchMa
   return keep;
 }
 
-function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => Pt, onLand: (p: Pt) => boolean, grid: HeightGrid, relief: Relief): Placing[] {
+function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => Pt, onLand: (p: Pt) => boolean, grid: HeightGrid, relief: Relief, keyHills: readonly KeyHillPoint[]): Placing[] {
   const out: Placing[] = [];
   const z = s.labelSize;
   const heightOf = (p: EtchMapPoint) => p.ele ?? heightAt(grid, p.at[0], p.at[1]);
-  const main = s.mainOnly ? mainPoints(map.points.filter((p) => onLand(toBoard(p.at))), heightOf) : null;
-  for (const p of map.points) {
+  const { points, keys } = withKeyHills(
+    map.points.filter((p) => onLand(toBoard(p.at))),
+    keyHills.filter((k) => onLand(toBoard(k.at))),
+    heightOf,
+  );
+  const main = s.mainOnly ? mainPoints(points, heightOf, keys) : null;
+  for (const p of points) {
     if (main && !main.has(p)) continue;
     const id = `p:${p.kind}:${p.name}:${Math.round(p.at[0] / 100)}:${Math.round(p.at[1] / 100)}`;
     const at = toBoard(p.at);
@@ -510,6 +563,8 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
       const size = z * 0.9;
       const gap = 1.2 + size * 0.2;
       const half = (width(text, size, s.labelFont) || 0) / 2;
+      const key = keys.has(p);
+      const d = gap * 0.75;
       out.push({
         text,
         at: [at[0] + gap + half, at[1] - size / 2],
@@ -517,13 +572,24 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
           [at[0] - gap - half, at[1] - size / 2],
           [at[0], at[1] + gap],
           [at[0], at[1] - gap - size],
+          // A key hill also tries the corners round its summit.
+          ...(key
+            ? ([
+                [at[0] + d + half, at[1] + d],
+                [at[0] - d - half, at[1] + d],
+                [at[0] + d + half, at[1] - d - size],
+                [at[0] - d - half, at[1] - d - size],
+              ] as Pt[])
+            : []),
         ],
+        ...(key ? { must: true } : {}),
         angle: 0,
         size,
         font: s.labelFont,
         layer: "peak",
         id,
-        rank: 100 + ele / 10,
+        // Key hills go down first of all (before towns), so they always have room.
+        rank: (key ? 1000 : 100) + ele / 10,
         mark: at,
       });
     } else if (p.kind === "place") {
@@ -591,7 +657,9 @@ function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround): Placin
   const free = (b: [number, number, number, number]) =>
     b[0] > -0.5 && b[1] > -0.5 && b[2] < ground.relief.width + 0.5 && b[3] < ground.relief.height + 0.5 && !boxes.some((o) => b[0] < o[2] + pad && b[2] > o[0] - pad && b[1] < o[3] + pad && b[3] > o[1] - pad);
   for (const l of sorted) {
-    for (const at of [l.at, ...(l.tries ?? [])]) {
+    const spots = [l.at, ...(l.tries ?? [])];
+    let done = false;
+    for (const at of spots) {
       const b = labelBox({ ...l, at });
       if (!b) break;
       const mark = l.mark ? ([l.mark[0] - 0.9, l.mark[1] - 0.9, l.mark[0] + 0.9, l.mark[1] + 0.9] as [number, number, number, number]) : null;
@@ -599,7 +667,16 @@ function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround): Placin
       boxes.push(b);
       if (mark) boxes.push(mark);
       kept.push({ ...l, at, box: b });
+      done = true;
       break;
+    }
+    // A key hill is never left off: if nowhere is free (a name moved by hand on top of it), it goes at its first choice.
+    if (!done && l.must) {
+      const b = labelBox(l);
+      if (b) {
+        boxes.push(b);
+        kept.push({ ...l, box: b });
+      }
     }
   }
   return kept;
