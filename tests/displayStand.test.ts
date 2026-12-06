@@ -55,12 +55,15 @@ describe("display stand", () => {
     expect(logo[1]).toBeGreaterThan(brace[1]);
   });
 
-  it("leaves the logo and the mountains off when asked", () => {
+  it("is plain: straight legs and a straight-topped brace, and the logo can be left off", () => {
     expect(make({ logo: false }).items.map((i) => i.name)).toEqual(["Stand leg 1", "Stand leg 2", "Stand brace"]);
-    const plain = legOutline(spec({ mountains: false }));
-    expect(plain.length).toBe(legOutline(spec()).length - 6);
-    const brace = braceOutline(spec({ mountains: false })).pts;
-    expect(Math.max(...brace.map((p) => p[1]))).toBeCloseTo(standPlan(spec()).shoulder, 9);
+    const s = spec();
+    const p = standPlan(s);
+    // The leg: toe, lip (2), notch (2), summit, shoulder (2), the slot (4), heel (2).
+    expect(legOutline(s)).toHaveLength(13);
+    const brace = braceOutline(s).pts;
+    expect(Math.max(...brace.map((q) => q[1]))).toBeCloseTo(p.shoulder, 9);
+    expect(brace.filter((q) => q[1] > 0 && q[1] !== p.shoulder / 2)).toHaveLength(2);
   });
 
   for (const v of SIZES) {

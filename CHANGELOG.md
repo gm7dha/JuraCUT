@@ -6,7 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.61 — A display stand for island slices and contour etches
+## v0.61.1 — The display stand made plain
+
+- The display stand's mountains are gone: the legs' backs are now a straight line and the brace is a plain strip
+  with the Coast & Contour logo engraved on it. The "Mountain ridge and skyline" choice is gone with them.
+
+## v0.61 — A display stand for island slices and contour etches · commit `ddef261`
 
 - A new section in the Library, **Display stands**, with a **Display stand** for Coast & Contour's island slices and
   contour etches. Three pieces slot together, no glue: two legs and a brace, cut from your 6 mm sheet.
