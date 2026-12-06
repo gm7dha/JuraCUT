@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.57.2 — Contour etch: more names
+## v0.57.3 — Map details actually arrive
+
+- One of OpenStreetMap's map servers had started answering every question with an error page, and JuraCUT read that
+  as "nothing here" — so Contour etch got no roads, paths or names at all, and the island windows could say there was
+  no coastline. It's now treated as a busy server, and that server has been swapped for one that works.
+- Empty maps and coastlines are no longer kept in your browser, and any kept by an older version are fetched afresh.
+
+## v0.57.2 — Contour etch: more names · commit `81fe7e9`
 
 - Woods and hamlets are now named unless you turn them off.
 - Towns, villages, hamlets and hills that OpenStreetMap draws as an outline rather than a dot are named too (in the

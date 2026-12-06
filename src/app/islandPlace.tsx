@@ -14,6 +14,7 @@ import { islandNamesQuery, readIslandNames } from "../terrain/coastOsm";
 import type { NamedPoint } from "../terrain/islandList";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
 import { keepCoast, keptCoast } from "./coastKeep";
+import { worthKeeping } from "../terrain/coastStore";
 import { loadTerrainTile } from "./terrainTiles";
 
 /** Heights already fetched this session, by area. */
@@ -163,7 +164,8 @@ export function useIslandPlace() {
       try {
         const kept = await keptCoast(box, stop.signal);
         if (gone) return;
-        if (kept) {
+        // An empty coastline kept by an older JuraCUT (a server's error page read as "none") is fetched again.
+        if (kept && kept.length) {
           coastsKept.set(key, kept);
           setCoastState({ key, status: "ready", lines: kept.length ? kept : null });
           return;
@@ -171,7 +173,7 @@ export function useIslandPlace() {
         const data = await askOverpass(query, "coastline", browserAsk(stop.signal, (attempt) => !gone && setCoastState({ key, status: "fetching", since, wait, attempt })));
         const lines = data.coastline?.length ? coastOnGrid(data.coastline) : [];
         coastsKept.set(key, lines);
-        void keepCoast(box, lines);
+        if (worthKeeping(lines)) void keepCoast(box, lines);
         if (!gone) setCoastState({ key, status: "ready", lines: lines.length ? lines : null });
       } catch (e) {
         if (!gone) setCoastState({ key, status: "failed", message: e instanceof Error ? e.message : String(e) });

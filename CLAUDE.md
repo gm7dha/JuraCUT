@@ -232,7 +232,9 @@
   replaces isLand before keepLand, enclosed sea is then only filled below 4 mm²; `keptRings` = the map's rings whose
   left side (sampled ¾ cell in at 64 places) is mostly kept land, on the board, `simplifyRing` at `COAST_TOLERANCE`
   0.05 mm, small ones dropped — used as the coast (cut, clip, fins) in makeRelief/makeSlices (`coast` 4th argument;
-  `coastFrom` "map" | "heights"). Tests: tests/coastShape, tests/overpass.
+  `coastFrom` "map" | "heights"). Tests: tests/coastShape, tests/overpass. v0.57.3: `overpassAnswer` throws (ask again) on a 200
+  answer with no `<osm` (kumi's error page was read as empty and kept); OVERPASS_SERVERS = overpass-api.de + maps.mail.ru
+  (kumi dropped); empty coastlines/etch tiles are neither kept nor used from the keep (etch tile keys "v3:").
 - Base for a printed puzzle (the owner's wish, for JuraCAD's Island puzzle): pure `src/model/puzzleBase.ts` (`PuzzleBaseSpec`:
   puzzle width/height, clearance 0.4, margin 12, frame 3 mm, backing 3 mm (0 = none), radius 4, notches, engrave, name,
   details; `puzzleBaseItems` → a frame group (board rect cut; `windowOutline` = the puzzle + clearance cut right through, a

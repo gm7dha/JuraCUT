@@ -75,6 +75,9 @@ describe("asking OpenStreetMap's map service", () => {
 
   it("an empty answer is an empty map; errors say whether trying again could help", () => {
     expect(overpassAnswer(200, "<osm></osm>", "coastline").coastline ?? []).toEqual([]);
+    // A broken server's error page sent as 200 is an error to ask again about, never "no coastline here".
+    const page = `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body><p>runtime error: open64: No such file or directory</p></body></html>`;
+    expect(() => overpassAnswer(200, page, "coastline")).toThrow(/error page/);
     for (const [status, again] of [[429, true], [504, true], [500, true], [400, false], [404, false]] as const) {
       try {
         overpassAnswer(status, "", "coastline");

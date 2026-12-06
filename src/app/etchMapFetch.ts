@@ -45,8 +45,8 @@ export function useEtchMap(box: { sw: GridPoint; width: number; height: number }
     const stop = new AbortController();
     let live = true;
     (async () => {
-      // "v2": tiles kept before names drawn as areas were asked for are fetched again.
-      const tileKey = (k: string) => `v2:${k}${buildings ? "|b" : ""}`;
+      // "v3": tiles kept by older versions (some empty: a server's error page read as "nothing here") are fetched again.
+      const tileKey = (k: string) => `v3:${k}${buildings ? "|b" : ""}`;
       const have = new Map<string, EtchMap>();
       for (const t of tiles) {
         const m = tilesNow.get(tileKey(t.key));
@@ -74,7 +74,8 @@ export function useEtchMap(box: { sw: GridPoint; width: number; height: number }
             const m = await askOverpass(etchQuery(t.sw, t.width, t.height, buildings), "map details", browserAsk(stop.signal, () => {}), readMaybe);
             have.set(t.key, m);
             tilesNow.set(tileKey(t.key), m);
-            void keepTile(tileKey(t.key), m);
+            // Only tiles with something in them are kept: an empty one (open sea) is quick to ask for again.
+            if (m.nodes > 0) void keepTile(tileKey(t.key), m);
           } catch (e) {
             failed++;
             lastError = e instanceof EtchMapError || e instanceof Error ? e.message : "The map couldn't be fetched.";
