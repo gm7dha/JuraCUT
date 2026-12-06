@@ -14,7 +14,6 @@ import { islandNamesQuery, readIslandNames } from "../terrain/coastOsm";
 import type { NamedPoint } from "../terrain/islandList";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
 import { keepCoast, keptCoast } from "./coastKeep";
-import { worthKeeping } from "../terrain/coastStore";
 import { loadTerrainTile } from "./terrainTiles";
 
 /** Heights already fetched this session, by area. */
@@ -173,7 +172,7 @@ export function useIslandPlace() {
         const data = await askOverpass(query, "coastline", browserAsk(stop.signal, (attempt) => !gone && setCoastState({ key, status: "fetching", since, wait, attempt })));
         const lines = data.coastline?.length ? coastOnGrid(data.coastline) : [];
         coastsKept.set(key, lines);
-        if (worthKeeping(lines)) void keepCoast(box, lines);
+        if (lines.length) void keepCoast(box, lines);
         if (!gone) setCoastState({ key, status: "ready", lines: lines.length ? lines : null });
       } catch (e) {
         if (!gone) setCoastState({ key, status: "failed", message: e instanceof Error ? e.message : String(e) });
