@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.58 — Contour etch: click a name to hide it
+## v0.59 — Contour etch: move names by hand, and only the main ones
+
+- Drag any name or height in the preview to move it. The lines underneath are drawn again: they stop round the name
+  where it is now and run on through where it was. Other names make room round it.
+- Double-click a moved name to put it back where it was, or use "Put them back where they were" for all of them.
+  Presets remember where you've moved names to.
+- A new tick, "Only the main hills and towns": the six highest hills and the well-known ones (Munros, Corbetts,
+  Grahams, Marilyns and the like, or with their own Wikipedia page), every town, and the biggest villages. Hamlets,
+  farms and huts are left off. The map is fetched once more to learn which places are well known.
+
+## v0.58 — Contour etch: click a name to hide it · commit `93c3815`
 
 - Click any name or height in the preview to hide it. It stays there greyed out, so you can click it again to bring it
   back, and nothing else moves. Hidden names aren't put on the bed, and the lines run through where they were.

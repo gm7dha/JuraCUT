@@ -11,7 +11,7 @@
 import { FONTS, textOutline, type FontId } from "../geometry/text";
 import { pathPoints, type Pt } from "../geometry/segments";
 import { heightAt, type HeightGrid } from "./elevation";
-import type { EtchMap, EtchMapLine, RoadClass } from "./etchMap";
+import type { EtchMap, EtchMapLine, EtchMapPoint, RoadClass } from "./etchMap";
 import type { NamedPoint } from "./islandList";
 import { makeRelief, RELIEF_DEFAULTS, type Relief, type ReliefArea, type ReliefIsland } from "./relief";
 import { distanceTransform, type IslandLand } from "./islandLand";
@@ -64,6 +64,8 @@ export interface EtchSpec {
   towns: boolean;
   villages: boolean;
   hamlets: boolean;
+  /** Only the main hills (the highest, and the well known ones) and the main towns and villages (`mainPoints`). */
+  mainOnly: boolean;
   waterNames: boolean;
   woodNames: boolean;
   huts: boolean;
@@ -82,6 +84,8 @@ export interface EtchSpec {
   dropped?: string[];
   /** Names hidden by hand (EtchLabel ids). */
   hiddenNames?: string[];
+  /** Names moved by hand: "id|dx|dy", mm from where the name would usually go (`EtchLabel.home`). See `movedName`. */
+  movedNames?: string[];
 }
 
 export const ETCH_DEFAULTS: EtchSpec = {
@@ -123,6 +127,7 @@ export const ETCH_DEFAULTS: EtchSpec = {
   towns: true,
   villages: true,
   hamlets: true,
+  mainOnly: false,
   waterNames: true,
   woodNames: true,
   huts: false,
@@ -175,6 +180,32 @@ export interface EtchLabel {
   layer: LabelLayer;
   /** Which name it is, to hide it by hand (`EtchSpec.hiddenNames`): the same name in the same place keeps it. */
   id?: string;
+  /** Where it would usually go (its first choice); a name moved by hand is kept as an offset from here. */
+  home?: Pt;
+  /** Moved by hand: put exactly there, before the others. */
+  moved?: boolean;
+}
+
+/** The moved names as id → offset (mm). */
+export function movedOffsets(list: readonly string[] | undefined): Map<string, Pt> {
+  const out = new Map<string, Pt>();
+  for (const e of list ?? []) {
+    const i = e.lastIndexOf("|");
+    const j = e.lastIndexOf("|", i - 1);
+    if (j <= 0) continue;
+    const [dx, dy] = [Number(e.slice(j + 1, i)), Number(e.slice(i + 1))];
+    if (Number.isFinite(dx) && Number.isFinite(dy)) out.set(e.slice(0, j), [dx, dy]);
+  }
+  return out;
+}
+
+/** The list with one name's offset set (null: back where it usually goes). */
+export function movedName(list: readonly string[] | undefined, id: string, offset: Pt | null): string[] | undefined {
+  const m = movedOffsets(list);
+  if (offset && Math.hypot(offset[0], offset[1]) > 0.01) m.set(id, offset);
+  else m.delete(id);
+  const out = [...m].map(([k, [dx, dy]]) => `${k}|${dx.toFixed(2)}|${dy.toFixed(2)}`);
+  return out.length ? out : undefined;
 }
 
 export interface Etch {
@@ -340,6 +371,17 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
   if (s.contourLabels && s.index > 0) labels.push(...contourLabels(lines.filter((l) => l.layer === "index"), s));
   // Hidden names keep their place (so nothing else moves when one is clicked off), but aren't etched.
   const hidden = new Set(s.hiddenNames ?? []);
+  // Names moved by hand go exactly where they were put; the rest find room round them.
+  const moved = movedOffsets(s.movedNames);
+  for (const l of labels) {
+    l.home = l.at;
+    const off = l.id ? moved.get(l.id) : undefined;
+    if (off) {
+      l.at = [l.at[0] + off[0], l.at[1] + off[1]];
+      l.moved = true;
+      delete l.tries;
+    }
+  }
   const allPlaced = placeLabels(labels, s, ground);
   const placed = allPlaced.filter((l) => !(l.id && hidden.has(l.id)));
   const hiddenLabels = allPlaced.filter((l) => l.id && hidden.has(l.id)).map(({ mark: _mark, box: _box, tries: _tries, rank: _rank, ...l }) => l);
@@ -422,10 +464,42 @@ interface Placing extends EtchLabel {
   box?: [number, number, number, number];
 }
 
+/** How many of the highest hills, and of the biggest villages, "the main ones only" keeps. */
+export const MAIN_HILLS = 6;
+export const MAIN_VILLAGES = 8;
+/** At most this many well-known hills besides (the highest of them). */
+export const MOST_NOTABLE_HILLS = 12;
+/** A village this big is always a main one. */
+export const BIG_VILLAGE = 500;
+
+/**
+ * The main hills and places of those given (all on the land being drawn): every town and city; the MAIN_HILLS highest
+ * hills plus the well-known ones (Munros, Corbetts, Grahams, Marilyns…, or with a Wikipedia entry — the highest
+ * MOST_NOTABLE_HILLS of those); villages of BIG_VILLAGE people or more, then the biggest, then the well known, up to
+ * MAIN_VILLAGES. Hamlets, farms and huts aren't main ones.
+ */
+export function mainPoints(points: readonly EtchMapPoint[], heightOf: (p: EtchMapPoint) => number): Set<EtchMapPoint> {
+  const keep = new Set<EtchMapPoint>();
+  const hills = points.filter((p) => p.kind === "peak").sort((a, b) => heightOf(b) - heightOf(a));
+  for (const h of hills.slice(0, MAIN_HILLS)) keep.add(h);
+  for (const h of hills.filter((p) => p.notable).slice(0, MOST_NOTABLE_HILLS)) keep.add(h);
+  for (const p of points) if (p.kind === "place" && (p.place === "city" || p.place === "town")) keep.add(p);
+  const villages = points
+    .filter((p) => p.kind === "place" && p.place === "village")
+    .sort((a, b) => (b.population ?? 0) - (a.population ?? 0) || Number(!!b.notable) - Number(!!a.notable));
+  villages.forEach((v, i) => {
+    if ((v.population ?? 0) >= BIG_VILLAGE || i < MAIN_VILLAGES) keep.add(v);
+  });
+  return keep;
+}
+
 function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => Pt, onLand: (p: Pt) => boolean, grid: HeightGrid, relief: Relief): Placing[] {
   const out: Placing[] = [];
   const z = s.labelSize;
+  const heightOf = (p: EtchMapPoint) => p.ele ?? heightAt(grid, p.at[0], p.at[1]);
+  const main = s.mainOnly ? mainPoints(map.points.filter((p) => onLand(toBoard(p.at))), heightOf) : null;
   for (const p of map.points) {
+    if (main && !main.has(p)) continue;
     const id = `p:${p.kind}:${p.name}:${Math.round(p.at[0] / 100)}:${Math.round(p.at[1] / 100)}`;
     const at = toBoard(p.at);
     if (!onLand(at)) continue;
@@ -510,7 +584,7 @@ function contourLabels(index: EtchLine[], s: EtchSpec): Placing[] {
 
 /** Labels kept where they don't overlap one another (the most important first), each with its box. */
 function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround): Placing[] {
-  const sorted = [...labels].sort((a, b) => b.rank - a.rank);
+  const sorted = [...labels].sort((a, b) => Number(!!b.moved) - Number(!!a.moved) || b.rank - a.rank);
   const kept: Placing[] = [];
   const boxes: [number, number, number, number][] = [];
   const pad = Math.max(0.3, s.labelSize * 0.15);
@@ -521,7 +595,7 @@ function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround): Placin
       const b = labelBox({ ...l, at });
       if (!b) break;
       const mark = l.mark ? ([l.mark[0] - 0.9, l.mark[1] - 0.9, l.mark[0] + 0.9, l.mark[1] + 0.9] as [number, number, number, number]) : null;
-      if (!free(b) || (mark && !free(mark))) continue;
+      if (!l.moved && (!free(b) || (mark && !free(mark)))) continue;
       boxes.push(b);
       if (mark) boxes.push(mark);
       kept.push({ ...l, at, box: b });

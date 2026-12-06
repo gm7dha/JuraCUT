@@ -14,7 +14,7 @@ import { etchItems, lineOutlines } from "../model/etchItems";
 import { ETCH_PRESETS_KEY } from "../model/presets";
 import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
-import { ETCH_DEFAULTS, etchGround, etchProblems, groundKey, makeEtch, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
+import { ETCH_DEFAULTS, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
 import type { ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
@@ -26,7 +26,7 @@ import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
-const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames"] as const;
+const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames"] as const;
 const NONE: string[] = [];
 /** Names' fonts offered (those that read well small). */
 const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
@@ -61,7 +61,7 @@ export function ContourEtchDialog() {
   useEffect(() => {
     if (droppedFor !== areaKey) {
       setDroppedFor(areaKey);
-      if (!loadingPreset.current) setSpec((s) => ({ ...s, dropped: undefined, hiddenNames: undefined }));
+      if (!loadingPreset.current) setSpec((s) => ({ ...s, dropped: undefined, hiddenNames: undefined, movedNames: undefined }));
       loadingPreset.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,6 +140,8 @@ export function ContourEtchDialog() {
       else d.add(id);
       return { ...s, hiddenNames: d.size ? [...d] : undefined };
     });
+
+  const moveName = (id: string, offset: [number, number] | null) => setSpec((s) => ({ ...s, movedNames: movedName(s.movedNames, id, offset) }));
 
   const readFiles = async (files: File[], add: boolean) => {
     const maps: EtchMap[] = [];
@@ -236,7 +238,7 @@ export function ContourEtchDialog() {
       </p>
       <div className="trace-layout etch-layout">
         <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
-          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} onToggleName={toggleName} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
+          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
         </div>
         <div className="trace-side etch-side">
           <PresetBar<EtchSpec>
@@ -347,6 +349,7 @@ export function ContourEtchDialog() {
           {check("towns", "Towns")}
           {check("villages", "Villages")}
           {check("hamlets", "Hamlets and farms")}
+          {check("mainOnly", "Only the main hills and towns", "The highest hills and the well-known ones (Munros, Corbetts, Grahams, Marilyns, or with their own Wikipedia page), every town, and the biggest villages. Hamlets, farms and huts are left off.")}
           {check("waterNames", "Lochs and reservoirs")}
           {check("woodNames", "Woods")}
           {check("huts", "Bothies and huts")}
@@ -385,6 +388,14 @@ export function ContourEtchDialog() {
               </button>
             </p>
           )}
+          {spec.movedNames && spec.movedNames.length > 0 && (
+            <p className="small">
+              {spec.movedNames.length} {spec.movedNames.length === 1 ? "name" : "names"} moved by hand.{" "}
+              <button type="button" className="text-button" onClick={() => set("movedNames", undefined)}>
+                Put them back where they were
+              </button>
+            </p>
+          )}
           {etch && etch.namesLeftOut > 0 && (
             <p className="small muted">
               {etch.namesLeftOut} {etch.namesLeftOut === 1 ? "name has" : "names have"} no room without touching another — make the words smaller or the island bigger to fit more.
@@ -418,10 +429,17 @@ export function ContourEtchDialog() {
 const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
 
 /** The etch on wood: lines as they'll burn (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
-function EtchPreview({ etch, spec, onToggle, onToggleName }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void; onToggleName: (id: string) => void }) {
+function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void; onToggleName: (id: string) => void; onMoveName: (id: string, offset: [number, number] | null) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<Orbit | null>(null);
-  const [hover, setHover] = useState<{ id: string; name?: string; off?: boolean } | null>(null);
+  const [hover, setHover] = useState<{ id: string; name?: string; off?: boolean; name2?: boolean } | null>(null);
+  // A name being dragged: how far (mm, board's way up) from where it was.
+  const [nameDrag, setNameDragState] = useState<{ id: string; x: number; y: number; dx: number; dy: number; moved: boolean; from: [number, number]; home: [number, number] } | null>(null);
+  const nameDragRef = useRef(nameDrag);
+  const setNameDrag = (d: typeof nameDrag) => {
+    nameDragRef.current = d;
+    setNameDragState(d);
+  };
   const frame = etch.frame;
   const content: [number, number, number, number] = frame ? [frame.x, -(frame.y + frame.h), frame.x + frame.w, -frame.y] : [0, -etch.height, etch.width, 0];
   const pad = Math.max(content[2] - content[0], content[3] - content[1]) * 0.03;
@@ -496,8 +514,12 @@ function EtchPreview({ etch, spec, onToggle, onToggleName }: { etch: Etch; spec:
           hit: `M${corner(-half, lo)}L${corner(half, lo)}L${corner(half, hi)}L${corner(-half, hi)}Z`,
           id: t.id,
           text: t.text,
+          at: t.at,
+          home: t.home ?? t.at,
+          moved: !!t.moved,
           off,
-          key: i,
+          // Keyed by the name, so the box being dragged stays the same one when the etch is worked out again.
+          key: t.id ?? `n${i}`,
         };
       }),
     [etch],
@@ -529,28 +551,11 @@ function EtchPreview({ etch, spec, onToggle, onToggleName }: { etch: Etch; spec:
         </g>
         <g transform="scale(1 -1)" fill={spec.labelStyle === "score" ? "none" : BURN} stroke={spec.labelStyle === "score" ? BURN : "none"} strokeWidth={0.06}>
           {words.map((w) => (
-            <path key={w.key} d={w.d} fillRule="evenodd" {...(w.off ? { fill: spec.labelStyle === "score" ? "none" : HIDDEN_NAME, stroke: spec.labelStyle === "score" ? HIDDEN_NAME : "none" } : {})} opacity={hover && hover.id === w.id ? 0.5 : 1} />
+            <path key={w.key} d={w.d} fillRule="evenodd" transform={nameDrag && nameDrag.id === w.id ? `translate(${nameDrag.dx} ${nameDrag.dy})` : undefined} {...(w.off ? { fill: spec.labelStyle === "score" ? "none" : HIDDEN_NAME, stroke: spec.labelStyle === "score" ? HIDDEN_NAME : "none" } : {})} opacity={hover && hover.id === w.id ? 0.5 : 1} />
           ))}
           {frameItems.map((f, i) => (
             <path key={i} d={f.d} fill={f.text ? BURN : "none"} stroke={f.text ? "none" : BURN} strokeWidth={0.15} fillRule="evenodd" />
           ))}
-        </g>
-        {/* A see-through box over each name, to click it off or back on. */}
-        <g transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
-          {words.map((w) =>
-            w.id ? (
-              <path
-                key={w.key}
-                d={w.hit}
-                pointerEvents="fill"
-                onPointerEnter={() => setHover({ id: w.id!, name: w.text, off: w.off })}
-                onPointerLeave={() => setHover(null)}
-                onClick={() => !drag.current?.moved && onToggleName(w.id!)}
-              >
-                <title>{`${w.text} — click to ${w.off ? "put it back" : "hide it"}`}</title>
-              </path>
-            ) : null,
-          )}
         </g>
         {/* Wide see-through strokes over the map's lines, to click. */}
         <g fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
@@ -570,9 +575,55 @@ function EtchPreview({ etch, spec, onToggle, onToggleName }: { etch: Etch; spec:
             ) : null,
           )}
         </g>
+        {/* A see-through box over each name, to drag it, or click it off or back on — on top of the lines, so a name over a path is still easy to grab. */}
+        <g transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
+          {words.map((w) =>
+            w.id ? (
+              <path
+                key={w.key}
+                d={w.hit}
+                pointerEvents="fill"
+                transform={nameDrag && nameDrag.id === w.id ? `translate(${nameDrag.dx} ${nameDrag.dy})` : undefined}
+                style={{ cursor: nameDrag ? "grabbing" : "grab" }}
+                onPointerEnter={() => setHover({ id: w.id!, name: w.text, off: w.off, name2: true })}
+                onPointerLeave={() => setHover(null)}
+                onPointerDown={(e) => {
+                  // A name is dragged to move it, or clicked to hide it — never pans the view.
+                  e.stopPropagation();
+                  if (e.button !== 0) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setNameDrag({ id: w.id!, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false, from: w.at, home: w.home });
+                }}
+                onPointerMove={(e) => {
+                  const d = nameDragRef.current;
+                  if (!d) return;
+                  const p = toDrawing(e.clientX, e.clientY);
+                  if (!p) return;
+                  const moved = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 4;
+                  setNameDrag({ ...d, moved, dx: moved ? (e.clientX - d.x) * p.perPx : 0, dy: moved ? -(e.clientY - d.y) * p.perPx : 0 });
+                }}
+                onPointerUp={() => {
+                  const d = nameDragRef.current;
+                  setNameDrag(null);
+                  if (!d) return;
+                  if (!d.moved) onToggleName(d.id);
+                  else onMoveName(d.id, [d.from[0] + d.dx - d.home[0], d.from[1] + d.dy - d.home[1]]);
+                }}
+                onPointerCancel={() => setNameDrag(null)}
+                onDoubleClick={(e) => {
+                  // Double-click a moved name: back where it usually goes.
+                  e.stopPropagation();
+                  if (w.moved) onMoveName(w.id!, null);
+                }}
+              >
+                <title>{`${w.text} — drag to move it, click to ${w.off ? "put it back" : "hide it"}${w.moved ? ", double-click to put it back where it was" : ""}`}</title>
+              </path>
+            ) : null,
+          )}
+        </g>
       </svg>
       <div className="small muted etch-preview-help">
-        {hover ? `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.` : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red), or a name to hide it (shown grey); click again to put it back."}
+        {hover ? (hover.name2 ? `${hover.name}: drag to move it, click to ${hover.off ? "put it back" : "hide it"}.` : `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.`) : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red), or a name to hide it (shown grey); click again to put it back. Drag a name to move it."}
         {view && (
           <button type="button" className="text-button" onClick={() => setView(null)}>
             See it all

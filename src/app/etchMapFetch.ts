@@ -45,8 +45,8 @@ export function useEtchMap(box: { sw: GridPoint; width: number; height: number }
     const stop = new AbortController();
     let live = true;
     (async () => {
-      // "v3": tiles kept by older versions (some empty: a server's error page read as "nothing here") are fetched again.
-      const tileKey = (k: string) => `v3:${k}${buildings ? "|b" : ""}`;
+      // "v4": tiles kept by older versions (some empty, or without what makes a hill or town well known) are fetched again.
+      const tileKey = (k: string) => `v4:${k}${buildings ? "|b" : ""}`;
       const have = new Map<string, EtchMap>();
       for (const t of tiles) {
         const m = tilesNow.get(tileKey(t.key));

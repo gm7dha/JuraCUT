@@ -45,7 +45,24 @@ export interface EtchMapPoint {
   name: string;
   /** A hill's height (m), when the map gives one. */
   ele?: number;
+  /** Well known: has a Wikipedia/Wikidata entry, or (hills) is a Munro, Corbett, Graham, Donald or Marilyn. */
+  notable?: boolean;
+  /** How many live there, when the map says. */
+  population?: number;
   at: XY;
+}
+
+const HILL_LISTS = ["munro", "corbett", "graham", "donald", "marilyn", "hump", "wainwright", "hewitt", "nuttall"];
+
+/** Whether a hill or place is well known (`EtchMapPoint.notable`). */
+function isNotable(tags: Record<string, string>): boolean {
+  if (tags.wikipedia || tags.wikidata) return true;
+  return HILL_LISTS.some((k) => tags[k] === "yes");
+}
+
+function populationOf(tags: Record<string, string>): number | undefined {
+  const n = Number.parseInt((tags.population ?? "").replace(/[,\s]/g, ""), 10);
+  return Number.isFinite(n) && n > 0 && n < 1e8 ? n : undefined;
 }
 
 /** Everything on the OS grid (metres). */
@@ -292,10 +309,11 @@ export function readEtchMap(text: string): EtchMap {
     if (!tags.name) continue;
     if (tags.natural === "peak" || tags.natural === "hill" || tags.natural === "volcano") {
       const ele = Number.parseFloat((tags.ele ?? "").replace(",", "."));
-      map.points.push({ kind: "peak", name: tags.name, at, ...(Number.isFinite(ele) && ele > 0 && ele < 9000 ? { ele: Math.round(ele) } : {}) });
+      map.points.push({ kind: "peak", name: tags.name, at, ...(Number.isFinite(ele) && ele > 0 && ele < 9000 ? { ele: Math.round(ele) } : {}), ...(isNotable(tags) ? { notable: true } : {}) });
     } else if (PLACES.has(tags.place ?? "")) {
       const p = tags.place === "isolated_dwelling" ? "farm" : (tags.place as PlaceKind);
-      map.points.push({ kind: "place", place: p, name: tags.name, at });
+      const population = populationOf(tags);
+      map.points.push({ kind: "place", place: p, name: tags.name, at, ...(isNotable(tags) ? { notable: true } : {}), ...(population ? { population } : {}) });
     } else if (tags.tourism === "alpine_hut" || tags.tourism === "wilderness_hut") {
       map.points.push({ kind: "hut", name: tags.name, at });
     }
@@ -430,7 +448,16 @@ export function unpackMap(text: unknown, now: number): EtchMap | null {
     if (!p || !["peak", "place", "hut"].includes(p.kind as string) || typeof p.name !== "string" || !isXY(p.at)) return null;
     if (p.place !== undefined && !["city", "town", "village", "hamlet", "farm", "locality"].includes(p.place as string)) return null;
     if (p.ele !== undefined && !(typeof p.ele === "number" && Number.isFinite(p.ele))) return null;
-    points.push({ kind: p.kind as EtchPointKind, name: p.name, at: p.at, ...(p.place ? { place: p.place as PlaceKind } : {}), ...(p.ele !== undefined ? { ele: p.ele as number } : {}) });
+    if (p.population !== undefined && !(typeof p.population === "number" && Number.isFinite(p.population))) return null;
+    points.push({
+      kind: p.kind as EtchPointKind,
+      name: p.name,
+      at: p.at,
+      ...(p.place ? { place: p.place as PlaceKind } : {}),
+      ...(p.ele !== undefined ? { ele: p.ele as number } : {}),
+      ...(p.notable === true ? { notable: true } : {}),
+      ...(p.population !== undefined ? { population: p.population as number } : {}),
+    });
   }
   return { lines, areas, points, nodes: typeof raw.nodes === "number" ? raw.nodes : 0 };
 }
