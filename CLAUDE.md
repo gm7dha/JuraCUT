@@ -284,7 +284,8 @@
   `SUPPORT` × height; the back straight down to the shoulder; an arch underneath) and a brace (halving joints:
   its slots up from the bottom, the legs' down from their shoulders, each half the `shoulder` height, `thickness − kerf`
   wide; straight-topped, logo between the legs, `logoPlace`; v0.61.1 took the mountain ridge/skyline out at the owner's
-  request — keep it plain); legs `SPREAD` × width apart, brace
+  request — keep it plain; v0.61.2 rounds corners — `outlineOf(pts, arcs, radii)`, `legRadii`/`braceRadii` by
+  index, input `round` (0 = square), the notch and slots always square); legs `SPREAD` × width apart, brace
   ≤ width − 10. `standPlan` has the numbers. Angle 55–80 (steeper, tall fins tip it forward). Tests: tests/displayStand
   (notch square and the board's thickness wide, nothing but the lip in front of the board, hidden below/between it,
   joints line up, stands with fins); smoke puts one on the bed.
