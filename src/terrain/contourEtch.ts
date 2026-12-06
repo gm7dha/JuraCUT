@@ -14,7 +14,7 @@ import { heightAt, type HeightGrid } from "./elevation";
 import type { EtchMap, EtchMapLine, RoadClass } from "./etchMap";
 import type { NamedPoint } from "./islandList";
 import { makeRelief, RELIEF_DEFAULTS, type Relief, type ReliefArea, type ReliefIsland } from "./relief";
-import type { IslandLand } from "./islandLand";
+import { distanceTransform, type IslandLand } from "./islandLand";
 
 export interface EtchSpec {
   /** The island's longer side (mm). */
@@ -557,12 +557,118 @@ function summitMark(p: Pt): Pt[] {
   ];
 }
 
-/** Lines broken where they'd run under a label (the coast and frame are left whole). */
+/** How far lines stay from a label's letters (mm). */
+export function haloOf(size: number): number {
+  return Math.max(0.35, size * 0.22);
+}
+
+/** Where lines stop round a label: within `haloOf` of its letters, and across the gaps between them —
+ *  so the gap follows the words' shape, never a box. A small mask in the label's own (turned) frame. */
+export interface LabelHalo {
+  at: Pt;
+  cos: number;
+  sin: number;
+  x0: number;
+  y0: number;
+  res: number;
+  nx: number;
+  ny: number;
+  mask: Uint8Array;
+  /** Its reach on the board, for a quick test first. */
+  box: [number, number, number, number];
+}
+
+const HALO_RES = 0.05;
+
+export function labelHalo(l: Pick<EtchLabel, "text" | "at" | "angle" | "size" | "font">): LabelHalo | null {
+  const t = textOutline(FONTS[l.font], l.text, l.size, "centre");
+  if (!t.box) return null;
+  const g = haloOf(l.size);
+  const res = Math.max(HALO_RES, l.size / 60);
+  const [bx0, by0, bx1, by1] = t.box;
+  const x0 = bx0 - g - res;
+  const y0 = by0 - g - res;
+  const nx = Math.ceil((bx1 - bx0 + 2 * g) / res) + 3;
+  const ny = Math.ceil((by1 - by0 + 2 * g) / res) + 3;
+  const ink = new Uint8Array(nx * ny);
+  const polys = t.loops.map((lp) => pathPoints(lp, true, res / 4));
+  // The letters filled (even–odd), by rows.
+  for (let j = 0; j < ny; j++) {
+    const y = y0 + (j + 0.5) * res;
+    const xs: number[] = [];
+    for (const r of polys)
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i];
+        const b = r[(i + 1) % r.length];
+        if (a[1] > y !== b[1] > y) xs.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+      }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const i0 = Math.max(0, Math.round((xs[k] - x0) / res - 0.5));
+      const i1 = Math.min(nx - 1, Math.round((xs[k + 1] - x0) / res - 0.5));
+      for (let i = i0; i <= i1; i++) ink[j * nx + i] = 1;
+    }
+  }
+  // Their outlines too, so thin strokes aren't missed.
+  for (const r of polys)
+    for (const p of r) {
+      const i = Math.floor((p[0] - x0) / res);
+      const j = Math.floor((p[1] - y0) / res);
+      if (i >= 0 && j >= 0 && i < nx && j < ny) ink[j * nx + i] = 1;
+    }
+  // The gaps between letters and words: from each row's first ink to its last, across the middle of the
+  // capitals only (so no stub of line is left between them, while the ends stay round).
+  const mid0 = by0 + (by1 - by0) * 0.25;
+  const mid1 = by0 + (by1 - by0) * 0.75;
+  for (let j = 0; j < ny; j++) {
+    const y = y0 + (j + 0.5) * res;
+    if (y < mid0 || y > mid1) continue;
+    let a = -1;
+    let b = -1;
+    for (let i = 0; i < nx; i++)
+      if (ink[j * nx + i]) {
+        if (a < 0) a = i;
+        b = i;
+      }
+    for (let i = a; i >= 0 && i <= b; i++) ink[j * nx + i] = 1;
+  }
+  const d2 = distanceTransform(ink, nx, ny);
+  const reach = (g / res) ** 2;
+  const mask = new Uint8Array(nx * ny);
+  for (let i = 0; i < nx * ny; i++) if (d2[i] <= reach) mask[i] = 1;
+  const r = (l.angle * Math.PI) / 180;
+  const [c, sn] = [Math.cos(r), Math.sin(r)];
+  const corners = [
+    [x0, y0],
+    [x0 + nx * res, y0],
+    [x0 + nx * res, y0 + ny * res],
+    [x0, y0 + ny * res],
+  ].map(([x, y]) => [l.at[0] + x * c - y * sn, l.at[1] + x * sn + y * c]);
+  const box: [number, number, number, number] = [
+    Math.min(...corners.map((p) => p[0])),
+    Math.min(...corners.map((p) => p[1])),
+    Math.max(...corners.map((p) => p[0])),
+    Math.max(...corners.map((p) => p[1])),
+  ];
+  return { at: l.at, cos: c, sin: sn, x0, y0, res, nx, ny, mask, box };
+}
+
+/** Whether a board point lies in a label's halo. */
+export function inHalo(h: LabelHalo, p: Pt): boolean {
+  if (p[0] < h.box[0] || p[0] > h.box[2] || p[1] < h.box[1] || p[1] > h.box[3]) return false;
+  const dx = p[0] - h.at[0];
+  const dy = p[1] - h.at[1];
+  const x = dx * h.cos + dy * h.sin;
+  const y = -dx * h.sin + dy * h.cos;
+  const i = Math.floor((x - h.x0) / h.res);
+  const j = Math.floor((y - h.y0) / h.res);
+  return i >= 0 && j >= 0 && i < h.nx && j < h.ny && h.mask[j * h.nx + i] === 1;
+}
+
+/** Lines broken where they'd run under a label, following the letters' shape (the coast and frame are left whole). */
 function knockOut(lines: EtchLine[], labels: Placing[]): EtchLine[] {
-  const boxes = labels.map((l) => l.box!).filter(Boolean);
-  if (!boxes.length) return lines;
-  const g = 0.35;
-  const inBox = (p: Pt) => boxes.some((b) => p[0] > b[0] - g && p[0] < b[2] + g && p[1] > b[1] - g && p[1] < b[3] + g);
+  const halos = labels.map(labelHalo).filter((h): h is LabelHalo => h !== null);
+  if (!halos.length) return lines;
   const out: EtchLine[] = [];
   for (const l of lines) {
     if (l.layer === "coast" || l.layer === "mark" || l.layer === "frame") {
@@ -570,15 +676,16 @@ function knockOut(lines: EtchLine[], labels: Placing[]): EtchLine[] {
       continue;
     }
     const [x0, y0, x1, y1] = boxOf(l.pts);
-    if (!boxes.some((b) => b[0] - g < x1 && b[2] + g > x0 && b[1] - g < y1 && b[3] + g > y0)) {
+    const near = halos.filter((h) => h.box[0] < x1 && h.box[2] > x0 && h.box[1] < y1 && h.box[3] > y0);
+    if (!near.length) {
       out.push(l);
       continue;
     }
-    const pts = densify(l.closed ? [...l.pts, l.pts[0]] : l.pts, 0.2);
+    const pts = densify(l.closed ? [...l.pts, l.pts[0]] : l.pts, 0.1);
     let run: Pt[] = [];
     const runs: Pt[][] = [];
     for (const p of pts) {
-      if (inBox(p)) {
+      if (near.some((h) => inHalo(h, p))) {
         if (run.length > 1) runs.push(run);
         run = [];
       } else run.push(p);
