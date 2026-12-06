@@ -1143,6 +1143,27 @@ try {
   expect(baseNames.some((n) => n.includes("base frame")) && baseNames.some((n) => n.includes("base backing")) && baseNames.some((n) => n.includes("window for the puzzle")), `the frame and the backing are on the bed (${JSON.stringify(baseNames)})`);
   expect((await store(() => window.juracutStore.getState().history.present.items.length)) > beforeBase + 3, "the base's shapes came in");
   await store(() => window.juracutStore.getState().undo());
+  // A puzzle that follows its coast: its outline (an island and a far islet) cut through the frame, not a rectangle.
+  await page.evaluate(() => {
+    const cad = window.fakeJuraCAD;
+    const ring = (cx, cy, r, n, wob) => Array.from({ length: n }, (_, i) => {
+      const a = (2 * Math.PI * i) / n;
+      const rr = r + wob * Math.sin(9 * a);
+      return [Math.round((cx + rr * Math.cos(a)) * 1000) / 1000, Math.round((cy + rr * Math.sin(a)) * 1000) / 1000];
+    });
+    const windows = [ring(52, 52, 48, 300, 4), ring(118, 6, 6, 40, 0)];
+    const content = JSON.stringify({ format: "jura-puzzle-base", version: 1, width: 124, height: 104, seaTop: 3, name: "Arran", windows });
+    cad.channel.postMessage({ type: "parcel", tab: cad.cutTab, parcel: { id: "from-cad-3", from: "juracad", to: "juracut", name: "Arran", kind: "puzzle-base", content } });
+  });
+  await page.waitForFunction(() => window.fakeJuraCAD.inbox.some((m) => m.type === "got" && m.id === "from-cad-3" && m.ok));
+  await page.waitForSelector(".modal:has-text('Base for a printed puzzle')");
+  await page.waitForSelector(".modal :text('2 windows')");
+  expect(await page.isChecked(".modal .check-row:has-text('Window shaped to the puzzle') input"), "the window is shaped to the puzzle");
+  await page.click(".modal .primary-button:has-text('Put on the bed')");
+  await page.waitForSelector(".modal", { state: "detached" });
+  const shapedWindow = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.name.includes("window for the puzzle")));
+  expect(shapedWindow && shapedWindow.kind === "shape" && shapedWindow.outlines.length === 2 && shapedWindow.outlines[0].segments.length > 20, `the window follows the outline, in two pieces (${shapedWindow && shapedWindow.outlines.length})`);
+  await store(() => window.juracutStore.getState().undo());
   await page.evaluate(() => window.fakeJuraCAD.channel.close());
 
   step = "undo, dark mode, help";

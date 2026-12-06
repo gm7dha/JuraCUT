@@ -225,6 +225,14 @@
   laser-library design (no JuraCAD twin): it belongs beside the printed puzzle and uses Coast & Contour's artwork. Its card is in
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
+  Shaped window (the owner's wish: for puzzles that follow the coast): the parcel's `windows` (outside loops, box at 0, 0) →
+  `PuzzleBaseSpec.windows` (missing = the rectangle; typing a width/height drops it, the "Window shaped to the puzzle" tick
+  puts it back) → pure `src/model/baseWindow.ts` `shapedWindow(rings, clearance, notch)` on a distance grid (≤ 2.5M cells,
+  ≥ 0.05 mm): each ring filled on its own, grown by the clearance (+ half a cell's diagonal), closed by `BRIDGE`/2 (windows
+  nearer than 2 mm join, frame slivers in narrow inlets go), finger notches (radius NOTCH_R) at the window's leftmost and
+  rightmost points, traced (`traceField`, JuraCAD's footprint.ts) and simplified (`WINDOW_TOL` 0.05); holes = loose frame bits
+  (glued back). `windowShape(spec)` caches the last one; the board = the outline's box + room + margins + strip as before.
+  Tests: tests/baseWindow; the smoke test sends a coast-shaped parcel (island + islet = 2 windows).
 - Maps section lock (v0.36, the owner's wish, as JuraCAD's): `src/library/puzzleLock.ts` (JuraCAD's with salt
   "juracut-puzzles:", key `juracut.puzzlesUnlocked`; never write the password anywhere), `src/app/puzzleLockState.ts`;
   LibraryDialog shows `UnlockBox` in place of the Maps cards and search skips them while locked; App opens the

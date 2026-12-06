@@ -8,7 +8,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Pt } from "../geometry/segments";
 import { itemOutlines } from "../model/shapes";
 import { newId } from "../model/document";
-import { BRAND_ISLANDS, boardSize, frameNote, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
+import { BRIDGE } from "../model/baseWindow";
+import { BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, isBrandArt, type BrandArt } from "../terrain/slices";
 import { Icons } from "./icons";
@@ -46,11 +47,17 @@ export function PuzzleBaseDialog() {
   const [spec, setSpec] = useState<PuzzleBaseSpec>(() => ({
     ...PUZZLE_BASE_DEFAULTS,
     ...(sent ? { width: sent.width, height: sent.height, name: sent.name, details: sent.details ?? "" } : {}),
+    ...(sent?.windows ? { windows: sent.windows } : {}),
     ...(sent?.seaTop !== undefined ? { frame: Math.round(sent.seaTop * 10) / 10 } : doc.material.thickness > 0 ? { frame: doc.material.thickness } : {}),
   }));
   const set = <K extends keyof PuzzleBaseSpec>(k: K, v: PuzzleBaseSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
+  // Typing a size by hand makes a rectangle (the outline sent is for one size only); the tick puts the shape back.
+  const setSize = (k: "width" | "height", v: number) => setSpec((s) => ({ ...s, [k]: v, windows: undefined }));
+  const shapeTo = (on: boolean) => setSpec((s) => (on && sent?.windows ? { ...s, width: sent.width, height: sent.height, windows: sent.windows } : { ...s, windows: undefined }));
+  const shaped = windowShape(spec);
   const art = useArt(sent?.islandId);
-  const problems = [...puzzleBaseProblems(spec), ...wordsFit(spec, !!art?.logo)];
+  const shapeFailed = !!spec.windows && !shaped ? ["The puzzle's outline couldn't be made into a window — untick “Window shaped to the puzzle” for a rectangle."] : [];
+  const problems = [...puzzleBaseProblems(spec), ...shapeFailed, ...wordsFit(spec, !!art?.logo)];
   const note = sent ? frameNote(spec.frame, sent.seaTop) : null;
   const [W, H] = boardSize(spec);
   const [ww, wh] = windowSize(spec);
@@ -94,11 +101,12 @@ export function PuzzleBaseDialog() {
   return (
     <Modal title="Base for a printed puzzle" onClose={close} width={900}>
       <p className="small" style={{ marginTop: 0 }}>
-        Two boards for a 3D printed puzzle to sit in: a frame with the puzzle's rectangle cut right through it, engraved round the edge, glued onto a backing board. The puzzle drops into the window; printed with its sea as high as the frame is thick (JuraCAD's “Sit in a base”), its sea is level with the frame.
+        Two boards for a 3D printed puzzle to sit in: a frame with the puzzle's rectangle (or, from JuraCAD, its own outline) cut right through it, engraved round the edge, glued onto a backing board. The puzzle drops into the window; printed with its sea as high as the frame is thick (JuraCAD's “Sit in a base”), its sea is level with the frame.
       </p>
       {sent && (
         <p className="small">
-          From JuraCAD: a puzzle of {fmt(sent.width)} × {fmt(sent.height)} mm{sent.seaTop !== undefined ? `, its sea ${fmt(sent.seaTop)} mm above its underside` : ""}.
+          From JuraCAD: a puzzle of {fmt(sent.width)} × {fmt(sent.height)} mm{sent.windows ? " across, following its coast" : ""}
+          {sent.seaTop !== undefined ? `, its ${sent.windows ? "sea (or coast)" : "sea"} ${fmt(sent.seaTop)} mm above its underside` : ""}.
         </p>
       )}
       <div className="trace-layout">
@@ -109,16 +117,31 @@ export function PuzzleBaseDialog() {
             ))}
           </svg>
           <p className="muted small">
-            Frame and backing {fmt(W)} × {fmt(H)} mm; the window {fmt(ww)} × {fmt(wh)} mm. Words show on the bed once they're put there.
+            Frame and backing {fmt(W)} × {fmt(H)} mm;{" "}
+            {shaped
+              ? `the window shaped to the puzzle (${shaped.windows === 1 ? "one window" : `${shaped.windows} windows`}), ${fmt(ww)} × ${fmt(wh)} mm across.`
+              : `the window ${fmt(ww)} × ${fmt(wh)} mm.`}{" "}
+            Words show on the bed once they're put there.
           </p>
         </div>
         <div className="trace-side">
           <div className="field-label">The puzzle</div>
           <div className="field-row">
-            <Num label="Width" value={spec.width} onChange={(v) => set("width", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside width, put together (JuraCAD shows it as “The finished puzzle”)." />
-            <Num label="Height" value={spec.height} onChange={(v) => set("height", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside height (north to south), put together." />
+            <Num label="Width" value={spec.width} onChange={(v) => setSize("width", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside width, put together (JuraCAD shows it as “The finished puzzle”)." />
+            <Num label="Height" value={spec.height} onChange={(v) => setSize("height", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside height (north to south), put together." />
             <Num label="Room each side" value={spec.clearance} onChange={(v) => set("clearance", v)} unit="mm" min={0} max={3} step={0.1} hint="How much bigger than the puzzle the window is, each side, so it drops in easily (the laser's kerf makes the window a little bigger still: export without the kerf allowance for this one)." />
           </div>
+          {sent?.windows && (
+            <label className="check-row" title="The window follows the puzzle's own outline (the coast, or its border of sea), the room bigger all round. Unticked, or with a size typed by hand, it's a rectangle.">
+              <input type="checkbox" checked={!!spec.windows} onChange={(e) => shapeTo(e.target.checked)} /> Window shaped to the puzzle
+            </label>
+          )}
+          {shaped && (
+            <p className="muted small">
+              Shaped to the puzzle's outline ({shaped.windows === 1 ? "one window" : `${shaped.windows} windows`}). Inlets and gaps narrower than {BRIDGE} mm of board are cut away with the window, so no strip of the frame is too thin to keep.
+              {shaped.loose ? ` ${shaped.loose === 1 ? "One bit" : `${shaped.loose} bits`} of the frame inside the window come${shaped.loose === 1 ? "s" : ""} out loose: glue ${shaped.loose === 1 ? "it" : "them"} onto the backing where ${shaped.loose === 1 ? "it was" : "they were"} cut.` : ""}
+            </p>
+          )}
           <div className="field-label">The boards</div>
           <div className="field-row">
             <Num label="Frame" value={spec.frame} onChange={(v) => set("frame", v)} unit="mm" min={1} max={25} step={0.5} hint="The top board's thickness: the puzzle's sea is level with it when the sea is printed this high." />
@@ -128,7 +151,7 @@ export function PuzzleBaseDialog() {
           </div>
           {note && <p className="error-text small">{note}</p>}
           <label className="check-row" title="A half-round notch out of each side of the window, to get a finger under the puzzle and lift it out.">
-            <input type="checkbox" checked={spec.notches} onChange={(e) => set("notches", e.target.checked)} /> Finger notches to lift the puzzle out
+            <input type="checkbox" checked={spec.notches} onChange={(e) => set("notches", e.target.checked)} /> Finger notches to lift the puzzle out{shaped ? " (where the window comes nearest each side)" : ""}
           </label>
           <label className="check-row" title="The name, a details line, the north arrow and Coast & Contour's logo, engraved in a strip under the window.">
             <input type="checkbox" checked={spec.engrave} onChange={(e) => set("engrave", e.target.checked)} /> Coast & Contour engraving under the window
