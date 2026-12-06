@@ -136,6 +136,24 @@
   (SLATE/MARKED); testStripItems(…, mark) = a shade test strip of dots in percent with a scored outline. The smoke test adds
   a pretend Holy Isle (a second coast ring at Arran's first apart point), checks it's listed, ticked and on the board (two
   clip loops), unticks it (one), then marks Arran (dots, coast scored, nothing cut).
+- Contour etch (v0.57, the owner's wish: an island map scored onto wood): pure `src/terrain/etchMap.ts` (`readEtchMap` —
+  OSM XML → `EtchMap` lines (roads by `ROAD_CLASSES`, track/path/rail/river/canal/stream; ids "w<id>", `hike` from walking
+  route relations or sac_scale), areas (water loch/reservoir/pond/river, wood, building; multipolygons "r<id>[.k]"), points
+  (peaks with ele, places, huts) in OS grid m; `etchQuery` (buildings only when asked); `mapTiles` fixed 20 km tiles, ≤
+  `MOST_TILES` 42 (more = "use a map file"); `mergeMaps` by id; `packMap`/`unpackMap` JSON v1, every value checked, 30 days)
+  and `src/terrain/contourEtch.ts` (`EtchSpec` flat for presets, `ETCH_DEFAULTS`; `etchGround` = makeRelief (finish mark) +
+  marching squares on a lattice (step max(W,H)/700 within 0.2…1 mm) over `ringsMask` land, simplified + Chaikin; `makeEtch`
+  — coast, contours (`index` ones `indexWeight`), steepness warning (`TIGHTEST` 0.35 mm), map lines styled (`lineStyle`:
+  weights, dashes; `isHillPath` hike / climb ≥ `hillClimb` / high ground) and clipped to land, water outlines + hatch, woods
+  dotted + trees, buildings, labels (`mapLabels`, contour heights along index lines, `placeLabels` greedy no overlap),
+  summit marks, `knockOut` (lines broken round labels); `dropped` way ids → `pickedOffLines`). `Relief.origin` maps OS m to
+  board mm. `src/model/etchItems.ts` (`lineOutlines`: weight → parallel lines `LINE_GAP` apart, dashes, rail ticks;
+  `etchItems` → one group: a scored shape per layer named "<island> — roads" etc., TextItems engraved or scored, frame +
+  scale bar + name). App: `src/app/mapKeep.ts` (IndexedDB "juracut.etchMaps"), `src/app/etchMapFetch.ts` (`useEtchMap`:
+  session cache → browser keep → Overpass two tiles at a time; `pretendMaps` for the smoke test),
+  `src/app/ContourEtchDialog.tsx` (dialog "etch"; useIslandPlace; PresetBar `juracut.etchPresets`; a map file instead;
+  `EtchPreview` zoom/pan, click a line to pick it off). Maps card "Contour etch". Tests: tests/contourEtch; smoke puts a
+  pretend-map etch on the bed with one road picked off.
 - v0.55: `SliceSpec.shift`/`shift2` (mm across, evenGaps only; missing/0 = byte for byte as before): the centred row moved
   by it, then walked back/forward by whole pitches so every line inside the island's extent is used (one more may fit).
   Dialog: range sliders ±thickness (second only when crossed) + "Centre them"; preset optional keys. Tests: tests/slices

@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+import { gridFrom } from "../src/terrain/elevation";
+import { gridToLatLon } from "../src/terrain/osGrid";
+import { ETCH_DEFAULTS, etchGround, labelBox, makeEtch, marchingSquares, type EtchSpec } from "../src/terrain/contourEtch";
+import { etchQuery, mapTiles, mergeMaps, packMap, readEtchMap, unpackMap, MOST_TILES } from "../src/terrain/etchMap";
+import { dashes, etchItems, lineOutlines, offsetLine } from "../src/model/etchItems";
+import type { ReliefArea } from "../src/terrain/relief";
+
+const area: ReliefArea = { sw: { e: 100000, n: 200000 }, width: 20000, height: 16000 };
+// A round hill island 500 m high in the middle of the area.
+const grid = gridFrom(area.sw, area.width, area.height, 50, (e, n) => Math.max(500 * (1 - Math.hypot(e - 110000, n - 208000) / 6000), -20));
+
+/** A little OpenStreetMap file of things at OS grid places. */
+function osm(): string {
+  let id = 1;
+  const nodes: string[] = [];
+  const node = (e: number, n: number, tags: Record<string, string> = {}) => {
+    const { lat, lon } = gridToLatLon({ e, n });
+    const k = id++;
+    const t = Object.entries(tags).map(([a, b]) => `<tag k="${a}" v="${b}"/>`).join("");
+    nodes.push(`<node id="${k}" lat="${lat}" lon="${lon}"${t ? `>${t}</node>` : "/>"}`);
+    return k;
+  };
+  const way = (wid: number, pts: [number, number][], tags: Record<string, string>, close = false) => {
+    const ids = pts.map(([e, n]) => node(e, n));
+    if (close) ids.push(ids[0]);
+    return `<way id="${wid}">${ids.map((r) => `<nd ref="${r}"/>`).join("")}${Object.entries(tags).map(([a, b]) => `<tag k="${a}" v="${b}"/>`).join("")}</way>`;
+  };
+  const ways = [
+    way(1, [[106000, 208000], [114000, 208000]], { highway: "primary", ref: "A841", name: "String Road" }),
+    way(2, [[110000, 205000], [110000, 207800]], { highway: "path" }),
+    way(3, [[108000, 209000], [108000, 209200]], { highway: "footway", footway: "sidewalk" }),
+    way(4, [[105000, 206000], [105500, 206000]], { highway: "path" }),
+    way(5, [[107000, 210000], [107800, 210000], [107800, 210600], [107000, 210600]], { natural: "water", name: "Loch Tana" }, true),
+    way(6, [[112000, 205000], [113000, 205000], [113000, 206000], [112000, 206000]], { landuse: "reservoir" }, true),
+    way(7, [[111000, 210000], [112500, 210000], [112500, 211500], [111000, 211500]], {}, true),
+    way(8, [[109000, 204000], [111000, 204500]], { waterway: "stream" }),
+    way(9, [[106000, 205000], [106500, 205000]], { highway: "service" }),
+  ];
+  node(110000, 208000, { natural: "peak", name: "Goat Fell", ele: "500" });
+  node(107000, 207000, { place: "village", name: "Corrie" });
+  node(113000, 209000, { place: "town", name: "Brodick" });
+  const rels = [
+    `<relation id="1"><member type="way" ref="7" role="outer"/><tag k="type" v="multipolygon"/><tag k="natural" v="wood"/><tag k="name" v="Big Wood"/></relation>`,
+    `<relation id="2"><member type="way" ref="4" role=""/><tag k="type" v="route"/><tag k="route" v="hiking"/></relation>`,
+  ];
+  return `<?xml version="1.0"?><osm version="0.6">${nodes.join("")}${ways.join("")}${rels.join("")}</osm>`;
+}
+
+describe("contour etch", () => {
+  it("draws contours where the ground crosses each level", () => {
+    // A cone 100 high, radius 50 (in lattice units of 1 mm): the 50 level is a circle of radius 25.
+    const w = 101;
+    const v = new Float32Array(w * w);
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) v[j * w + i] = 100 - 2 * Math.hypot(i - 50, j - 50);
+    const runs = marchingSquares(v, w, w, 1, 50);
+    expect(runs.length).toBe(1);
+    const r = runs[0];
+    expect(Math.hypot(r[0][0] - r[r.length - 1][0], r[0][1] - r[r.length - 1][1])).toBeLessThan(1e-9);
+    for (const p of r) expect(Math.hypot(p[0] - 50, p[1] - 50)).toBeCloseTo(25, 0);
+  });
+
+  it("makes contours every so many metres over the island, the hundreds thicker", () => {
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 50, index: 100, frame: 0, knockout: false };
+    const ground = etchGround(grid, area, s);
+    const levels = [...new Set(ground.contours.map((c) => c.level))];
+    expect(levels).toEqual([50, 100, 150, 200, 250, 300, 350, 400, 450]);
+    for (const c of ground.contours) expect(c.closed).toBe(true);
+    const etch = makeEtch(ground, s, null, grid);
+    const index = etch.lines.filter((l) => l.layer === "index");
+    expect(index.length).toBe(4);
+    for (const l of index) expect(l.weight).toBe(2);
+    expect(etch.lines.filter((l) => l.layer === "coast").length).toBeGreaterThan(0);
+    // Heights written along the thick ones.
+    expect(etch.labels.filter((l) => l.layer === "contour").map((l) => l.text).sort()).toContain("200");
+  });
+
+  it("reads the map's roads, paths, water, woods and names", () => {
+    const m = readEtchMap(osm());
+    const kinds = Object.fromEntries(m.lines.map((l) => [l.id, l.kind]));
+    expect(kinds).toEqual({ w1: "primary", w2: "path", w4: "path", w8: "stream", w9: "service" });
+    expect(m.lines.find((l) => l.id === "w4")?.hike).toBe(true);
+    expect(m.lines.find((l) => l.id === "w1")?.ref).toBe("A841");
+    expect(m.areas.map((a) => [a.id, a.kind, a.water ?? ""]).sort()).toEqual([["r1", "wood", ""], ["w5", "water", "loch"], ["w6", "water", "reservoir"]]);
+    expect(m.points.find((p) => p.kind === "peak")).toMatchObject({ name: "Goat Fell", ele: 500 });
+    expect(m.points.find((p) => p.name === "Corrie")?.place).toBe("village");
+    // Places on the OS grid to within a metre.
+    const peak = m.points.find((p) => p.kind === "peak")!;
+    expect(Math.hypot(peak.at[0] - 110000, peak.at[1] - 208000)).toBeLessThan(1);
+  });
+
+  it("puts on what's ticked, leaves off what isn't, and what's picked off by hand", () => {
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 50, frame: 0 };
+    const ground = etchGround(grid, area, s);
+    const on = makeEtch(ground, s, m, grid);
+    const ids = (e: typeof on, layer: string) => [...new Set(e.lines.filter((l) => l.layer === layer).map((l) => l.id))];
+    expect(ids(on, "road")).toEqual(["w1"]);
+    // The path climbing to the summit is a hill path; the one on a walking route too; the pavement is never drawn.
+    expect(ids(on, "path").sort()).toEqual(["w2", "w4"]);
+    expect(ids(on, "stream")).toEqual([]);
+    expect(ids(on, "water").sort()).toEqual(["w5", "w6"]);
+    expect(ids(on, "wood")).toEqual(["r1"]);
+    const names = on.labels.map((l) => l.text);
+    expect(names).toContain("Goat Fell 500");
+    expect(names).toContain("Corrie");
+    expect(names).toContain("Brodick");
+    expect(names).toContain("Loch Tana");
+    expect(on.lines.some((l) => l.layer === "mark")).toBe(true);
+    // No two names overlap.
+    const boxes = on.labels.map((l) => labelBox(l)!);
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        expect(a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1], `${on.labels[i].text} / ${on.labels[j].text}`).toBe(false);
+      }
+    const fewer = makeEtch(ground, { ...s, roadPrimary: false, paths: "all", streams: true, roadService: true, dropped: ["w5"], peakHeights: false, lochs: false }, m, grid);
+    expect(ids(fewer, "road")).toEqual(["w9"]);
+    expect(ids(fewer, "stream")).toEqual(["w8"]);
+    expect(ids(fewer, "water")).toEqual(["w6"]);
+    expect(fewer.labels.map((l) => l.text)).toContain("Goat Fell");
+    const picked = makeEtch(ground, { ...s, dropped: ["w1", "w2"] }, m, grid);
+    expect(ids(picked, "road")).toEqual([]);
+    expect(ids(picked, "path")).toEqual(["w4"]);
+    expect(picked.pickedOff).toBe(2);
+  });
+
+  it("keeps lines clear of the names", () => {
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 10, frame: 0 };
+    const ground = etchGround(grid, area, s);
+    const e = makeEtch(ground, s, m, grid);
+    const label = e.labels.find((l) => l.text === "Brodick")!;
+    const b = labelBox(label)!;
+    for (const l of e.lines)
+      if (l.layer !== "coast")
+        for (const p of l.pts) expect(p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3], l.layer).toBe(false);
+  });
+
+  it("puts it on the bed as scored lines and engraved names, thick lines doubled and dashes cut", () => {
+    expect(offsetLine([[0, 0], [10, 0]], false, 0.5)).toEqual([[0, 0.5], [10, 0.5]]);
+    const d = dashes([[0, 0], [10, 0]], false, 1, 1);
+    expect(d.length).toBe(5);
+    expect(lineOutlines({ pts: [[0, 0], [10, 0]], closed: false, layer: "road", weight: 3 }).length).toBe(3);
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 50, name: "Testing", frame: 12 };
+    const ground = etchGround(grid, area, s);
+    const e = makeEtch(ground, s, m, grid);
+    let k = 0;
+    const items = etchItems(e, s, "Testing", () => `i${k++}`);
+    const group = items[0].group;
+    expect(items.every((it) => it.group === group)).toBe(true);
+    expect(items.filter((it) => it.kind === "shape").every((it) => it.op === "score")).toBe(true);
+    expect(items.filter((it) => it.kind === "text" && it.name.includes("Corrie")).every((it) => it.op === "engrave")).toBe(true);
+    expect(items.some((it) => it.name === "Testing — roads")).toBe(true);
+    expect(items.some((it) => it.name === "Testing — frame")).toBe(true);
+  });
+
+  it("fetches big islands in tiles, keeps them, and puts them back together", () => {
+    const tiles = mapTiles({ e: 100000, n: 200000 }, 30000, 25000)!;
+    expect(tiles.length).toBe(4);
+    expect(mapTiles({ e: 0, n: 526000 }, 476000, 700000)).toBeNull();
+    expect(MOST_TILES).toBeGreaterThanOrEqual(36);
+    expect(etchQuery(tiles[0].sw, tiles[0].width, tiles[0].height)).toContain('way["highway"]');
+    expect(etchQuery(tiles[0].sw, tiles[0].width, tiles[0].height, true)).toContain('way["building"]');
+    const m = readEtchMap(osm());
+    const back = unpackMap(packMap(m, 1000), 2000)!;
+    expect(back.lines.map((l) => l.id)).toEqual(m.lines.map((l) => l.id));
+    expect(back.points.length).toBe(m.points.length);
+    expect(unpackMap(packMap(m, 1000), 1000 + 31 * 86400000)).toBeNull();
+    expect(unpackMap("{not json", 0)).toBeNull();
+    const merged = mergeMaps([m, m]);
+    expect(merged.lines.length).toBe(m.lines.length);
+    expect(merged.points.length).toBe(m.points.length);
+  });
+});

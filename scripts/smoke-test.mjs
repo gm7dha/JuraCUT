@@ -403,6 +403,45 @@ try {
   expect(!list.some((i) => / — number /.test(i.name)) && list.some((i) => / — fin \d+ number$/.test(i.name)), "numbers on the fins, none on the base");
   await page.evaluate(() => window.juracutStore.getState().undo());
 
+  step = "contour etch: coast, contours, a pretend map's roads, paths and names, one road picked off";
+  await page.evaluate(() => {
+    const R = window.juracutRelief;
+    const a = R.islands.find((i) => i.id === "arran");
+    const [cx, cy] = [a.sw.e + a.width / 2, a.sw.n + a.height / 2];
+    R.pretendMaps.set("smoke", {
+      nodes: 1,
+      lines: [
+        { id: "w1", kind: "primary", ref: "A841", pts: Array.from({ length: 60 }, (_, i) => [cx + 8000 * Math.cos((i / 59) * 2 * Math.PI), cy + 12500 * Math.sin((i / 59) * 2 * Math.PI)]) },
+        { id: "w2", kind: "minor", name: "The String", pts: [[cx - 8000, cy - 2000], [cx, cy - 1500], [cx + 8000, cy - 3000]] },
+        { id: "w3", kind: "path", hike: true, pts: [[cx + 6000, cy - 1000], [cx + 2000, cy + 2000], [cx, cy]] },
+      ],
+      areas: [{ id: "w10", kind: "water", water: "loch", name: "Loch Tanna", rings: [[[cx - 4000, cy + 500], [cx - 2500, cy + 500], [cx - 2500, cy + 2000], [cx - 4000, cy + 2000]]] }],
+      points: [
+        { kind: "peak", name: "Goat Fell", ele: 874, at: [cx, cy] },
+        { kind: "place", place: "town", name: "Brodick", at: [cx + 7000, cy] },
+      ],
+    });
+  });
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "contour etch");
+  await page.click(".library-card:has-text('Contour etch')");
+  await page.waitForSelector(".etch-preview path");
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
+  // The minor road picked off in the preview (its click target), then counted.
+  await page.locator(".etch-preview path:has(title:text-matches('The String'))").first().dispatchEvent("click");
+  await page.waitForSelector("text=1 picked off by hand");
+  await page.click("button:has-text('Put on the bed')");
+  list = await items();
+  for (const want of ["coast", "contours", "thick contours", "roads", "paths", "lochs and reservoirs", "frame", "Goat Fell 874", "Brodick", "Loch Tanna"])
+    expect(list.some((i) => i.name === `Isle of Arran — ${want}`), `the etch has its ${want}`);
+  expect(list.some((i) => / — height \d+ m$/.test(i.name)), "heights along the thick contours");
+  {
+    const roads = await page.evaluate(() => window.juracutStore.getState().history.present.items.find((i) => i.name === "Isle of Arran — roads"));
+    // The coast road (A road: 2 lines side by side, in one or more pieces) is there; the picked-off minor road isn't.
+    expect(roads.outlines.length >= 2 && roads.outlines.length % 2 === 0, `only the A road's double lines (got ${roads.outlines.length})`);
+  }
+  await page.evaluate(() => window.juracutStore.getState().undo());
+
   step = "group, line up and space out";
   await page.evaluate(() => {
     const s = window.juracutStore.getState();

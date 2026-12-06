@@ -1,6 +1,9 @@
 import { pretendCoasts, pretendHeights } from "./app/islandPlace";
 import { gridFrom } from "./terrain/elevation";
 import { ISLANDS } from "./terrain/islands";
+import { pretendMaps } from "./app/etchMapFetch";
+import { readEtchMap } from "./terrain/etchMap";
+import { gridToLatLon } from "./terrain/osGrid";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -26,7 +29,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 if (new URLSearchParams(window.location.search).has("smoke")) {
   (window as unknown as { juracutStore: typeof useStore }).juracutStore = useStore;
   (window as unknown as { juracutBox: typeof itemBox }).juracutBox = itemBox;
-  (window as unknown as { juracutRelief: unknown }).juracutRelief = { pretendHeights, pretendCoasts, gridFrom, islands: ISLANDS };
+  (window as unknown as { juracutRelief: unknown }).juracutRelief = { pretendHeights, pretendCoasts, pretendMaps, readEtchMap, gridToLatLon, gridFrom, islands: ISLANDS };
 }
 
 // Light or dark, before the first paint.

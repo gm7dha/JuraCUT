@@ -160,6 +160,8 @@ export interface Relief {
   exaggeration: number;
   /** Mm on the bed per metre of map. */
   scale: number;
+  /** Where the board's (0, 0) is on the OS grid (m): x = (e − origin.e) × scale, y = (n − origin.n) × scale. */
+  origin: { e: number; n: number };
   /** Jigsaw pieces (about), and how many of them are small. */
   pieces: number;
   smallPieces: number;
@@ -279,7 +281,7 @@ export class RingIndex {
  * The parts of a polyline inside the rings, as runs; each run's ends that meet the coast are carried on `overrun` mm,
  * so the cut crosses the coast's own cut.
  */
-export function clipToRings(line: Pt[], index: RingIndex, overrun = CUT_OVERRUN): Pt[][] {
+export function clipToRings(line: Pt[], index: RingIndex, overrun = CUT_OVERRUN, least = 1): Pt[][] {
   const runs: Pt[][] = [];
   let run: Pt[] | null = null;
   let startsAtCoast = false;
@@ -297,7 +299,7 @@ export function clipToRings(line: Pt[], index: RingIndex, overrun = CUT_OVERRUN)
     if (endsAtCoast) r[r.length - 1] = push(r[r.length - 2], r[r.length - 1]);
     let len = 0;
     for (let i = 1; i < r.length; i++) len += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]);
-    if (len > 1) runs.push(r);
+    if (len > least) runs.push(r);
     run = null;
   };
   for (let i = 0; i + 1 < line.length; i++) {
@@ -573,6 +575,7 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
     highest,
     exaggeration: vertical / k,
     scale: k,
+    origin: { e: area.sw.e + a0 * cellM, n: area.sw.n + b0 * cellM },
     pieces,
     smallPieces,
     warnings,

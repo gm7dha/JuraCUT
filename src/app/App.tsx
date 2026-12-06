@@ -15,6 +15,7 @@ import { LibraryDialog } from "./LibraryDialog";
 import { TraceDialog } from "./TraceDialog";
 import { IslandReliefDialog } from "./IslandReliefDialog";
 import { IslandSlicesDialog } from "./IslandSlicesDialog";
+import { ContourEtchDialog } from "./ContourEtchDialog";
 import { PuzzleBaseDialog } from "./PuzzleBaseDialog";
 import { usePuzzleLock } from "./puzzleLockState";
 import { Icons } from "./icons";
@@ -53,6 +54,7 @@ export function App() {
       {dialog === "trace" && <TraceDialog />}
       {dialog === "island" && mapsOpen && <IslandReliefDialog />}
       {dialog === "slices" && mapsOpen && <IslandSlicesDialog />}
+      {dialog === "etch" && mapsOpen && <ContourEtchDialog />}
       {/* Also opened by JuraCAD's Island puzzle (its own window is behind JuraCAD's lock), so not behind this one. */}
       {dialog === "puzzleBase" && <PuzzleBaseDialog />}
       {dialog === "whatsNew" && <WhatsNewDialog />}

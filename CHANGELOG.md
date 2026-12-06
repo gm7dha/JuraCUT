@@ -6,7 +6,24 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.56 — Puzzle bases shaped to the coast
+## v0.57 — Contour etch: a map of an island to etch onto wood
+
+- A new Maps tool, "Contour etch", draws an island as lines to score onto wood with the laser: the coast, a contour every
+  20 m (or 10, 25, 50…) with a thicker one every 100 m, and the heights written along the thick ones.
+- From OpenStreetMap, each one ticked on or off: roads by kind (motorways down to service roads), tracks, footpaths (all
+  of them, or only the paths up the hills), railways, rivers, canals and streams, lochs, reservoirs and ponds (outlined,
+  or filled with lines), woods (dotted edge and little trees), buildings.
+- Names: hills with their heights and a summit mark, towns, villages and hamlets, lochs, woods, bothies and huts — in
+  your choice of font and size, engraved or scored, with the lines broken round the words so they stay readable.
+- Click any road, path or river in the preview to leave it out; click again to put it back. Scroll to zoom, drag to move.
+- A frame with the island's name and a scale bar, or no frame.
+- The same islands as Island relief and Island in slices. The map is fetched in pieces at full detail and kept in your
+  browser for a month, so it opens straight away next time. Or open a map file saved from openstreetmap.org (zoom to
+  200 m or closer, then Export).
+- Presets save every choice, including the lines you've picked off.
+- Everything goes on the bed as one group: a scored shape per kind of line and the words as text.
+
+## v0.56 — Puzzle bases shaped to the coast · commit `3c4f361`
 
 - The base for a printed puzzle can have a window shaped like the island: JuraCAD sends the puzzle's outline and the window follows it, with the usual room all round.
 - Islands too close together for a strip of board between them share a window; a far islet gets its own.
