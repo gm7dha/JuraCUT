@@ -275,6 +275,18 @@
   rightmost points, traced (`traceField`, JuraCAD's footprint.ts) and simplified (`WINDOW_TOL` 0.05); holes = loose frame bits
   (glued back). `windowShape(spec)` caches the last one; the board = the outline's box + room + margins + strip as before.
   Tests: tests/baseWindow; the smoke test sends a coast-shaped parcel (island + islet = 2 windows).
+- Display stand (v0.61, the owner's wish: island slices and contour etches — boards finished 6 mm thick — shown leaning
+  back, the stand as invisible as possible from the front): pure `src/library/displayStand.ts`, heading "Display stands"
+  (last in `GROUP_ORDER`). JuraCUT-only, no JuraCAD twin (like the puzzle base: it engraves Coast & Contour's logo, built in
+  as `src/library/brandLogo.ts` — great-britain.json's `logo`, as library designs are made without fetching). Two legs
+  (side profile: front edge = the board's back face at `angle` from the table, a notch `board + clearance` wide square to
+  the board at the toe with a `LIP` in front reaching `SEAT` up it, the board's bottom `LIFT` above the table; summit at
+  `SUPPORT` × height; the back a `RIDGE` mountain down to the shoulder; an arch underneath) and a brace (halving joints:
+  its slots up from the bottom, the legs' down from their shoulders, each half the `shoulder` height, `thickness − kerf`
+  wide; `SKYLINE` peaks between the legs ≤ the summits; logo under them, `logoPlace`); legs `SPREAD` × width apart, brace
+  ≤ width − 10. `standPlan` has the numbers. Angle 55–80 (steeper, tall fins tip it forward). Tests: tests/displayStand
+  (notch square and the board's thickness wide, nothing but the lip in front of the board, hidden below/between it,
+  joints line up, stands with fins); smoke puts one on the bed.
 - Maps section lock (v0.36, the owner's wish, as JuraCAD's): `src/library/puzzleLock.ts` (JuraCAD's with salt
   "juracut-puzzles:", key `juracut.puzzlesUnlocked`; never write the password anywhere), `src/app/puzzleLockState.ts`;
   LibraryDialog shows `UnlockBox` in place of the Maps cards and search skips them while locked; App opens the
