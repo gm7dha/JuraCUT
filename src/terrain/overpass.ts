@@ -7,7 +7,9 @@
 import { readCoastline, type CoastData } from "./coastOsm";
 
 /** Public Overpass servers (any web page may ask them; no key), tried in this order. */
-export const OVERPASS_SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+// overpass.kumi.systems was left out (v0.57.3): it answered every question with an error page. maps.mail.ru answers
+// from a browser (JuraCAD's coastline tiles use it too).
+export const OVERPASS_SERVERS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 
 /**
  * The servers are asked AT THE SAME TIME (a race): each "lane" is one server, first asked `start` ms after the ask
@@ -53,6 +55,10 @@ export function overpassAnswer<T = CoastData>(status: number, text: string, what
   if (/timed out|timeout/i.test(remark))
     throw new OverpassError(`OpenStreetMap's map service ran out of time sending the ${what}. Try again in a minute, or use a map file.`, true);
   if (remark && !/<(node|way|relation)\b/.test(text)) throw new OverpassError(`OpenStreetMap's map service couldn't send the ${what} (${remark.trim().slice(0, 120)}). Try again later, or use a map file.`, true);
+  // Not a map at all: a server that's broken can answer 200 with a web page saying so (overpass.kumi.systems: "runtime
+  // error: open64: … No such file or directory"). Read as "nothing here", it won the race against a server still working
+  // on the real map, and that empty map was kept for a month (as in JuraCAD).
+  if (!/<osm\b/.test(text)) throw new OverpassError(`OpenStreetMap's map service sent an error page instead of the ${what} — one of its servers is having trouble. Try again in a minute, or use a map file.`, true);
   // Nothing found is an empty map, not an error.
   return read(/<(node|way|relation)\b/.test(text) ? text : "");
 }
