@@ -6,6 +6,13 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.56 — Puzzle bases shaped to the coast
+
+- The base for a printed puzzle can have a window shaped like the island: JuraCAD sends the puzzle's outline and the window follows it, with the usual room all round.
+- Islands too close together for a strip of board between them share a window; a far islet gets its own.
+- Finger notches sit where the window comes nearest each side.
+- Untick "Window shaped to the puzzle", or type a size, for the rectangle as before.
+
 ## v0.55 — Island in slices: slide the fins to choose where they start
 
 - A "Shift the fins" slider under the fins' thickness moves every fin sideways together (up to a fin's thickness either

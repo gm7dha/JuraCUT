@@ -13,6 +13,7 @@
  * beside a printed puzzle, and it uses Coast & Contour's artwork.
  */
 import type { Pt, Segment } from "../geometry/segments";
+import { shapedWindow, type ShapedWindow } from "./baseWindow";
 import { makeRect, makeShape, makeText } from "./shapes";
 import type { Item, Outline } from "./types";
 
@@ -36,6 +37,12 @@ export interface PuzzleBaseSpec {
   engrave: boolean;
   name: string;
   details: string;
+  /**
+   * The puzzle's own outline from above when it isn't a rectangle (JuraCAD's island following the coast, with or without a
+   * border of sea): outside loops, mm, their box's lower-left corner at (0, 0) and `width` × `height` that box. The window
+   * is then cut to them, grown by the clearance (`shapedWindow`). Missing: a rectangle.
+   */
+  windows?: Pt[][];
 }
 
 export const PUZZLE_BASE_DEFAULTS: PuzzleBaseSpec = {
@@ -123,6 +130,24 @@ export function windowOutline(x0: number, y0: number, x1: number, y1: number, no
   return { closed: true, segments: segs };
 }
 
+/** The window shaped to the puzzle's outline, worked out once per outline, clearance and notches (it takes a moment). */
+let lastShape: { windows: Pt[][]; clearance: number; notches: boolean; made: ShapedWindow | null } | null = null;
+export function windowShape(s: PuzzleBaseSpec): ShapedWindow | null {
+  if (!s.windows?.length) return null;
+  if (lastShape && lastShape.windows === s.windows && lastShape.clearance === s.clearance && lastShape.notches === s.notches) return lastShape.made;
+  const made = shapedWindow(s.windows, s.clearance, s.notches ? NOTCH_R : 0);
+  lastShape = { windows: s.windows, clearance: s.clearance, notches: s.notches, made };
+  return made;
+}
+
+/** The window's outlines with its lower-left corner at (x0, y0): the puzzle's own shape grown by the room, else the rectangle. */
+function windowLoops(s: PuzzleBaseSpec, x0: number, y0: number, ww: number, wh: number): Outline[] {
+  const shaped = windowShape(s);
+  if (!shaped) return [windowOutline(x0, y0, x0 + ww, y0 + wh, s.notches)];
+  const [dx, dy] = [x0 + s.clearance, y0 + s.clearance];
+  return shaped.loops.map((l) => loop(l.map(([x, y]): Pt => [x + dx, y + dy])));
+}
+
 /** Artwork moved so its lower-left corner is at (x, y) and scaled to `h` tall. */
 function placeArt(a: { w: number; h: number; loops: Pt[][] }, x: number, y: number, h: number): { w: number; loops: Pt[][] } {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -144,7 +169,7 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
   const frameGroup = freshId();
   const frame: Item[] = [
     { ...makeRect(freshId(), 0, 0, W, H), name: `${label} — base frame (${round(s.frame)} mm board)`, radius: s.radius },
-    { ...makeShape(freshId(), `${label} — window for the puzzle`, [windowOutline(x0, y0, x0 + ww, y0 + wh, s.notches)]) },
+    { ...makeShape(freshId(), `${label} — window for the puzzle`, windowLoops(s, x0, y0, ww, wh)) },
   ];
   if (s.engrave) {
     // The strip: the name over the details, centred; the north arrow at the right; the logo at the left when it's to hand.
