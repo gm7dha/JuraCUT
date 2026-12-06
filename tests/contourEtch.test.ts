@@ -113,6 +113,26 @@ describe("contour etch", () => {
     expect(e.namesLeftOut).toBeGreaterThanOrEqual(0);
   });
 
+  it("hides names clicked off, keeping them in place to click back", () => {
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 10, frame: 0 };
+    const g = etchGround(grid, area, s);
+    const all = makeEtch(g, s, m, grid);
+    const brodick = all.labels.find((l) => l.text === "Brodick")!;
+    expect(brodick.id).toBeTruthy();
+    expect(all.labels.filter((l) => l.layer === "contour").every((l) => !!l.id)).toBe(true);
+    const hid = makeEtch(g, { ...s, hiddenNames: [brodick.id!] }, m, grid);
+    expect(hid.labels.some((l) => l.text === "Brodick")).toBe(false);
+    expect(hid.hiddenLabels.map((l) => l.text)).toEqual(["Brodick"]);
+    expect(hid.hiddenLabels[0].at).toEqual(brodick.at);
+    expect(hid.pickedOff).toBe(all.pickedOff + 1);
+    // Every other name stays exactly where it was.
+    expect(hid.labels.map((l) => [l.text, l.at])).toEqual(all.labels.filter((l) => l.text !== "Brodick").map((l) => [l.text, l.at]));
+    // The same id comes back however the map's put together.
+    const again = makeEtch(g, s, mergeMaps([m, m]), grid);
+    expect(again.labels.find((l) => l.text === "Brodick")!.id).toBe(brodick.id);
+  });
+
   it("puts on what's ticked, leaves off what isn't, and what's picked off by hand", () => {
     const m = readEtchMap(osm());
     const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 50, frame: 0 };
@@ -177,7 +197,7 @@ describe("contour etch", () => {
     let nearBox = 0;
     const b = labelBox(label)!;
     for (const l of e.lines)
-      if (l.layer !== "coast")
+      if (l.layer !== "frame" && l.layer !== "mark")
         for (const p of l.pts) {
           expect(inHalo(h, p), l.layer).toBe(false);
           expect(toLetters(p) > haloOf(label.size) * 0.8, l.layer).toBe(true);
@@ -185,6 +205,11 @@ describe("contour etch", () => {
         }
     // The gap follows the letters: lines may come closer than the old box allowed.
     expect(nearBox).toBeGreaterThan(0);
+    // Every name gets the same halo as the heights: no etched line comes within it.
+    for (const label of e.labels) {
+      const lh = labelHalo(label)!;
+      for (const l of e.lines) if (l.layer !== "frame" && l.layer !== "mark") for (const p of l.pts) expect(inHalo(lh, p), `${label.text} / ${l.layer}`).toBe(false);
+    }
   });
 
   it("puts it on the bed as scored lines and engraved names, thick lines doubled and dashes cut", () => {

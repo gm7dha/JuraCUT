@@ -8,7 +8,7 @@
  */
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import { FONTS, type FontId } from "../geometry/text";
+import { FONTS, textOutline, type FontId } from "../geometry/text";
 import { newId } from "../model/document";
 import { etchItems, lineOutlines } from "../model/etchItems";
 import { ETCH_PRESETS_KEY } from "../model/presets";
@@ -26,7 +26,7 @@ import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
-const ETCH_OPTIONAL = ["leaveOut", "dropped"] as const;
+const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames"] as const;
 const NONE: string[] = [];
 /** Names' fonts offered (those that read well small). */
 const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
@@ -34,6 +34,13 @@ const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular",
 const WOOD = "#ecd6b0";
 const BURN = "#5b3a1e";
 const PICKED_OFF = "#c0392b";
+/** A name hidden by hand: still there to click back, but greyed. */
+const HIDDEN_NAME = "#b3a48c";
+
+function textWidth(t: { text: string; size: number; font: FontId }): number {
+  const b = textOutline(FONTS[t.font], t.text, t.size, "centre").box;
+  return b ? b[2] - b[0] : t.text.length * t.size * 0.6;
+}
 
 type Key = keyof EtchSpec;
 
@@ -54,7 +61,7 @@ export function ContourEtchDialog() {
   useEffect(() => {
     if (droppedFor !== areaKey) {
       setDroppedFor(areaKey);
-      if (!loadingPreset.current) setSpec((s) => ({ ...s, dropped: undefined }));
+      if (!loadingPreset.current) setSpec((s) => ({ ...s, dropped: undefined, hiddenNames: undefined }));
       loadingPreset.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,6 +133,14 @@ export function ContourEtchDialog() {
     });
 
   // One or more files (several small exports stitched together), added to any already chosen for this area.
+  const toggleName = (id: string) =>
+    setSpec((s) => {
+      const d = new Set(s.hiddenNames ?? []);
+      if (d.has(id)) d.delete(id);
+      else d.add(id);
+      return { ...s, hiddenNames: d.size ? [...d] : undefined };
+    });
+
   const readFiles = async (files: File[], add: boolean) => {
     const maps: EtchMap[] = [];
     const names: string[] = [];
@@ -221,7 +236,7 @@ export function ContourEtchDialog() {
       </p>
       <div className="trace-layout etch-layout">
         <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
-          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
+          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} onToggleName={toggleName} /> : <p className="muted">{loading ? "Fetching the heights…" : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
         </div>
         <div className="trace-side etch-side">
           <PresetBar<EtchSpec>
@@ -365,7 +380,7 @@ export function ContourEtchDialog() {
           {etch && etch.pickedOff > 0 && (
             <p className="small">
               {etch.pickedOff} picked off by hand.{" "}
-              <button type="button" className="text-button" onClick={() => set("dropped", undefined)}>
+              <button type="button" className="text-button" onClick={() => setSpec((s) => ({ ...s, dropped: undefined, hiddenNames: undefined }))}>
                 Put them all back
               </button>
             </p>
@@ -403,7 +418,7 @@ export function ContourEtchDialog() {
 const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
 
 /** The etch on wood: lines as they'll burn (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
-function EtchPreview({ etch, spec, onToggle }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void }) {
+function EtchPreview({ etch, spec, onToggle, onToggleName }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void; onToggleName: (id: string) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<Orbit | null>(null);
   const [hover, setHover] = useState<{ id: string; name?: string; off?: boolean } | null>(null);
@@ -468,7 +483,25 @@ function EtchPreview({ etch, spec, onToggle }: { etch: Etch; spec: EtchSpec; onT
     }
     return out;
   }, [etch]);
-  const words = useMemo(() => etch.labels.map((t, i) => ({ d: itemPathData({ ...makeText(`t${i}`, t.at[0], t.at[1], t.text, t.size), align: "centre", font: t.font, angle: t.angle }), key: i })), [etch]);
+  // Every name, shown or hidden (greyed), with a box round it to click.
+  const words = useMemo(
+    () =>
+      [...etch.labels.map((t) => ({ t, off: false })), ...etch.hiddenLabels.map((t) => ({ t, off: true }))].map(({ t, off }, i) => {
+        const r = (t.angle * Math.PI) / 180;
+        const half = textWidth(t) / 2 + t.size * 0.2;
+        const [lo, hi] = [-t.size * 0.3, t.size * 1.25];
+        const corner = (x: number, y: number) => `${(t.at[0] + x * Math.cos(r) - y * Math.sin(r)).toFixed(2)},${(t.at[1] + x * Math.sin(r) + y * Math.cos(r)).toFixed(2)}`;
+        return {
+          d: itemPathData({ ...makeText(`t${i}`, t.at[0], t.at[1], t.text, t.size), align: "centre", font: t.font, angle: t.angle }),
+          hit: `M${corner(-half, lo)}L${corner(half, lo)}L${corner(half, hi)}L${corner(-half, hi)}Z`,
+          id: t.id,
+          text: t.text,
+          off,
+          key: i,
+        };
+      }),
+    [etch],
+  );
   const frameItems = useMemo(() => {
     if (!frame) return [];
     let k = 0;
@@ -496,11 +529,28 @@ function EtchPreview({ etch, spec, onToggle }: { etch: Etch; spec: EtchSpec; onT
         </g>
         <g transform="scale(1 -1)" fill={spec.labelStyle === "score" ? "none" : BURN} stroke={spec.labelStyle === "score" ? BURN : "none"} strokeWidth={0.06}>
           {words.map((w) => (
-            <path key={w.key} d={w.d} fillRule="evenodd" />
+            <path key={w.key} d={w.d} fillRule="evenodd" {...(w.off ? { fill: spec.labelStyle === "score" ? "none" : HIDDEN_NAME, stroke: spec.labelStyle === "score" ? HIDDEN_NAME : "none" } : {})} opacity={hover && hover.id === w.id ? 0.5 : 1} />
           ))}
           {frameItems.map((f, i) => (
             <path key={i} d={f.d} fill={f.text ? BURN : "none"} stroke={f.text ? "none" : BURN} strokeWidth={0.15} fillRule="evenodd" />
           ))}
+        </g>
+        {/* A see-through box over each name, to click it off or back on. */}
+        <g transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
+          {words.map((w) =>
+            w.id ? (
+              <path
+                key={w.key}
+                d={w.hit}
+                pointerEvents="fill"
+                onPointerEnter={() => setHover({ id: w.id!, name: w.text, off: w.off })}
+                onPointerLeave={() => setHover(null)}
+                onClick={() => !drag.current?.moved && onToggleName(w.id!)}
+              >
+                <title>{`${w.text} — click to ${w.off ? "put it back" : "hide it"}`}</title>
+              </path>
+            ) : null,
+          )}
         </g>
         {/* Wide see-through strokes over the map's lines, to click. */}
         <g fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
@@ -522,7 +572,7 @@ function EtchPreview({ etch, spec, onToggle }: { etch: Etch; spec: EtchSpec; onT
         </g>
       </svg>
       <div className="small muted etch-preview-help">
-        {hover ? `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.` : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red); click again to put it back."}
+        {hover ? `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.` : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red), or a name to hide it (shown grey); click again to put it back."}
         {view && (
           <button type="button" className="text-button" onClick={() => setView(null)}>
             See it all
