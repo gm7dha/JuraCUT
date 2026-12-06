@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
 import { gridToLatLon } from "../src/terrain/osGrid";
-import { ETCH_DEFAULTS, etchGround, haloOf, inHalo, labelBox, labelHalo, makeEtch, marchingSquares, type EtchSpec } from "../src/terrain/contourEtch";
+import { ETCH_DEFAULTS, etchGround, haloOf, inHalo, labelBox, labelHalo, makeEtch, marchingSquares, mainPoints, MAIN_VILLAGES, movedName, movedOffsets, type EtchSpec } from "../src/terrain/contourEtch";
 import { FONTS, textOutline } from "../src/geometry/text";
 import { pathPoints } from "../src/geometry/segments";
-import { etchQuery, mapTiles, mergeMaps, packMap, readEtchMap, unpackMap, MOST_TILES } from "../src/terrain/etchMap";
+import { etchQuery, mapTiles, mergeMaps, packMap, readEtchMap, unpackMap, MOST_TILES, type EtchMapPoint } from "../src/terrain/etchMap";
 import { dashes, etchItems, lineOutlines, offsetLine } from "../src/model/etchItems";
 import type { ReliefArea } from "../src/terrain/relief";
 
@@ -131,6 +131,83 @@ describe("contour etch", () => {
     // The same id comes back however the map's put together.
     const again = makeEtch(g, s, mergeMaps([m, m]), grid);
     expect(again.labels.find((l) => l.text === "Brodick")!.id).toBe(brodick.id);
+  });
+
+  it("moves a name where it's dragged, the lines broken round it there instead", () => {
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 10, frame: 0 };
+    const g = etchGround(grid, area, s);
+    const before = makeEtch(g, s, m, grid);
+    const corrie = before.labels.find((l) => l.text === "Corrie")!;
+    expect(corrie.home).toBeTruthy();
+    // Offsets round-trip through the preset-friendly list.
+    const list = movedName(undefined, corrie.id!, [12, -8]);
+    expect(movedOffsets(list).get(corrie.id!)).toEqual([12, -8]);
+    expect(movedName(list, corrie.id!, null)).toBeUndefined();
+    const after = makeEtch(g, { ...s, movedNames: list }, m, grid);
+    const moved = after.labels.find((l) => l.text === "Corrie")!;
+    expect(moved.moved).toBe(true);
+    expect(moved.at[0]).toBeCloseTo(corrie.home![0] + 12, 6);
+    expect(moved.at[1]).toBeCloseTo(corrie.home![1] - 8, 6);
+    // Lines stop round it where it is now, and come back where it was.
+    const now = labelHalo(moved)!;
+    const was = labelHalo(corrie)!;
+    const etched = (e: typeof after) => e.lines.filter((l) => l.layer !== "frame" && l.layer !== "mark").flatMap((l) => l.pts);
+    expect(etched(after).some((p) => inHalo(now, p))).toBe(false);
+    expect(etched(before).some((p) => inHalo(was, p))).toBe(false);
+    expect(etched(after).some((p) => inHalo(was, p))).toBe(true);
+    // No other name sits on it.
+    const b = labelBox(moved)!;
+    for (const l of after.labels) {
+      if (l === moved) continue;
+      const o = labelBox(l)!;
+      expect(o[0] < b[2] && o[2] > b[0] && o[1] < b[3] && o[3] > b[1], l.text).toBe(false);
+    }
+  });
+
+  it("keeps only the main hills and towns when asked", () => {
+    const pt = (o: Partial<EtchMapPoint>): EtchMapPoint => ({ kind: "peak", name: "x", at: [0, 0], ...o });
+    const hills = Array.from({ length: 10 }, (_, i) => pt({ name: `Hill ${i}`, ele: 100 + i * 50 }));
+    const famous = pt({ name: "Wee Famous", ele: 120, notable: true });
+    const town = pt({ kind: "place", place: "town", name: "Brodick" });
+    const villages = Array.from({ length: 11 }, (_, i) => pt({ kind: "place", place: "village", name: `V${i}` }));
+    const big = pt({ kind: "place", place: "village", name: "Big", population: 900 });
+    const known = pt({ kind: "place", place: "village", name: "Known", notable: true });
+    const hamlet = pt({ kind: "place", place: "hamlet", name: "Tiny", population: 40 });
+    const hut = pt({ kind: "hut", name: "Bothy" });
+    const all = [...hills, famous, town, ...villages, big, known, hamlet, hut];
+    const main = mainPoints(all, (p) => p.ele ?? 0);
+    // The six highest, and the famous little one.
+    expect(hills.filter((h) => main.has(h)).map((h) => h.name)).toEqual(["Hill 4", "Hill 5", "Hill 6", "Hill 7", "Hill 8", "Hill 9"]);
+    expect(main.has(famous)).toBe(true);
+    expect(main.has(town)).toBe(true);
+    // The big village first, then the well known one, then others up to eight.
+    expect(main.has(big) && main.has(known)).toBe(true);
+    expect([...main].filter((p) => p.place === "village").length).toBe(MAIN_VILLAGES);
+    expect(main.has(hamlet) || main.has(hut)).toBe(false);
+
+    // In the etch: hamlets and the unknown little hills go.
+    const m = readEtchMap(osm());
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 10, frame: 0 };
+    const g = etchGround(grid, area, s);
+    const every = makeEtch(g, s, m, grid).labels.map((l) => l.text);
+    const mainOnly = makeEtch(g, { ...s, mainOnly: true }, m, grid).labels.map((l) => l.text);
+    expect(every).toContain("Glen Sannox");
+    expect(mainOnly).not.toContain("Glen Sannox");
+    expect(mainOnly).toContain("Brodick");
+    expect(mainOnly).toContain("Corrie");
+    expect(mainOnly.some((t) => t.startsWith("Goat Fell"))).toBe(true);
+  });
+
+  it("reads which hills and towns are well known, and how many live there", () => {
+    const m = readEtchMap(`<osm><node id="1" lat="55.62" lon="-5.19"><tag k="natural" v="peak"/><tag k="name" v="Goat Fell"/><tag k="corbett" v="yes"/></node><node id="2" lat="55.58" lon="-5.14"><tag k="place" v="village"/><tag k="name" v="Brodick"/><tag k="population" v="1,200"/></node><node id="3" lat="55.6" lon="-5.2"><tag k="natural" v="peak"/><tag k="name" v="Wee Hill"/></node></osm>`);
+    expect(m.points.find((p) => p.name === "Goat Fell")!.notable).toBe(true);
+    expect(m.points.find((p) => p.name === "Wee Hill")!.notable).toBeUndefined();
+    expect(m.points.find((p) => p.name === "Brodick")!.population).toBe(1200);
+    const back = unpackMap(packMap(m, 1000), 2000)!;
+    // Kept in the browser with the same notes (places to the nearest metre).
+    const plain = (ps: EtchMapPoint[]) => ps.map(({ at: _at, ...p }) => p);
+    expect(plain(back.points)).toEqual(plain(m.points));
   });
 
   it("puts on what's ticked, leaves off what isn't, and what's picked off by hand", () => {

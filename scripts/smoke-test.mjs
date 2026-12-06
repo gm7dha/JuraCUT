@@ -431,8 +431,22 @@ try {
   await page.locator(".etch-preview path:has(title:text-matches('The String'))").first().dispatchEvent("click");
   await page.waitForSelector("text=1 picked off by hand");
   // A name clicked off: greyed in the preview, not put on the bed.
-  await page.locator(".etch-preview path:has(title:text-matches('Brodick'))").first().dispatchEvent("click");
+  {
+    const r = await page.locator(".etch-preview path:has(title:text-matches('Brodick'))").first().boundingBox();
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+  }
   await page.waitForSelector("text=2 picked off by hand");
+  // A name dragged to a new place.
+  {
+    const hit = page.locator(".etch-preview path:has(title:text-matches('Goat Fell'))").first();
+    const r = await hit.boundingBox();
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width / 2 + 20, r.y + r.height / 2 + 10, { steps: 5 });
+    await page.mouse.move(r.x + r.width / 2 + 40, r.y + r.height / 2 + 25, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForSelector("text=1 name moved by hand");
+  }
   await page.click("button:has-text('Put on the bed')");
   list = await items();
   for (const want of ["coast", "contours", "thick contours", "roads", "paths", "lochs and reservoirs", "frame", "Goat Fell 874", "Loch Tanna"])
