@@ -281,9 +281,10 @@
   as `src/library/brandLogo.ts` — great-britain.json's `logo`, as library designs are made without fetching). Two legs
   (side profile: front edge = the board's back face at `angle` from the table, a notch `board + clearance` wide square to
   the board at the toe with a `LIP` in front reaching `SEAT` up it, the board's bottom `LIFT` above the table; summit at
-  `SUPPORT` × height; the back a `RIDGE` mountain down to the shoulder; an arch underneath) and a brace (halving joints:
+  `SUPPORT` × height; the back straight down to the shoulder; an arch underneath) and a brace (halving joints:
   its slots up from the bottom, the legs' down from their shoulders, each half the `shoulder` height, `thickness − kerf`
-  wide; `SKYLINE` peaks between the legs ≤ the summits; logo under them, `logoPlace`); legs `SPREAD` × width apart, brace
+  wide; straight-topped, logo between the legs, `logoPlace`; v0.61.1 took the mountain ridge/skyline out at the owner's
+  request — keep it plain); legs `SPREAD` × width apart, brace
   ≤ width − 10. `standPlan` has the numbers. Angle 55–80 (steeper, tall fins tip it forward). Tests: tests/displayStand
   (notch square and the board's thickness wide, nothing but the lip in front of the board, hidden below/between it,
   joints line up, stands with fins); smoke puts one on the bed.
