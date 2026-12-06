@@ -15,7 +15,7 @@ import { ETCH_PRESETS_KEY } from "../model/presets";
 import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
 import { ETCH_DEFAULTS, etchGround, etchProblems, groundKey, makeEtch, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
-import { mapSummary, readEtchMap, type EtchMap } from "../terrain/etchMap";
+import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
 import type { ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
 import { useEtchMap } from "./etchMapFetch";
@@ -125,14 +125,23 @@ export function ContourEtchDialog() {
       return { ...s, dropped: d.size ? [...d] : undefined };
     });
 
-  const readFile = async (file: File) => {
-    try {
-      const m = readEtchMap(await file.text());
-      setFileMap({ key: areaKey, name: file.name, map: m });
-      useStore.getState().showToast(`Using ${file.name}: ${mapSummary(m)}.`, "success");
-    } catch (e) {
-      useStore.getState().showToast(e instanceof Error ? e.message : "That map file couldn't be read.", "error");
-    }
+  // One or more files (several small exports stitched together), added to any already chosen for this area.
+  const readFiles = async (files: File[], add: boolean) => {
+    const maps: EtchMap[] = [];
+    const names: string[] = [];
+    for (const file of files)
+      try {
+        maps.push(readEtchMap(await file.text()));
+        names.push(file.name);
+      } catch (e) {
+        useStore.getState().showToast(`${file.name}: ${e instanceof Error ? e.message : "it couldn't be read."}`, "error");
+      }
+    if (!maps.length) return;
+    const before = add && fileMap && fileMap.key === areaKey ? fileMap : null;
+    const m = mergeMaps(before ? [before.map, ...maps] : maps);
+    const name = before ? `${before.name}, ${names.join(", ")}` : names.join(", ");
+    setFileMap({ key: areaKey, name, map: m });
+    useStore.getState().showToast(`Using ${names.length === 1 ? names[0] : `${names.length} map files`}${before ? " as well" : ""}: ${mapSummary(m)}.`, "success");
   };
 
   const check = (k: Key, label: string, hint?: string) => (
@@ -160,6 +169,14 @@ export function ContourEtchDialog() {
       return (
         <p className="small muted">
           Using the map file {fileMap.name}: {mapSummary(fileMap.map)}.{" "}
+          <label className="text-button">
+            Add more files…
+            <input type="file" hidden multiple accept=".osm,.xml,application/xml,text/xml" aria-label="More OpenStreetMap files" onChange={(e) => {
+              const f = [...(e.target.files ?? [])];
+              e.target.value = "";
+              if (f.length) void readFiles(f, true);
+            }} />
+          </label>{" "}
           <button type="button" className="text-button" onClick={() => setFileMap(null)}>
             Fetch it instead
           </button>
@@ -237,9 +254,13 @@ export function ContourEtchDialog() {
           <details className="etch-file">
             <summary className="small">Use a map file instead…</summary>
             <p className="small muted">
-              On openstreetmap.org, zoom in until the scale bar shows 200 m (or at least 1 km), move to the area, press Export and save the .osm file it gives you — then choose it here. Export only takes small areas; for a whole island, the map is fetched for you.
+              On openstreetmap.org, zoom in until the scale bar shows 200 m (or at least 1 km), move to the area, press Export and save the .osm file it gives you — then choose it here. Export only takes small areas, so you can choose several files at once (or add more later) and they're joined together. Usually you don't need to: the map fetched for you already has everything OpenStreetMap holds, at full detail.
             </p>
-            <input type="file" accept=".osm,.xml,application/xml,text/xml" aria-label="OpenStreetMap file" onChange={(e) => e.target.files?.[0] && readFile(e.target.files[0])} />
+            <input type="file" accept=".osm,.xml,application/xml,text/xml" aria-label="OpenStreetMap file" multiple onChange={(e) => {
+                const f = [...(e.target.files ?? [])];
+                e.target.value = "";
+                if (f.length) void readFiles(f, false);
+              }} />
           </details>
 
           <div className="field-label">Size</div>
@@ -347,6 +368,11 @@ export function ContourEtchDialog() {
               <button type="button" className="text-button" onClick={() => set("dropped", undefined)}>
                 Put them all back
               </button>
+            </p>
+          )}
+          {etch && etch.namesLeftOut > 0 && (
+            <p className="small muted">
+              {etch.namesLeftOut} {etch.namesLeftOut === 1 ? "name has" : "names have"} no room without touching another — make the words smaller or the island bigger to fit more.
             </p>
           )}
           {etch?.warnings.map((w) => (

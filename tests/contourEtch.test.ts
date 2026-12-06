@@ -38,6 +38,10 @@ function osm(): string {
     way(7, [[111000, 210000], [112500, 210000], [112500, 211500], [111000, 211500]], {}, true),
     way(8, [[109000, 204000], [111000, 204500]], { waterway: "stream" }),
     way(9, [[106000, 205000], [106500, 205000]], { highway: "service" }),
+    // A hamlet drawn as an outline, a village named both as a dot and an outline, and a town as a relation.
+    way(10, [[105200, 209200], [105600, 209200], [105600, 209600], [105200, 209600]], { place: "hamlet", name: "Glen Sannox" }, true),
+    way(11, [[106800, 206800], [107200, 206800], [107200, 207200], [106800, 207200]], { place: "village", name: "Corrie" }, true),
+    way(12, [[113500, 204000], [114000, 204000], [114000, 204500], [113500, 204500]], {}, true),
   ];
   node(110000, 208000, { natural: "peak", name: "Goat Fell", ele: "500" });
   node(107000, 207000, { place: "village", name: "Corrie" });
@@ -45,6 +49,7 @@ function osm(): string {
   const rels = [
     `<relation id="1"><member type="way" ref="7" role="outer"/><tag k="type" v="multipolygon"/><tag k="natural" v="wood"/><tag k="name" v="Big Wood"/></relation>`,
     `<relation id="2"><member type="way" ref="4" role=""/><tag k="type" v="route"/><tag k="route" v="hiking"/></relation>`,
+    `<relation id="3"><member type="way" ref="12" role="outer"/><tag k="type" v="boundary"/><tag k="place" v="town"/><tag k="name" v="Lamlash"/></relation>`,
   ];
   return `<?xml version="1.0"?><osm version="0.6">${nodes.join("")}${ways.join("")}${rels.join("")}</osm>`;
 }
@@ -89,6 +94,23 @@ describe("contour etch", () => {
     // Places on the OS grid to within a metre.
     const peak = m.points.find((p) => p.kind === "peak")!;
     expect(Math.hypot(peak.at[0] - 110000, peak.at[1] - 208000)).toBeLessThan(1);
+  });
+
+  it("names places drawn as outlines too, once each", () => {
+    const m = readEtchMap(osm());
+    const names = m.points.map((p) => p.name).sort();
+    expect(names).toEqual(["Brodick", "Corrie", "Glen Sannox", "Goat Fell", "Lamlash"]);
+    const glen = m.points.find((p) => p.name === "Glen Sannox")!;
+    expect(glen.kind === "place" && glen.place).toBe("hamlet");
+    expect(Math.hypot(glen.at[0] - 105400, glen.at[1] - 209400)).toBeLessThan(150);
+    expect(m.points.find((p) => p.name === "Lamlash")!.place).toBe("town");
+    // Woods and hamlets are named unless turned off, and names come before the contour heights.
+    expect(ETCH_DEFAULTS.woodNames && ETCH_DEFAULTS.hamlets).toBe(true);
+    const s: EtchSpec = { ...ETCH_DEFAULTS, size: 200, interval: 10, frame: 0 };
+    const e = makeEtch(etchGround(grid, area, s), s, m, grid);
+    for (const n of ["Brodick", "Corrie", "Glen Sannox", "Big Wood"]) expect(e.labels.some((l) => l.text === n), n).toBe(true);
+    expect(e.labels.some((l) => l.text.startsWith("Goat Fell"))).toBe(true);
+    expect(e.namesLeftOut).toBeGreaterThanOrEqual(0);
   });
 
   it("puts on what's ticked, leaves off what isn't, and what's picked off by hand", () => {
