@@ -47,6 +47,8 @@ export interface StandSpec {
   /** The halving slots are drawn this much narrower (0 when Export's kerf does it). */
   kerf: number;
   logo: boolean;
+  /** How round the corners are (mm). */
+  round: number;
 }
 
 export const specOf = (v: Values): StandSpec => ({
@@ -58,6 +60,7 @@ export const specOf = (v: Values): StandSpec => ({
   clearance: n(v, "clearance"),
   kerf: n(v, "kerf"),
   logo: v.logo !== false,
+  round: Number.isFinite(Number(v.round)) ? Math.max(0, Number(v.round)) : 4,
 });
 
 /** Everything the pieces' shapes are worked out from. */
@@ -85,15 +88,60 @@ export function standPlan(s: StandSpec) {
   return { sin, cos, t, P, gap, front, support, summit, shoulder, run, ridgeEnd, braceAt, rear, toe, ear, spread, length, boardTop: LIFT + s.height * sin };
 }
 
-/** A closed outline of lines, with an arc wherever `arcs` marks the corner after which one starts (mid, to). */
-function outlineOf(pts: Pt[], arcs: Map<number, [Pt, Pt]> = new Map()): Outline {
+/**
+ * A closed outline of lines with rounded corners: `radii[i]` rounds the corner at `pts[i]` (0 = left sharp; the arc made
+ * smaller where the sides next to it are short, so it never takes more than 0.45 of either). `arcs` marks the sides that
+ * are arcs instead (from the corner at that index: mid, to); their ends are left sharp.
+ */
+export function outlineOf(pts: Pt[], arcs: Map<number, [Pt, Pt]> = new Map(), radii: number[] = []): Outline {
+  const count = pts.length;
+  type Corner = { from: Pt; mid: Pt | null; to: Pt };
+  const corners: Corner[] = pts.map((p, i) => {
+    const r0 = radii[i] ?? 0;
+    const prev = pts[(i - 1 + count) % count];
+    const next = pts[(i + 1) % count];
+    if (r0 <= 0 || arcs.has(i) || arcs.has((i - 1 + count) % count)) return { from: p, mid: null, to: p };
+    const [ax, ay] = [p[0] - prev[0], p[1] - prev[1]];
+    const [bx, by] = [next[0] - p[0], next[1] - p[1]];
+    const [la, lb] = [Math.hypot(ax, ay), Math.hypot(bx, by)];
+    if (la < 1e-9 || lb < 1e-9) return { from: p, mid: null, to: p };
+    const [ux, uy, vx, vy] = [ax / la, ay / la, bx / lb, by / lb];
+    const turn = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    if (Math.abs(turn) < 1e-3) return { from: p, mid: null, to: p };
+    const tan = Math.tan(Math.abs(turn) / 2);
+    const d = Math.min(r0 * tan, 0.45 * la, 0.45 * lb);
+    const r = d / tan;
+    const from: Pt = [r6(p[0] - ux * d), r6(p[1] - uy * d)];
+    const to: Pt = [r6(p[0] + vx * d), r6(p[1] + vy * d)];
+    // The centre is on the side the outline turns to.
+    const side = turn > 0 ? 1 : -1;
+    const centre: Pt = [from[0] - uy * r * side, from[1] + ux * r * side];
+    const [cx, cy] = [p[0] - centre[0], p[1] - centre[1]];
+    const cl = Math.hypot(cx, cy);
+    return { from, mid: [r6(centre[0] + (cx / cl) * r), r6(centre[1] + (cy / cl) * r)], to };
+  });
   const segments: Segment[] = [];
-  for (let i = 0; i < pts.length; i++) {
+  for (let i = 0; i < count; i++) {
+    const c = corners[i];
+    if (c.mid) segments.push({ kind: "arc", from: c.from, mid: c.mid, to: c.to });
     const arc = arcs.get(i);
-    const to = pts[(i + 1) % pts.length];
-    segments.push(arc ? { kind: "arc", from: pts[i], mid: arc[0], to: arc[1] } : { kind: "line", from: pts[i], to });
+    const end = corners[(i + 1) % count].from;
+    if (arc) segments.push({ kind: "arc", from: c.to, mid: arc[0], to: arc[1] });
+    else if (Math.hypot(end[0] - c.to[0], end[1] - c.to[1]) > 1e-9) segments.push({ kind: "line", from: c.to, to: end });
   }
   return { segments, closed: true };
+}
+
+/** How much each corner of the leg (with its arch, as `make` lays it out) is rounded, for a rounding of `r`. */
+export function legRadii(r: number): number[] {
+  // toe, lip front top, lip back top, notch (2, left square so the board sits snug), summit, shoulder, the slot (4,
+  // square for the brace), heel top, heel bottom, the arch's ends.
+  return [Math.min(r, 2), Math.min(r, 1.5), Math.min(r, 1), 0, 0, 2 * r, r, 0, 0, 0, 0, r, Math.min(r, 2), 0, 0];
+}
+
+/** The same for the brace: its bottom corners a little, its top corners more; the slots and the arch's ends square. */
+export function braceRadii(r: number): number[] {
+  return [Math.min(r, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Math.min(r, 2), 1.5 * r, 1.5 * r];
 }
 
 /** The leg's outline (anticlockwise from its toe on the table). */
@@ -206,6 +254,7 @@ export const displayStand: LibraryDesign = {
     { key: "angle", label: "Lean (degrees from the table)", kind: "count", default: 70, min: 55, max: 80, help: "90 would be upright. 70 (leaning back 20°) suits a shelf or table; 60 shows it more from above. Much steeper than 75 and island slices with tall fins lean forward enough to tip." },
     { key: "thickness", label: "Stand thickness", kind: "number", unit: "mm", default: m.thickness || 6, min: 2, max: 12, help: "The sheet you cut the stand from. Measure it: 6 mm plywood is often 5.8–6.2 mm." },
     { key: "clearance", label: "Room round the board", kind: "number", unit: "mm", default: 0.5, min: 0, max: 3, help: "The notch is this much wider than the board, so it drops in easily." },
+    { key: "round", label: "Round the corners", kind: "number", unit: "mm", default: 4, min: 0, max: 10, help: "How round the stand\u2019s corners are (the top of each leg twice as round, the little lip at the toe less). 0 leaves them square. The notch and the joints always stay square." },
     { key: "logo", label: "Coast & Contour logo", kind: "toggle", default: true, help: "Engraved on the brace, between the legs." },
     { key: "kerf", label: "Slot allowance", kind: "number", unit: "mm", default: 0, min: 0, max: 1, help: "The joints' slots are drawn this much narrower so they fit snugly. Leave at 0 if you tick “Allow for the kerf” when you export." },
   ],
@@ -219,11 +268,11 @@ export const displayStand: LibraryDesign = {
     const heelIdx = legPts.length - 1;
     legPts.splice(heelIdx + 1, 0, [a0, 0], [a1, 0]);
     const legArcs = archAt(legPts, [a0, 0], [a1, 0], ARCH);
-    const legs = [1, 2].map((k) => makeShape(take(ids), `Stand leg ${k}`, [outlineOf(legPts, legArcs)]));
+    const legs = [1, 2].map((k) => makeShape(take(ids), `Stand leg ${k}`, [outlineOf(legPts, legArcs, legRadii(s.round))]));
     const brace = braceOutline(s);
     const braceArcs = archAt(brace.pts, [brace.arch[0], 0], [brace.arch[1], 0], ARCH);
     const group = take(ids);
-    const braceItem: Item = { ...makeShape(take(ids), "Stand brace", [outlineOf(brace.pts, braceArcs)]), group };
+    const braceItem: Item = { ...makeShape(take(ids), "Stand brace", [outlineOf(brace.pts, braceArcs, braceRadii(s.round))]), group };
     const pieces: Item[][] = [[legs[0]], [legs[1]]];
     const notes = [
       "3 pieces: two legs and the brace. Stand the legs on their edges, slide the brace down over them (its slots onto theirs), then sit the board's bottom edge in the notches at the legs' toes and lean it back.",
