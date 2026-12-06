@@ -216,7 +216,7 @@ describe("JuraCAD's laser designs, all of them", () => {
 describe("library window", () => {
   it("lists every design under a heading, in order", () => {
     const groups = groupDesigns();
-    expect(groups.map((g) => g.group)).toEqual(["Boxes and stands", "Signs and stamps", "Home", "Workshop", "Toys and gifts", "Garden", "Desk"]);
+    expect(groups.map((g) => g.group)).toEqual(["Boxes and stands", "Signs and stamps", "Home", "Workshop", "Toys and gifts", "Garden", "Desk", "Display stands"]);
     expect(groups.flatMap((g) => g.designs).length).toBe(LIBRARY.length);
     expect(LIBRARY.every((d) => d.icon.startsWith("<"))).toBe(true);
   });

@@ -234,6 +234,18 @@ try {
   await page.evaluate(() => window.juracutStore.getState().undo());
   list = await items();
   expect(list.length === 8, "the bird box undone");
+  // The display stand (its own section): two legs and a brace cut, the logo engraved; then undone.
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "display stand");
+  await page.click(".library-card:has-text('Display stand')");
+  await page.waitForSelector(".library-preview path");
+  await page.click("button:has-text('Put on the bed')");
+  list = await items();
+  const stand = list.filter((i) => i.name.startsWith("Stand "));
+  expect(stand.filter((i) => i.op === "cut").length === 3 && stand.filter((i) => i.op === "engrave").length === 1, `a display stand: 3 pieces and the logo (got ${stand.length})`);
+  await page.evaluate(() => window.juracutStore.getState().undo());
+  list = await items();
+  expect(list.length === 8, "the display stand undone");
 
   step = "the library's Maps section is locked until the password is given";
   await page.click(".tool-button:has-text('Library')");

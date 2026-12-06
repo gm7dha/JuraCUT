@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.60 — Heights in full detail for every island
+## v0.61 — A display stand for island slices and contour etches
+
+- A new section in the Library, **Display stands**, with a **Display stand** for Coast & Contour's island slices and
+  contour etches. Three pieces slot together, no glue: two legs and a brace, cut from your 6 mm sheet.
+- It stands out of sight behind the board. The board leans back on the legs, its bottom edge sitting in a notch at
+  their toes; from the front only two small lips (the sheet's thickness wide, about 13 mm tall) show under the board.
+- Each leg's back is cut as a mountain ridge, rising to a summit where it meets the board. The brace across them has a
+  skyline of peaks on top and the Coast & Contour logo engraved underneath, seen from behind and from the sides.
+- It leans the board back at 70° from the table by default (20° back from upright), which suits a shelf or table; shop display easels are often 60°, and you can
+  choose anything from 55° to 80°. Type the board's width, height and thickness and everything is sized from them. The mountains and the
+  logo can each be turned off.
+
+## v0.60 — Heights in full detail for every island · commit `20d3c66`
 
 - Island in slices, Island relief and Contour etch now read the height data at its full detail: a height every ~21 m
   for every island in the list (Shetland, the biggest, every ~40 m). Before, bigger islands were read more coarsely —
