@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.57.1 — Contour etch: names sit naturally among the lines
+## v0.57.2 — Contour etch: more names
+
+- Woods and hamlets are now named unless you turn them off.
+- Towns, villages, hamlets and hills that OpenStreetMap draws as an outline rather than a dot are named too (in the
+  middle of the outline). The map is fetched again once to pick these up.
+- Names now get their room first, and the heights along the contours fit in round them.
+- If some names still don't fit without touching each other, the window says how many, so you know to make the words
+  smaller or the island bigger.
+- You can choose several map files at once, or add more later, and they're joined together.
+
+## v0.57.1 — Contour etch: names sit naturally among the lines · commit `8ff072e`
 
 - The lines now stop a little way short of each letter, following the shape of the words, instead of leaving a
   rectangular gap round them. A height reads as part of its contour line, and lines passing close by curve round it.

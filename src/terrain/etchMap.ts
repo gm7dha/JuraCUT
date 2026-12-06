@@ -263,6 +263,31 @@ export function readEtchMap(text: string): EtchMap {
       map.areas.push({ id: `r${id}${k ? `.${k}` : ""}`, ...area, ...(tags.name ? { name: tags.name } : {}), rings: [outer, ...holes] });
     });
   }
+  // Towns, villages and hills drawn as an outline rather than a dot: named in the middle (unless a dot of the same name is near).
+  const middleOf = (r: XY[]): XY => {
+    let [x, y] = [0, 0];
+    for (const p of r) {
+      x += p[0];
+      y += p[1];
+    }
+    return [x / r.length, y / r.length];
+  };
+  const asAreas: { at: XY; tags: Tags }[] = [];
+  const named = (t: Tags) => !!t.name && (PLACES.has(t.place ?? "") || t.natural === "peak" || t.natural === "hill");
+  for (const [, { refs, tags }] of ways) {
+    if (!named(tags) || lineKind(tags) || areaKind(tags)) continue;
+    const pts = pointsOf(refs);
+    if (pts.length >= 3) asAreas.push({ at: middleOf(pts), tags });
+  }
+  for (const { members, tags } of relations) {
+    if (!named(tags)) continue;
+    const pts = members.filter((x) => x.type === "way" && x.role !== "inner").flatMap((x) => pointsOf(ways.get(x.ref)?.refs ?? []));
+    const centre = members.find((x) => x.type === "node" && (x.role === "label" || x.role === "admin_centre"));
+    const at = centre ? nodes.get(centre.ref) : pts.length >= 3 ? middleOf(pts) : undefined;
+    if (at) asAreas.push({ at, tags });
+  }
+  for (const a of asAreas)
+    if (!tagged.some((t) => t.tags.name === a.tags.name && Math.hypot(t.at[0] - a.at[0], t.at[1] - a.at[1]) < 3000)) tagged.push(a);
   for (const { at, tags } of tagged) {
     if (!tags.name) continue;
     if (tags.natural === "peak" || tags.natural === "hill" || tags.natural === "volcano") {
@@ -301,6 +326,8 @@ export function etchQuery(sw: GridPoint, width: number, height: number, building
     `relation["type"="multipolygon"]["landuse"~"^(reservoir|forest)$"](${box});`,
     `node["natural"~"^(peak|hill|volcano)$"]["name"](${box});`,
     `node["place"~"^(city|town|village|hamlet|farm|isolated_dwelling|locality)$"]["name"](${box});`,
+    `way["place"~"^(city|town|village|hamlet|farm|isolated_dwelling|locality)$"]["name"](${box});`,
+    `relation["place"~"^(city|town|village|hamlet)$"]["name"](${box});`,
     `node["tourism"~"^(alpine_hut|wilderness_hut)$"]["name"](${box});`,
   ];
   if (buildings) parts.push(`way["building"](${box});`);

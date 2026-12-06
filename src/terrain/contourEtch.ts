@@ -120,9 +120,9 @@ export const ETCH_DEFAULTS: EtchSpec = {
   summitMarks: true,
   towns: true,
   villages: true,
-  hamlets: false,
+  hamlets: true,
   waterNames: true,
-  woodNames: false,
+  woodNames: true,
   huts: false,
   labelSize: 2.2,
   labelFont: "inter-regular",
@@ -190,6 +190,8 @@ export interface Etch {
   pickedOff: number;
   /** Their lines (not etched), so the window can show them faintly and put them back. */
   pickedOffLines: EtchLine[];
+  /** Names that had no room without touching others. */
+  namesLeftOut: number;
   warnings: string[];
 }
 
@@ -331,6 +333,8 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
   // Contour heights along the thick lines.
   if (s.contourLabels && s.index > 0) labels.push(...contourLabels(lines.filter((l) => l.layer === "index"), s));
   const placed = placeLabels(labels, s, ground);
+  const namesWanted = labels.filter((l) => l.layer !== "contour").length;
+  const namesLeftOut = namesWanted - placed.filter((l) => l.layer !== "contour").length;
   for (const l of placed) count(l.layer);
   if (s.summitMarks) for (const l of placed) if (l.layer === "peak" && l.mark) lines.push({ pts: summitMark(l.mark), closed: true, layer: "mark", weight: 1 });
   const out = s.knockout ? knockOut(lines, placed) : lines;
@@ -347,6 +351,7 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
     counts,
     pickedOff,
     pickedOffLines: ghosts,
+    namesLeftOut,
     warnings,
   };
 }
@@ -484,7 +489,7 @@ function contourLabels(index: EtchLine[], s: EtchSpec): Placing[] {
       const r = (angle * Math.PI) / 180;
       // Centred on the line: the baseline half a capital below it.
       const anchor: Pt = [at.p[0] + Math.sin(r) * size * 0.5, at.p[1] - Math.cos(r) * size * 0.5];
-      out.push({ text, at: anchor, angle, size, font: s.labelFont, layer: "contour", rank: 40 });
+      out.push({ text, at: anchor, angle, size, font: s.labelFont, layer: "contour", rank: 5 });
     }
   }
   return out;

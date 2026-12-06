@@ -45,7 +45,8 @@ export function useEtchMap(box: { sw: GridPoint; width: number; height: number }
     const stop = new AbortController();
     let live = true;
     (async () => {
-      const tileKey = (k: string) => `${k}${buildings ? "|b" : ""}`;
+      // "v2": tiles kept before names drawn as areas were asked for are fetched again.
+      const tileKey = (k: string) => `v2:${k}${buildings ? "|b" : ""}`;
       const have = new Map<string, EtchMap>();
       for (const t of tiles) {
         const m = tilesNow.get(tileKey(t.key));
