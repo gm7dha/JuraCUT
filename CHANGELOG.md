@@ -6,6 +6,10 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.62 — A snugger window in a puzzle base
+
+- From JuraCAD, a puzzle base's window is now cut to the puzzle with its pieces pushed together (as they settle on a stand), with 0.2 mm room each side, so no gap is left at the top.
+
 ## v0.61.2 — Rounded corners on the display stand
 
 - The display stand's corners are now rounded: the top of each leg most, the heel and the brace's top corners less,
