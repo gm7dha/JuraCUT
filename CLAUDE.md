@@ -149,7 +149,12 @@
   names first (contour heights rank 5), `Etch.namesLeftOut`; places/peaks drawn as ways or relations named at their
   middle (a relation's label node first; skipped near a dot of the same name; tile keys "v2:"); several map files merged
   (`readFiles`, "Add more files…"); woodNames/hamlets on by default (v0.57.2); summit marks, `knockOut` (lines broken within `haloOf` of the letters — `labelHalo`: a mask in the label's turned
-  frame, letters filled + the gaps between them across the capitals' middle, grown by EDT; `inHalo` — never a box; v0.57.1); `dropped` way ids → `pickedOffLines`). `Relief.origin` maps OS m to
+  frame, letters filled + the gaps between them across the capitals' middle, grown by EDT; `inHalo` — never a box; v0.57.1;
+  every layer but summit marks and the frame, the coast too, v0.58); names hidden by hand (v0.58): every label has an `id`
+  (points `p:kind:name:e/100:n/100`, area names `a:<area id>`, heights `h:text:x:y` in board mm), `EtchSpec.hiddenNames`
+  (preset optional key, reset with `dropped` on a new area) → placed as usual (nothing moves) but returned as
+  `Etch.hiddenLabels` (not etched, not knocked out, counted in `pickedOff`); the preview draws them `HIDDEN_NAME` grey with
+  a see-through box over every name to click; `dropped` way ids → `pickedOffLines`). `Relief.origin` maps OS m to
   board mm. `src/model/etchItems.ts` (`lineOutlines`: weight → parallel lines `LINE_GAP` apart, dashes, rail ticks;
   `etchItems` → one group: a scored shape per layer named "<island> — roads" etc., TextItems engraved or scored, frame +
   scale bar + name). App: `src/app/mapKeep.ts` (IndexedDB "juracut.etchMaps"), `src/app/etchMapFetch.ts` (`useEtchMap`:

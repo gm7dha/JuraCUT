@@ -80,6 +80,8 @@ export interface EtchSpec {
   scaleBar: boolean;
   /** Ways (roads, paths, rivers…) picked off by hand: their map ids. */
   dropped?: string[];
+  /** Names hidden by hand (EtchLabel ids). */
+  hiddenNames?: string[];
 }
 
 export const ETCH_DEFAULTS: EtchSpec = {
@@ -171,6 +173,8 @@ export interface EtchLabel {
   size: number;
   font: FontId;
   layer: LabelLayer;
+  /** Which name it is, to hide it by hand (`EtchSpec.hiddenNames`): the same name in the same place keeps it. */
+  id?: string;
 }
 
 export interface Etch {
@@ -190,6 +194,8 @@ export interface Etch {
   pickedOff: number;
   /** Their lines (not etched), so the window can show them faintly and put them back. */
   pickedOffLines: EtchLine[];
+  /** Names hidden by hand: shown greyed in the preview (to click back), never etched. */
+  hiddenLabels: EtchLabel[];
   /** Names that had no room without touching others. */
   namesLeftOut: number;
   warnings: string[];
@@ -332,9 +338,13 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
   }
   // Contour heights along the thick lines.
   if (s.contourLabels && s.index > 0) labels.push(...contourLabels(lines.filter((l) => l.layer === "index"), s));
-  const placed = placeLabels(labels, s, ground);
+  // Hidden names keep their place (so nothing else moves when one is clicked off), but aren't etched.
+  const hidden = new Set(s.hiddenNames ?? []);
+  const allPlaced = placeLabels(labels, s, ground);
+  const placed = allPlaced.filter((l) => !(l.id && hidden.has(l.id)));
+  const hiddenLabels = allPlaced.filter((l) => l.id && hidden.has(l.id)).map(({ mark: _mark, box: _box, tries: _tries, rank: _rank, ...l }) => l);
   const namesWanted = labels.filter((l) => l.layer !== "contour").length;
-  const namesLeftOut = namesWanted - placed.filter((l) => l.layer !== "contour").length;
+  const namesLeftOut = namesWanted - allPlaced.filter((l) => l.layer !== "contour").length;
   for (const l of placed) count(l.layer);
   if (s.summitMarks) for (const l of placed) if (l.layer === "peak" && l.mark) lines.push({ pts: summitMark(l.mark), closed: true, layer: "mark", weight: 1 });
   const out = s.knockout ? knockOut(lines, placed) : lines;
@@ -342,15 +352,16 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
     width: relief.width,
     height: relief.height,
     lines: out,
-    labels: placed.map(({ mark: _mark, box: _box, ...l }) => l),
+    labels: placed.map(({ mark: _mark, box: _box, tries: _tries, rank: _rank, ...l }) => l),
     islands: relief.islands,
     highest: relief.highest,
     scale: k,
     coastFrom: relief.coastFrom,
     frame: relief.frame,
     counts,
-    pickedOff,
+    pickedOff: pickedOff + hiddenLabels.length,
     pickedOffLines: ghosts,
+    hiddenLabels,
     namesLeftOut,
     warnings,
   };
@@ -415,6 +426,7 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
   const out: Placing[] = [];
   const z = s.labelSize;
   for (const p of map.points) {
+    const id = `p:${p.kind}:${p.name}:${Math.round(p.at[0] / 100)}:${Math.round(p.at[1] / 100)}`;
     const at = toBoard(p.at);
     if (!onLand(at)) continue;
     if (p.kind === "peak") {
@@ -436,6 +448,7 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
         size,
         font: s.labelFont,
         layer: "peak",
+        id,
         rank: 100 + ele / 10,
         mark: at,
       });
@@ -444,10 +457,10 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
       const small = p.place === "hamlet" || p.place === "farm" || p.place === "locality";
       if (big ? !s.towns : small ? !s.hamlets : !s.villages) continue;
       const size = big ? z * 1.35 : small ? z * 0.8 : z;
-      out.push({ text: p.name, at: [at[0], at[1] - size / 2], angle: 0, size, font: big ? boldOf(s.labelFont) : s.labelFont, layer: "place", rank: big ? 200 : small ? 20 : 120 });
+      out.push({ text: p.name, at: [at[0], at[1] - size / 2], angle: 0, size, font: big ? boldOf(s.labelFont) : s.labelFont, layer: "place", id, rank: big ? 200 : small ? 20 : 120 });
     } else if (p.kind === "hut" && s.huts) {
       const size = z * 0.75;
-      out.push({ text: p.name, at: [at[0], at[1] - size / 2], angle: 0, size, font: s.labelFont, layer: "hut", rank: 10 });
+      out.push({ text: p.name, at: [at[0], at[1] - size / 2], angle: 0, size, font: s.labelFont, layer: "hut", id, rank: 10 });
     }
   }
   for (const a of map.areas) {
@@ -463,7 +476,7 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
     const [x0, , x1] = boxOf(ring);
     const font: FontId = water ? "lora-regular" : s.labelFont;
     if (width(a.name, size, font) > (x1 - x0) * 1.3) continue;
-    out.push({ text: a.name, at: [c[0], c[1] - size / 2], angle: 0, size, font, layer: water ? "water" : "wood", rank: water ? 60 + Math.min(40, area(ring) / 50) : 30 });
+    out.push({ text: a.name, at: [c[0], c[1] - size / 2], angle: 0, size, font, layer: water ? "water" : "wood", id: `a:${a.id}`, rank: water ? 60 + Math.min(40, area(ring) / 50) : 30 });
   }
   void relief;
   return out;
@@ -489,7 +502,7 @@ function contourLabels(index: EtchLine[], s: EtchSpec): Placing[] {
       const r = (angle * Math.PI) / 180;
       // Centred on the line: the baseline half a capital below it.
       const anchor: Pt = [at.p[0] + Math.sin(r) * size * 0.5, at.p[1] - Math.cos(r) * size * 0.5];
-      out.push({ text, at: anchor, angle, size, font: s.labelFont, layer: "contour", rank: 5 });
+      out.push({ text, at: anchor, angle, size, font: s.labelFont, layer: "contour", id: `h:${text}:${Math.round(at.p[0])}:${Math.round(at.p[1])}`, rank: 5 });
     }
   }
   return out;
@@ -670,13 +683,15 @@ export function inHalo(h: LabelHalo, p: Pt): boolean {
   return i >= 0 && j >= 0 && i < h.nx && j < h.ny && h.mask[j * h.nx + i] === 1;
 }
 
-/** Lines broken where they'd run under a label, following the letters' shape (the coast and frame are left whole). */
+/** Lines broken where they'd run under a label, following the letters' shape (summit marks and the frame are left whole). */
 function knockOut(lines: EtchLine[], labels: Placing[]): EtchLine[] {
   const halos = labels.map(labelHalo).filter((h): h is LabelHalo => h !== null);
   if (!halos.length) return lines;
   const out: EtchLine[] = [];
   for (const l of lines) {
-    if (l.layer === "coast" || l.layer === "mark" || l.layer === "frame") {
+    // Every line stops round a name, the coast too (a village by the shore stays readable); only summit marks and
+    // the frame are left whole.
+    if (l.layer === "mark" || l.layer === "frame") {
       out.push(l);
       continue;
     }

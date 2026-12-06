@@ -6,7 +6,15 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.57.3 — Map details actually arrive
+## v0.58 — Contour etch: click a name to hide it
+
+- Click any name or height in the preview to hide it. It stays there greyed out, so you can click it again to bring it
+  back, and nothing else moves. Hidden names aren't put on the bed, and the lines run through where they were.
+- "Put them all back" brings back hidden names as well as lines you've picked off, and presets remember both.
+- Names keep a clear gap round their letters, as the heights do, and now the coastline breaks round them too, so a
+  village by the shore stays easy to read.
+
+## v0.57.3 — Map details actually arrive · commit `fca3418`
 
 - One of OpenStreetMap's map servers had started answering every question with an error page, and JuraCUT read that
   as "nothing here" — so Contour etch got no roads, paths or names at all, and the island windows could say there was

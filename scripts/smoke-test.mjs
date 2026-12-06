@@ -430,10 +430,14 @@ try {
   // The minor road picked off in the preview (its click target), then counted.
   await page.locator(".etch-preview path:has(title:text-matches('The String'))").first().dispatchEvent("click");
   await page.waitForSelector("text=1 picked off by hand");
+  // A name clicked off: greyed in the preview, not put on the bed.
+  await page.locator(".etch-preview path:has(title:text-matches('Brodick'))").first().dispatchEvent("click");
+  await page.waitForSelector("text=2 picked off by hand");
   await page.click("button:has-text('Put on the bed')");
   list = await items();
-  for (const want of ["coast", "contours", "thick contours", "roads", "paths", "lochs and reservoirs", "frame", "Goat Fell 874", "Brodick", "Loch Tanna"])
+  for (const want of ["coast", "contours", "thick contours", "roads", "paths", "lochs and reservoirs", "frame", "Goat Fell 874", "Loch Tanna"])
     expect(list.some((i) => i.name === `Isle of Arran — ${want}`), `the etch has its ${want}`);
+  expect(!list.some((i) => i.name === "Isle of Arran — Brodick"), "the hidden name isn't on the bed");
   expect(list.some((i) => / — height \d+ m$/.test(i.name)), "heights along the thick contours");
   {
     const roads = await page.evaluate(() => window.juracutStore.getState().history.present.items.find((i) => i.name === "Isle of Arran — roads"));
