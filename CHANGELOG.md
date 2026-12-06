@@ -6,7 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.57 — Contour etch: a map of an island to etch onto wood
+## v0.57.1 — Contour etch: names sit naturally among the lines
+
+- The lines now stop a little way short of each letter, following the shape of the words, instead of leaving a
+  rectangular gap round them. A height reads as part of its contour line, and lines passing close by curve round it.
+
+## v0.57 — Contour etch: a map of an island to etch onto wood · commit `89cf1da`
 
 - A new Maps tool, "Contour etch", draws an island as lines to score onto wood with the laser: the coast, a contour every
   20 m (or 10, 25, 50…) with a thicker one every 100 m, and the heights written along the thick ones.

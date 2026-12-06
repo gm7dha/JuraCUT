@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
 import { gridToLatLon } from "../src/terrain/osGrid";
-import { ETCH_DEFAULTS, etchGround, labelBox, makeEtch, marchingSquares, type EtchSpec } from "../src/terrain/contourEtch";
+import { ETCH_DEFAULTS, etchGround, haloOf, inHalo, labelBox, labelHalo, makeEtch, marchingSquares, type EtchSpec } from "../src/terrain/contourEtch";
+import { FONTS, textOutline } from "../src/geometry/text";
+import { pathPoints } from "../src/geometry/segments";
 import { etchQuery, mapTiles, mergeMaps, packMap, readEtchMap, unpackMap, MOST_TILES } from "../src/terrain/etchMap";
 import { dashes, etchItems, lineOutlines, offsetLine } from "../src/model/etchItems";
 import type { ReliefArea } from "../src/terrain/relief";
@@ -131,10 +133,36 @@ describe("contour etch", () => {
     const ground = etchGround(grid, area, s);
     const e = makeEtch(ground, s, m, grid);
     const label = e.labels.find((l) => l.text === "Brodick")!;
+    const h = labelHalo(label)!;
+    const letters = textOutline(FONTS[label.font], label.text, label.size, "centre").loops.map((lp) => pathPoints(lp, true));
+    const r = (label.angle * Math.PI) / 180;
+    // Distance from a board point to the nearest letter edge.
+    const toLetters = (p: [number, number]) => {
+      const dx = p[0] - label.at[0];
+      const dy = p[1] - label.at[1];
+      const q = [dx * Math.cos(r) + dy * Math.sin(r), -dx * Math.sin(r) + dy * Math.cos(r)];
+      let best = Infinity;
+      for (const lp of letters)
+        for (let i = 0; i < lp.length; i++) {
+          const a = lp[i];
+          const b = lp[(i + 1) % lp.length];
+          const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+          const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / (ex * ex + ey * ey || 1)));
+          best = Math.min(best, Math.hypot(q[0] - a[0] - t * ex, q[1] - a[1] - t * ey));
+        }
+      return best;
+    };
+    let nearBox = 0;
     const b = labelBox(label)!;
     for (const l of e.lines)
       if (l.layer !== "coast")
-        for (const p of l.pts) expect(p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3], l.layer).toBe(false);
+        for (const p of l.pts) {
+          expect(inHalo(h, p), l.layer).toBe(false);
+          expect(toLetters(p) > haloOf(label.size) * 0.8, l.layer).toBe(true);
+          if (p[0] > b[0] - 0.3 && p[0] < b[2] + 0.3 && p[1] > b[1] - 0.3 && p[1] < b[3] + 0.3) nearBox++;
+        }
+    // The gap follows the letters: lines may come closer than the old box allowed.
+    expect(nearBox).toBeGreaterThan(0);
   });
 
   it("puts it on the bed as scored lines and engraved names, thick lines doubled and dashes cut", () => {
