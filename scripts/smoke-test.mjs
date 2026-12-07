@@ -189,7 +189,12 @@ try {
   expect(list.slice(4).map((i) => i.op).sort().join() === "cut,engrave,score", "cut, score and engrave shapes came back");
 
   step = "save a .juracut file and open it";
-  const [saved] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
+  // Saving asks for the file's name first (this browser has no Save window of its own here).
+  await page.keyboard.press("Control+s");
+  await page.waitForSelector(".modal[aria-label='Save'] input[aria-label='File name']");
+  await page.fill(".modal[aria-label='Save'] input[aria-label='File name']", "Smoke test design");
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click(".modal[aria-label='Save'] button:has-text('Save')")]);
+  expect(saved.suggestedFilename() === "Smoke test design.juracut", `saved under the name typed (${saved.suggestedFilename()})`);
   const savedText = await readFile(await saved.path(), "utf8");
   expect(JSON.parse(savedText).items.length === 7, "7 shapes in the saved file");
   page.once("dialog", (d) => d.accept());

@@ -2,16 +2,18 @@
  * Saving and opening .juracut files on the user's computer, and bringing
  * SVG and DXF drawings in.
  *
- * In Chrome and Edge this uses the browser's real Save / Open windows, and
- * after the first save, Save writes straight back to the same file. Other
- * browsers (Safari, Firefox) save by downloading and open with the normal
- * file picker.
+ * In Chrome and Edge this uses the browser's real Save / Open windows: Save always
+ * shows the Save window (as JuraPDF does), starting at the file last saved or
+ * opened, so saving over it is one click and saving a new copy is just as easy.
+ * Other browsers (Safari, Firefox) ask for a name in JuraCUT's own Save window
+ * (SaveNameDialog.tsx), then download it, and open with the normal file picker.
  */
 import { beforeOtherDesign } from "./recentApp";
 import { FILE_EXTENSION, FILE_MIME, nameFromFileName, readDocumentFile, serializeDocument } from "../model/document";
 import { IMPORT_ACCEPT, importDrawing, isImportFile, isPictureFile } from "../model/importFile";
 import { useStore } from "../model/store";
 import { downloadFile, safeFileName } from "./download";
+import { askFileName } from "./SaveNameDialog";
 
 // The File System Access API isn't in TypeScript's built-in types yet.
 interface WritableFile {
@@ -28,6 +30,8 @@ interface PickerOptions {
   types?: { description: string; accept: Record<string, string[]> }[];
   excludeAcceptAllOption?: boolean;
   multiple?: boolean;
+  /** Where the window starts: the folder of this file. */
+  startIn?: FileHandle;
 }
 type PickerWindow = Window & {
   showSaveFilePicker?: (o: PickerOptions) => Promise<FileHandle>;
@@ -73,28 +77,34 @@ let currentHandle: FileHandle | null = null;
 
 const isCancel = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
-/** Save the design. `saveAs` always asks where; otherwise the same file is reused when possible. */
-export async function saveToFile(saveAs = false): Promise<void> {
-  const doc = useStore.getState().history.present;
+/**
+ * Save the design: the Save window every time, starting with the file last saved or opened (its name and folder),
+ * so it can be saved over or saved as a new file. (`saveAs` is kept for callers; Save and Save as now do the same.)
+ */
+export async function saveToFile(_saveAs = false): Promise<void> {
+  const s = useStore.getState();
+  const doc = s.history.present;
   const text = serializeDocument(doc);
-  const suggested = `${safeFileName(doc.name, "JuraCUT design")}${FILE_EXTENSION}`;
+  const suggested = s.fileName ?? `${safeFileName(doc.name, "JuraCUT design")}${FILE_EXTENSION}`;
   const w = window as PickerWindow;
   try {
     if (w.showSaveFilePicker) {
-      if (!currentHandle || saveAs) currentHandle = await w.showSaveFilePicker({ suggestedName: suggested, types: FILE_TYPES });
-      const out = await currentHandle.createWritable();
+      const chosen = await w.showSaveFilePicker({ suggestedName: currentHandle?.name ?? suggested, types: FILE_TYPES, ...(currentHandle ? { startIn: currentHandle } : {}) });
+      const out = await chosen.createWritable();
       await out.write(new Blob([text], { type: FILE_MIME }));
       await out.close();
-      useStore.getState().markSaved(currentHandle.name);
-      useStore.getState().showToast(`Saved ${currentHandle.name}`, "success");
+      currentHandle = chosen;
+      useStore.getState().markSaved(chosen.name);
+      useStore.getState().showToast(`Saved ${chosen.name}`, "success");
       return;
     }
-    downloadFile(new Blob([text], { type: FILE_MIME }), suggested);
-    useStore.getState().markSaved(suggested);
-    useStore.getState().showToast(`Saved ${suggested} to your Downloads folder`, "success");
+    const name = await askFileName(suggested, FILE_EXTENSION);
+    if (!name) return;
+    downloadFile(new Blob([text], { type: FILE_MIME }), name);
+    useStore.getState().markSaved(name);
+    useStore.getState().showToast(`Saved ${name} to your Downloads folder`, "success");
   } catch (e) {
     if (isCancel(e)) return;
-    currentHandle = null;
     useStore.getState().showToast(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`, "error");
   }
 }

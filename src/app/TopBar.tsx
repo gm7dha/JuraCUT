@@ -110,7 +110,7 @@ export function TopBar() {
       <button
         className="text-button"
         onClick={() => void saveToFile()}
-        title={`Save to a .juracut file on your computer (${shortcut(platform, "S")}). ${shortcut(platform, "S", { shift: true })} saves a copy under a new name.`}
+        title={`Save to a .juracut file on your computer (${shortcut(platform, "S")}): choose the name and folder, or save over the file you had`}
       >
         <Icons.Save size={18} /> <span className="button-label">Save</span>
       </button>
