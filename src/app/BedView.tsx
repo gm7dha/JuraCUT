@@ -27,6 +27,8 @@ import { polygonStyle } from "./polygonStyle";
 import { BedMenu } from "./BedMenu";
 import { guideNear, guidesOf, withGuideAt, withoutGuide, type GuideAxis } from "../model/guides";
 import type { Pt } from "../geometry/segments";
+import { useGrid } from "./gridState";
+import { gridLines, gridMove, onGrid } from "../model/grid";
 
 interface View {
   /** Screen pixels per millimetre. */
@@ -72,6 +74,7 @@ export function BedView() {
   const selection = useSelection();
   const alignAgainst = useStore((st) => st.alignAgainst);
   const tool = useStore((s) => s.tool);
+  const grid = useGrid();
   // What can be picked on the bed: everything but locked shapes.
   const pickable = useMemo(() => doc.items.filter((it) => !it.locked), [doc.items]);
   const pointsOf = useStore((s) => s.pointsOf);
@@ -238,8 +241,9 @@ export function BedView() {
     const near = snapPoint(p, linesRef.current, SNAP_PX / viewRef.current.scale);
     setGuides({ x: near.guideX, y: near.guideY, point: near.point });
     if (near.point) return near.point;
-    const step = viewRef.current.scale > 8 ? 0.5 : 1;
-    return [near.guideX ?? Math.round(p[0] / step) * step, near.guideY ?? Math.round(p[1] / step) * step];
+    const grid = useGrid.getState();
+    const step = grid.snap ? grid.step : viewRef.current.scale > 8 ? 0.5 : 1;
+    return [near.guideX ?? onGrid(p[0], step), near.guideY ?? onGrid(p[1], step)];
   };
 
   /** Screen px (relative to the view) of a bed point. */
@@ -493,8 +497,10 @@ export function BedView() {
         const raw: Pt = [mm[0] - g.start[0], mm[1] - g.start[1]];
         if (!g.moved && Math.hypot(raw[0], raw[1]) * viewRef.current.scale < 3) break;
         g.moved = true;
+        const grid = useGrid.getState();
         const step = e.shiftKey ? 0 : viewRef.current.scale > 8 ? 0.5 : 1;
-        let d: Pt = step ? [Math.round(raw[0] / step) * step, Math.round(raw[1] / step) * step] : raw;
+        // Snap to the grid: the bottom-left corner of what's moved lands on it; else the move goes in whole millimetres.
+        let d: Pt = !e.shiftKey && grid.snap && g.box ? gridMove(g.box, raw[0], raw[1], grid.step) : step ? [Math.round(raw[0] / step) * step, Math.round(raw[1] / step) * step] : raw;
         const onPoint = !e.shiftKey ? snapPointsMove(ownPoints.current, raw[0], raw[1], linesRef.current.points ?? [], SNAP_PX / viewRef.current.scale) : null;
         if (onPoint) {
           // A corner (or end, or centre) lands on another shape's.
@@ -636,6 +642,7 @@ export function BedView() {
   const selBox = !editing && tool === "select" && (!gesture || gesture.kind === "resize" || gesture.kind === "turn") ? selectionBox(doc.items, selection) : null;
   const [W, H] = doc.bed;
   const px = 1 / view.scale; // one screen pixel in mm
+  const lines = gridLines(grid.step, view.scale);
   const dark = theme === "dark";
 
   return (
@@ -684,18 +691,22 @@ export function BedView() {
         }}
       >
         <defs>
-          <pattern id="grid10" width={10} height={10} patternUnits="userSpaceOnUse">
-            <path d="M10 0H0V10" fill="none" stroke="var(--grid)" strokeWidth={px} />
-          </pattern>
-          <pattern id="grid50" width={50} height={50} patternUnits="userSpaceOnUse">
-            <rect width={50} height={50} fill="url(#grid10)" />
-            <path d="M50 0H0V50" fill="none" stroke="var(--grid-2)" strokeWidth={px} />
-          </pattern>
+          {lines.minor !== null && (
+            <pattern id="gridMinor" width={lines.minor} height={lines.minor} patternUnits="userSpaceOnUse">
+              <path d={`M${lines.minor} 0H0V${lines.minor}`} fill="none" stroke="var(--grid)" strokeWidth={px} />
+            </pattern>
+          )}
+          {lines.major !== null && (
+            <pattern id="gridMajor" width={lines.major} height={lines.major} patternUnits="userSpaceOnUse">
+              {lines.minor !== null && <rect width={lines.major} height={lines.major} fill="url(#gridMinor)" />}
+              <path d={`M${lines.major} 0H0V${lines.major}`} fill="none" stroke="var(--grid-2)" strokeWidth={px} />
+            </pattern>
+          )}
         </defs>
         <g transform={`matrix(${view.scale} 0 0 ${-view.scale} ${view.x} ${view.y})`}>
           {/* The bed. */}
           <rect x={0} y={0} width={W} height={H} className="bed-plate" />
-          <rect x={0} y={0} width={W} height={H} fill="url(#grid50)" />
+          {grid.show && (lines.major !== null || lines.minor !== null) && <rect x={0} y={0} width={W} height={H} fill={lines.major !== null ? "url(#gridMajor)" : "url(#gridMinor)"} />}
           <rect x={0} y={0} width={W} height={H} fill="none" stroke="var(--bed-edge)" strokeWidth={2 * px} />
           {/* Bed size, written along the bottom edge (text is flipped back the right way up). */}
           <g transform={`translate(${W / 2} ${-14 * px}) scale(1 -1)`}>

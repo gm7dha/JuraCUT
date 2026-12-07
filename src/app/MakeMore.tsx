@@ -398,6 +398,11 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
           </button>
         </>
       )}
+      {items.some((it) => it.kind !== "shape" && it.kind !== "picture") && (
+        <button type="button" className="text-button make-button wide" onClick={() => st().convertToLinesSelected()} title="Turn words (or a rectangle, circle, QR code…) into plain lines, so you can edit the points of each letter or reshape it">
+          Convert to lines
+        </button>
+      )}
       {items.some((it) => it.kind === "shape" || it.kind === "text") && (
         <button type="button" className="text-button make-button wide" onClick={() => st().breakApartSelected()} title="Split shapes made of separate pieces (a traced picture, an imported drawing, words) into one shape per piece">
           Break apart

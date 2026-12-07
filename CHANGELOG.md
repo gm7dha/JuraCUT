@@ -6,7 +6,20 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.63 — Quicker to use: find any action, size and flip by numbers, simplify and dashed lines
+## v0.64 — Basic shapes, a grid to snap to, words into lines, one file per process
+
+- **Basic shapes** — a new first section in the Library: a heart, an arrow, a speech bubble, a banner, a shield, a cloud
+  and a gift tag (with its hole), each at the width and height you type. Also in Find an action ("add a heart").
+- **The grid** (Settings, kept on this computer): show it or not, choose its spacing (0.5 to 50 mm), and **Snap to it** —
+  drawn points land on the grid, and moved shapes' bottom-left corners do too. Shapes' corners and edges still win when
+  they're close; hold Shift to place freely.
+- **Convert to lines**: turn words (or a rectangle, circle, QR code…) into plain lines, then double-click to edit each
+  letter point by point. Under the selection's settings, in the right-click menu and in Find an action.
+- **One file per process** (Export → "One file per process (for Bambu Suite)"): save the engraving, the scoring and the
+  cutting as separate SVGs. Bambu Suite asks what an imported file is for, so you choose the process once per file
+  instead of picking colours. Every file is the same size, so they line up.
+
+## v0.63 — Quicker to use: find any action, size and flip by numbers, simplify and dashed lines · commit `1ff5cde`
 
 - **Find an action** (Ctrl+K, ⌘K on a Mac, or the magnifying glass at the top right): type a few letters of what you
   want — "flip", "dashes", "same width", "export" — and press Enter. Every action is in it, with its shortcut, and the

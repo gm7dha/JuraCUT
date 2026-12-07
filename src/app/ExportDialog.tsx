@@ -10,7 +10,7 @@ import { colourKey, laserDxf, laserSvg } from "../laser/files";
 import { CutOrder } from "./CutOrder";
 import { withoutShared } from "../laser/shared";
 import { sendToJuraCAD } from "./juraLinkApp";
-import { makeSheet, offBed } from "../laser/sheet";
+import { makeSheet, offBed, sheetsByProcess } from "../laser/sheet";
 import { itemBox } from "../model/shapes";
 import { useDocument, useSelection, useStore } from "../model/store";
 import { downloadFile, safeFileName } from "./download";
@@ -80,6 +80,18 @@ export function ExportDialog() {
     downloadFile(new Blob([text], { type: kind === "svg" ? "image/svg+xml" : "application/dxf" }), name);
     const photoNote = photos ? (kind === "dxf" ? " DXF files can't hold photos: save them as PNG too." : " The photos are inside it as pictures.") : "";
     useStore.getState().showToast(`Saved ${name}. In Bambu Studio's laser mode, open it and set each colour as in the key.${photoNote}`, "success");
+  };
+  // One file per process, for Bambu Suite: each file brought in gets one process for everything in it.
+  const processes = useMemo(() => sheetsByProcess(sheet), [sheet]);
+  const PROCESS_NAME = { engraving: "Laser fill engraving", scoring: "Laser line engraving", cutting: "Laser cutting" } as const;
+  const saveProcess = (k: number) => {
+    const p = processes[k];
+    const step = (["engraving", "scoring", "cutting"] as const).indexOf(p.process) + 1;
+    const sheetPart = sheetBox && onSheet ? (/sheet \d+/.exec(onSheet.name)?.[0] ?? "") : "";
+    const name = `${base}${sheetPart ? ` — ${sheetPart}` : ""} — ${step} ${p.process}${mirror ? " (mirrored)" : ""}.svg`;
+    const images = p.sheet.pictures.length ? imagesOf(full ?? []) : [];
+    downloadFile(new Blob([laserSvg(p.sheet, { title: `${doc.name} — ${p.process}`, images })], { type: "image/svg+xml" }), name);
+    useStore.getState().showToast(`Saved ${name}. In Bambu Suite, import it and choose ${PROCESS_NAME[p.process]} for all of it. Every file is the same size, so they line up.`, "success");
   };
   const savePhotos = () => {
     if (!full) return;
@@ -185,6 +197,21 @@ export function ExportDialog() {
         </ol>
         <p className="muted small">{colourKey().join(". ")}.</p>
       </details>
+      {processes.length > 1 && (
+        <details className="whats-new-earlier process-files">
+          <summary>One file per process (for Bambu Suite)</summary>
+          <p className="small muted">
+            Bambu Suite asks what an imported file is for and sets the same process for everything in it. Save one file for each process, import them in this order and choose the process once for each — no picking colours. Every file is the same size, so they line up.
+          </p>
+          <div className="icon-row">
+            {processes.map((p, k) => (
+              <button key={p.process} type="button" className="text-button small-button" disabled={!photosReady && p.sheet.pictures.length > 0} onClick={() => saveProcess(k)} title={`Only the ${p.process} lines: choose ${PROCESS_NAME[p.process]} for them in Bambu Suite`}>
+                <Icons.Export size={16} /> {k + 1}. {p.process[0].toUpperCase() + p.process.slice(1)}
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
       {photos > 0 && (
         <p className="dialog-hint">
           {photos === 1 ? "The photo is" : `${photos} photos are`} in the SVG as {photos === 1 ? "a picture" : "pictures"}, at true size. If Bambu Studio leaves {photos === 1 ? "it" : "them"} out, save {photos === 1 ? "it" : "them"} as PNG and import {photos === 1 ? "it" : "them"} as an engraving.
