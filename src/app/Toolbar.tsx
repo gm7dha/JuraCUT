@@ -1,10 +1,9 @@
 /**
- * The toolbar: drawing tools on the left, then what can be done with the
- * selected shapes, then the bed.
+ * The toolbar: the library, undo, Cut/Score/Engrave, then what can be done with the selected shapes, then the bed. The
+ * drawing tools are down the left of the bed and the Modify tools in the bar under this (ModifyBar.tsx).
  */
-import type { ReactElement } from "react";
 
-import { canRedo, canUndo, useSelection, useStore, type Tool } from "../model/store";
+import { canRedo, canUndo, useSelection, useStore } from "../model/store";
 import { OP_INFO } from "../model/types";
 import type { State } from "../model/store";
 
@@ -27,22 +26,8 @@ import { HistoryMenu } from "./HistoryMenu";
 import { Icons } from "./icons";
 import { detectPlatform, shortcut } from "./platform";
 
-const TOOLS: { tool: Tool; label: string; key: string; icon: (p: { size?: number }) => ReactElement; hint: string }[] = [
-  { tool: "select", label: "Select", key: "V", icon: Icons.Select, hint: "Click a shape to select it, drag to move it, drag on empty bed to select several" },
-  { tool: "trim", label: "Trim", key: "X", icon: Icons.Trim, hint: "Click a stretch of line between two places where it crosses others: it's taken away (with nothing crossing it, the whole line goes)" },
-  { tool: "rect", label: "Rectangle", key: "R", icon: Icons.Rectangle, hint: "Drag a box on the bed. Round its corners in the panel afterwards" },
-  { tool: "circle", label: "Circle", key: "C", icon: Icons.Circle, hint: "Drag from the centre out to the edge" },
-  { tool: "ellipse", label: "Oval", key: "E", icon: Icons.Ellipse, hint: "Drag a box: the oval fills it" },
-  { tool: "polygon", label: "Polygon", key: "P", icon: Icons.Polygon, hint: "Drag from the centre out to a corner. Change the number of sides, or make it a star, in the panel" },
-  { tool: "line", label: "Line", key: "L", icon: Icons.Line, hint: "Drag from one end to the other (cut or score it)" },
-  { tool: "text", label: "Text", key: "T", icon: Icons.Text, hint: "Click where the words start, then type them in the panel" },
-  { tool: "qr", label: "QR code", key: "Q", icon: Icons.Qr, hint: "Click where the code goes, then type the web address or words in the panel" },
-  { tool: "measure", label: "Measure", key: "M", icon: Icons.Measure, hint: "Drag between two points to see how far apart they are, across, up and at what angle. Snaps to shapes' corners and middles" },
-];
 
 export function Toolbar() {
-  const tool = useStore((s) => s.tool);
-  const setTool = useStore((s) => s.setTool);
   const selection = useSelection();
   const undoable = useStore(canUndo);
   const redoable = useStore(canRedo);
@@ -58,15 +43,6 @@ export function Toolbar() {
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Tools">
-      <div className="tool-group">
-        {TOOLS.map((t) => (
-          <button key={t.tool} type="button" className={`tool-button${tool === t.tool ? " active" : ""}`} onClick={() => setTool(t.tool)} title={`${t.hint} (${t.key})`} aria-pressed={tool === t.tool}>
-            <t.icon size={20} />
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </div>
-      <div className="tool-divider" />
       <div className="tool-group">
         <button type="button" className="tool-button" onClick={() => s().openDialog("library")} title="Ready-made designs: a finger-jointed box, tags, coasters, stencils">
           <Icons.Library size={20} />

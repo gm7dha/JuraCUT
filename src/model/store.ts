@@ -6,7 +6,9 @@
  */
 import { create } from "zustand";
 
-import { arrangeOnBed, movePaths } from "../geometry/segments";
+import { arrangeOnBed, movePaths, pathPoints, type Segment } from "../geometry/segments";
+import { convexHull } from "../library/outlines";
+import { barcodeBars, barcodeProblem } from "../geometry/barcode";
 import { newDocument, newId } from "./document";
 import { copiesOf } from "./clipboard";
 import { combinedRings, offsetRings, ringsShape, type CombineHow } from "./combine";
@@ -16,7 +18,7 @@ import { hasPlace, namedCopies, type NameEntry } from "./names";
 import { newGroupId } from "./arrange";
 import { aligned, centredOnBed, distributed, grouped, mirroredPieces, tidyGroups, turnedPieces, ungrouped, withGroups, type AlignAgainst, type AlignTo } from "./arrange";
 import { packPieces } from "../geometry/pack";
-import { baseOf, boxCentre, itemBox, itemOutlines, makeCircle, makeRect, makeShape, movedItem, pictureSize, pieceOf, rotatedItemAbout } from "./shapes";
+import { baseOf, boxCentre, itemBox, itemOutlines, makeCircle, makeRect, makeShape, makeText, movedItem, pictureSize, pieceOf, rotatedItemAbout } from "./shapes";
 import { ROUNDED_SHARE } from "../geometry/photo";
 import { pathFor, pathOf, placedOnPath } from "./textPath";
 import { trimmed } from "./trim";
@@ -32,7 +34,7 @@ import { repeatStep } from "./transform";
 import type { Item, JuraCUTDocument, Material, Op, Outline, PictureItem, TextItem } from "./types";
 
 export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure";
-export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | null;
+export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | "barcode" | null;
 
 export interface Toast {
   id: number;
@@ -121,6 +123,10 @@ export interface State {
   maskPictureWithShape(): void;
   /** A kerf and fit test card for the design's material, put on the bed (one group, selected). */
   addTestCard(): void;
+  /** One cut outline hugging all the selected shapes, as a rubber band stretched round them would (LightBurn's rubber-band outline). */
+  hullSelected(): void;
+  /** A Code 128 barcode (engraved bars, the words under it if `words`), `width` × `height` mm, 10 mm in from the bed's corner. */
+  addBarcode(text: string, width: number, height: number, words: boolean): void;
   /** A cut shape the photo's shape (rectangle, rounded or oval) round it, behind it. */
   addCutRoundPicture(id: string): void;
   /** Start editing a shape's points (it becomes a free shape of lines and curves, one undo step). */
@@ -215,7 +221,8 @@ function rememberedAgainst(): AlignAgainst {
 let toastId = 0;
 const EMPTY: string[] = [];
 
-export const useStore = create<State>((set, get) => ({
+type StoreSet = (p: Partial<State> | ((s: State) => Partial<State>)) => void;
+const storeInit = (set: StoreSet, get: () => State): State => ({
   history: { past: [], present: newDocument(), future: [] },
   selection: EMPTY,
   tool: "select",
@@ -506,6 +513,53 @@ export const useStore = create<State>((set, get) => ({
     const clip = outlines.map((o) => ({ ...o, segments: movePaths([{ layer: "outer", segments: o.segments, closed: true }], [1, 0, 0, 1, -pic.cx, -pic.cy])[0].segments }));
     get().commit({ ...doc, items: doc.items.map((it) => (it.id === pic.id ? { ...pic, clip } : it)) });
     get().showToast("Only the part of the photo inside the shape will be engraved. The shape is still there: cut round it, or delete it.", "info");
+  },
+  hullSelected() {
+    const doc = get().history.present;
+    const picked = doc.items.filter((it) => get().selection.includes(it.id));
+    const pts: [number, number][] = [];
+    for (const it of picked) for (const o of itemOutlines(it)) for (const p of pathPoints(o.segments, o.closed, 0.02)) pts.push([p[0], p[1]]);
+    const hull = convexHull(pts);
+    if (hull.length < 3) {
+      get().showToast("Pick shapes with some width to wrap an outline round.", "info");
+      return;
+    }
+    const id = newId(doc.items.map((i) => i.id));
+    const segments = hull.map((p, i): Segment => ({ kind: "line", from: p, to: hull[(i + 1) % hull.length] }));
+    const shape: Item = { id, name: "Wrap outline", op: "cut", kind: "shape", outlines: [{ segments, closed: true }] };
+    const at = doc.items.findIndex((it) => get().selection.includes(it.id));
+    const items = [...doc.items];
+    items.splice(Math.max(0, at), 0, shape);
+    get().commit({ ...doc, items });
+    set({ selection: [id], focusItem: null });
+  },
+  addBarcode(text, width, height, words) {
+    const made = barcodeBars(text, width);
+    if (!made) {
+      get().showToast(barcodeProblem(text) ?? "That can't be made into a barcode.", "info");
+      return;
+    }
+    const doc = get().history.present;
+    const ids = new Set(doc.items.map((i) => i.id));
+    const fresh = () => {
+      const id = newId(ids);
+      ids.add(id);
+      return id;
+    };
+    const x0 = 10;
+    const size = Math.max(2, Math.min(height * 0.2, width / Math.max(6, text.length) * 1.1));
+    const y0 = 10 + (words ? size * 1.6 : 0);
+    const outlines: Outline[] = made.bars.map((b) => {
+      const a: [number, number][] = [[x0 + b.x, y0], [x0 + b.x + b.w, y0], [x0 + b.x + b.w, y0 + height], [x0 + b.x, y0 + height]];
+      return { closed: true, segments: a.map((p, i): Segment => ({ kind: "line", from: p, to: a[(i + 1) % 4] })) };
+    });
+    const group = words ? newGroupId(doc.items) : undefined;
+    const bars: Item = { id: fresh(), name: `Barcode ${text}`, op: "engrave", kind: "shape", outlines, ...(group ? { group } : {}) };
+    const made2: Item[] = [bars];
+    if (words) made2.push({ ...makeText(fresh(), x0 + width / 2, 10, text, size), name: `Barcode words`, align: "centre", group } as Item);
+    get().commit({ ...doc, items: [...doc.items, ...made2] });
+    set({ selection: made2.map((i) => i.id), tool: "select" });
+    get().requestFit("selection");
   },
   addTestCard() {
     const doc = get().history.present;
@@ -993,7 +1047,34 @@ export const useStore = create<State>((set, get) => ({
   requestFit(target = "bed") {
     set({ fitRequest: get().fitRequest + 1, fitTarget: target === "selection" && get().selection.length ? "selection" : "bed" });
   },
-}));
+});
+
+export const useStore = create<State>((set, get) => storeInit(set, get));
+
+/** What an action would do, worked out on a copy of the store: the design after it and anything it would have said. */
+export interface DryRun {
+  before: JuraCUTDocument;
+  after: JuraCUTDocument;
+  selection: string[];
+  message: string | null;
+}
+
+/**
+ * Run an action on a throwaway copy of the store (the design and selection as they are now), so a window can show what it
+ * would make before anything changes. Nothing it does reaches the real store, its undo or the screen.
+ */
+export function dryRun(run: (s: State) => void): DryRun {
+  const real = useStore.getState();
+  let message: string | null = null;
+  let state: State;
+  const set: StoreSet = (p) => {
+    state = { ...state, ...(typeof p === "function" ? p(state) : p) };
+  };
+  state = storeInit(set, () => state);
+  state = { ...state, history: real.history, selection: real.selection, alignAgainst: real.alignAgainst, showToast: (text: string) => void (message = text) };
+  run(state);
+  return { before: real.history.present, after: state.history.present, selection: state.selection, message };
+}
 
 /**
  * The design's shapes as pieces for laying out: a group is one piece, and a shape inside another (a hole, words on a

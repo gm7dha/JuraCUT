@@ -28,6 +28,9 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 import { CommandPalette } from "./CommandPalette";
 import { SaveNameDialog } from "./SaveNameDialog";
 import { OffsetDialog } from "./OffsetDialog";
+import { BarcodeDialog } from "./BarcodeDialog";
+import { ModifyDialog } from "./ModifyDialog";
+import { CreationBar, ModifyBar } from "./ModifyBar";
 import { useGrid } from "./gridState";
 import { pasteInPlaceNext } from "./clipboardApp";
 
@@ -47,8 +50,10 @@ export function App() {
     <div className="app">
       <TopBar />
       <Toolbar />
+      <ModifyBar />
       <div className="workspace">
         <SidePanel />
+        <CreationBar />
         <BedView />
       </div>
       <ToastView />
@@ -65,6 +70,8 @@ export function App() {
       {dialog === "whatsNew" && <WhatsNewDialog />}
       {dialog === "commands" && <CommandPalette />}
       {dialog === "offset" && <OffsetDialog />}
+      {dialog === "barcode" && <BarcodeDialog />}
+      <ModifyDialog />
       <SaveNameDialog />
     </div>
   );

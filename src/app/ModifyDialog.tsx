@@ -1,0 +1,258 @@
+/**
+ * The adjustable windows behind the Modify bar (as LightBurn's tool windows): round corners, fill with lines, copies in a
+ * grid / round a circle / along a path, tidy, simplify, dashes and removing small bits. Each has its settings beside a
+ * preview of what it will make — worked out on a copy of the design (`dryRun`), so nothing changes until Apply. Settings
+ * are kept with the rest of "Make more" (`juracut.makeMore`), so each window opens as it was last used.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { create } from "zustand";
+
+import { pathsBox, type LaserPath } from "../geometry/segments";
+import { svgPathData } from "../laser/files";
+import { itemOutlines } from "../model/shapes";
+import { dryRun, useStore, type State } from "../model/store";
+import { OP_INFO, type Item } from "../model/types";
+import { SIMPLIFY_TOLS, SPECK_SIZES, keepMakeMore, makeMoreSettings, type MakeMoreSettings } from "./MakeMore";
+import { TIDY_GAPS } from "../model/tidy";
+import { Modal } from "./Modal";
+
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks";
+
+type Field =
+  | { kind: "number"; key: keyof MakeMoreSettings; label: string; unit?: string; min: number; max: number; whole?: boolean; slider?: [number, number, number] }
+  | { kind: "check"; key: keyof MakeMoreSettings; label: string }
+  | { kind: "choice"; key: keyof MakeMoreSettings; label: string; options: { value: number | boolean; label: string }[] };
+
+interface ModifyDef {
+  title: string;
+  intro: string;
+  apply: string;
+  fields: Field[];
+  run: (s: State, m: MakeMoreSettings) => void;
+}
+
+const mm = (v: number) => `${v} mm`;
+
+export const MODIFY: Record<ModifyKind, ModifyDef> = {
+  corners: {
+    title: "Round or cut corners",
+    intro: "Every sharp corner of the selected shapes is rounded off, or cut off straight, by this much.",
+    apply: "Change the corners",
+    fields: [
+      { kind: "choice", key: "chamfer", label: "Corners", options: [{ value: false, label: "Rounded" }, { value: true, label: "Cut off straight" }] },
+      { kind: "number", key: "cornerRadius", label: "Size", unit: "mm", min: 0.1, max: 500, slider: [0.5, 30, 0.5] },
+    ],
+    run: (s, m) => s.roundCornersSelected(m.cornerRadius, m.chamfer),
+  },
+  hatch: {
+    title: "Fill with lines",
+    intro: "Lines scored across the inside of each selected shape — a quick shaded look. Holes and letters' counters stay clear.",
+    apply: "Fill with lines",
+    fields: [
+      { kind: "number", key: "hatchSpacing", label: "Lines apart", unit: "mm", min: 0.2, max: 50, slider: [0.3, 10, 0.1] },
+      { kind: "number", key: "hatchAngle", label: "Angle", unit: "°", min: -360, max: 360, slider: [0, 180, 5] },
+      { kind: "check", key: "hatchCross", label: "Cross-hatch (a second set across the first)" },
+    ],
+    run: (s, m) => s.hatchSelected({ spacing: m.hatchSpacing, angle: m.hatchAngle, cross: m.hatchCross }),
+  },
+  grid: {
+    title: "Copies in a grid",
+    intro: "Copies of the selection in rows and columns, this far apart (the gap between them, not between their middles).",
+    apply: "Make the copies",
+    fields: [
+      { kind: "number", key: "cols", label: "Across", min: 1, max: 50, whole: true, slider: [1, 20, 1] },
+      { kind: "number", key: "rows", label: "Up", min: 1, max: 50, whole: true, slider: [1, 20, 1] },
+      { kind: "number", key: "gap", label: "Gap across", unit: "mm", min: -1000, max: 1000 },
+      { kind: "number", key: "gapY", label: "Gap up", unit: "mm", min: -1000, max: 1000 },
+    ],
+    run: (s, m) => s.repeatSelected(m.cols, m.rows, m.gap, m.gapY),
+  },
+  round: {
+    title: "Copies round a circle",
+    intro: "Copies spaced evenly round a circle whose centre is this far below the selection — petals, clock marks, a sunburst.",
+    apply: "Make the copies",
+    fields: [
+      { kind: "number", key: "count", label: "How many in all", min: 2, max: 360, whole: true, slider: [2, 36, 1] },
+      { kind: "number", key: "radius", label: "Centre this far below", unit: "mm", min: 0.1, max: 5000, slider: [1, 200, 1] },
+      { kind: "check", key: "turn", label: "Turn each copy to face the centre" },
+    ],
+    run: (s, m) => s.repeatRoundSelected(m.count, m.radius, m.turn),
+  },
+  path: {
+    title: "Copies along a path",
+    intro: "Pick the shapes to copy and the line or shape to follow (the biggest one picked is the path). Copies are spaced evenly along it.",
+    apply: "Make the copies",
+    fields: [
+      { kind: "number", key: "pathCount", label: "How many", min: 1, max: 500, whole: true, slider: [1, 60, 1] },
+      { kind: "check", key: "pathTurn", label: "Turn each copy with the path" },
+    ],
+    run: (s, m) => s.copyAlongPathSelected(m.pathCount, m.pathTurn),
+  },
+  tidy: {
+    title: "Tidy up lines",
+    intro: "For drawings from other programs: lines drawn twice are kept once, and ends that nearly meet are joined, so outlines close up and cut properly.",
+    apply: "Tidy up",
+    fields: [{ kind: "choice", key: "tidyGap", label: "Join ends this close", options: TIDY_GAPS.map((g) => ({ value: g, label: mm(g) })) }],
+    run: (s, m) => s.tidySelected(m.tidyGap),
+  },
+  simplify: {
+    title: "Simplify lines",
+    intro: "Fewer points, smoother cutting: lines are straightened wherever they stray no more than this from where they were.",
+    apply: "Simplify",
+    fields: [
+      { kind: "choice", key: "simplifyTol", label: "May move up to", options: SIMPLIFY_TOLS.map((t) => ({ value: t, label: mm(t) })) },
+      { kind: "check", key: "simplifySmooth", label: "Draw it as smooth curves" },
+    ],
+    run: (s, m) => s.simplifySelected(m.simplifyTol, m.simplifySmooth),
+  },
+  dashes: {
+    title: "Dashed line",
+    intro: "Lines broken into dashes: a fold line to bend card along, a tear-off edge, or a dotted look.",
+    apply: "Make it dashed",
+    fields: [
+      { kind: "number", key: "dash", label: "Dash", unit: "mm", min: 0.2, max: 500, slider: [0.2, 20, 0.1] },
+      { kind: "number", key: "dashGap", label: "Gap", unit: "mm", min: 0.2, max: 500, slider: [0.2, 20, 0.1] },
+    ],
+    run: (s, m) => s.perforateSelected(m.dash, m.dashGap),
+  },
+  specks: {
+    title: "Remove small bits",
+    intro: "Specks and tiny loops left by tracing a picture are taken away, so the laser doesn't stop and start for them.",
+    apply: "Remove them",
+    fields: [{ kind: "choice", key: "speck", label: "Smaller than", options: SPECK_SIZES.map((v) => ({ value: v, label: mm(v) })) }],
+    run: (s, m) => s.removeSpecksSelected(m.speck),
+  },
+};
+
+export const useModify = create<{ kind: ModifyKind | null }>(() => ({ kind: null }));
+export const openModify = (kind: ModifyKind) => useModify.setState({ kind });
+
+const EMPTY: readonly string[] = [];
+const loops = (items: readonly Item[]): LaserPath[] => items.flatMap((it) => itemOutlines(it).map((o): LaserPath => ({ layer: "outer", segments: o.segments, closed: o.closed })));
+
+function NumberField({ f, value, onChange }: { f: Extract<Field, { kind: "number" }>; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const read = (t: string) => {
+    setText(t);
+    let v = Number(t.replace(",", "."));
+    if (!Number.isFinite(v) || t.trim() === "") return;
+    if (f.whole) v = Math.round(v);
+    if (v >= f.min && v <= f.max) onChange(v);
+  };
+  return (
+    <div className="modify-field">
+      <label className="field">
+        <span>{f.label}</span>
+        <span className="field-input">
+          <input type="text" inputMode="decimal" aria-label={f.label} value={text} onChange={(e) => read(e.target.value)} onBlur={() => setText(String(value))} />
+          {f.unit && <span className="unit">{f.unit}</span>}
+        </span>
+      </label>
+      {f.slider && <input type="range" aria-label={`${f.label} slider`} min={f.slider[0]} max={f.slider[1]} step={f.slider[2]} value={Math.min(f.slider[1], Math.max(f.slider[0], value))} onChange={(e) => onChange(Number(e.target.value))} />}
+    </div>
+  );
+}
+
+export function ModifyDialog() {
+  const kind = useModify((m) => m.kind);
+  if (!kind) return null;
+  return <ModifyWindow key={kind} kind={kind} />;
+}
+
+function ModifyWindow({ kind }: { kind: ModifyKind }) {
+  const def = MODIFY[kind];
+  const close = () => useModify.setState({ kind: null });
+  const selection = useStore((s) => s.selection ?? EMPTY);
+  const doc = useStore((s) => s.history.present);
+  const [m, setM] = useState(makeMoreSettings);
+  const set = (patch: Partial<MakeMoreSettings>) => {
+    const next = { ...m, ...patch };
+    setM(next);
+    keepMakeMore(next);
+  };
+  // What it would make, worked out a moment after the settings stop changing.
+  const [result, setResult] = useState<{ made: Item[]; kept: Item[]; message: string | null } | null>(null);
+  useEffect(() => {
+    setResult(null);
+    const t = setTimeout(() => {
+      const run = dryRun((s) => def.run(s, m));
+      const was = new Set(run.before.items);
+      const made = run.after.items.filter((it) => !was.has(it));
+      const kept = run.after.items.filter((it) => was.has(it) && selection.includes(it.id));
+      setResult({ made, kept, message: run.message });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [m, doc, selection, def]);
+
+  const view = useMemo(() => {
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const all = [...picked, ...(result?.made ?? [])];
+    const b = pathsBox(loops(all)) ?? [0, 0, 10, 10];
+    const pad = Math.max(b[2] - b[0], b[3] - b[1]) * 0.06 + 1;
+    return { box: `${b[0] - pad} ${-b[3] - pad} ${b[2] - b[0] + 2 * pad} ${b[3] - b[1] + 2 * pad}`, line: Math.max(b[2] - b[0], b[3] - b[1], 1) / 320 };
+  }, [doc, selection, result]);
+
+  const nothing = !selection.length ? "Select the shapes to change first." : result && !result.made.length ? result.message ?? "That doesn't change anything here." : null;
+  const apply = () => {
+    def.run(useStore.getState(), m);
+    close();
+  };
+
+  return (
+    <Modal
+      title={def.title}
+      onClose={close}
+      width={620}
+      footer={
+        <>
+          <button type="button" className="text-button" onClick={close}>
+            Cancel
+          </button>
+          <button type="button" className="primary-button" disabled={!!nothing || !result} onClick={apply}>
+            {result ? def.apply : "Working it out…"}
+          </button>
+        </>
+      }
+    >
+      <div className="offset-window">
+        <div className="offset-settings">
+          <p className="dialog-hint">{def.intro}</p>
+          {def.fields.map((f) =>
+            f.kind === "number" ? (
+              <NumberField key={f.key} f={f} value={m[f.key] as number} onChange={(v) => set({ [f.key]: v } as Partial<MakeMoreSettings>)} />
+            ) : f.kind === "check" ? (
+              <label key={f.key} className="check-row">
+                <input type="checkbox" checked={m[f.key] as boolean} onChange={(e) => set({ [f.key]: e.target.checked } as Partial<MakeMoreSettings>)} />
+                <span>{f.label}</span>
+              </label>
+            ) : (
+              <label key={f.key} className="field">
+                <span>{f.label}</span>
+                <select aria-label={f.label} value={String(m[f.key])} onChange={(e) => set({ [f.key]: f.options.find((o) => String(o.value) === e.target.value)?.value } as Partial<MakeMoreSettings>)}>
+                  {f.options.map((o) => (
+                    <option key={String(o.value)} value={String(o.value)}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ),
+          )}
+          {result?.message && result.made.length > 0 && <p className="dialog-hint">{result.message}</p>}
+        </div>
+        <svg className="offset-preview" viewBox={view.box} aria-label="Preview">
+          <g transform="scale(1 -1)">
+            {loops(doc.items.filter((it) => selection.includes(it.id) && !(result?.made ?? []).some((n) => n.id === it.id))).map((l, i) => (
+              <path key={`b${i}`} d={svgPathData(l, null)} fill="none" stroke="var(--ink-3)" strokeWidth={view.line} strokeDasharray={result?.kept.length ? undefined : `${view.line * 4} ${view.line * 3}`} />
+            ))}
+            {(result?.made ?? []).map((it) =>
+              loops([it]).map((l, i) => <path key={`${it.id}-${i}`} d={svgPathData(l, null)} fill="none" stroke={OP_INFO[it.op].colour} strokeWidth={view.line * 1.4} />),
+            )}
+          </g>
+        </svg>
+      </div>
+      {nothing && <p className="dialog-hint attention">{nothing}</p>}
+    </Modal>
+  );
+}

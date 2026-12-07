@@ -11,7 +11,7 @@ import { useStore } from "../model/store";
 import { OPS, OP_INFO } from "../model/types";
 import { copyFromMenu, pasteFromMenu } from "./clipboardApp";
 import { openFromFile, saveToFile } from "./fileActions";
-import { makeMoreSettings } from "./MakeMore";
+import { openModify } from "./ModifyDialog";
 import { setThemeChoice } from "./theme";
 import { useGrid } from "./gridState";
 import { useMyShapes } from "./myShapesState";
@@ -30,7 +30,6 @@ export function actionsNow(): Action[] {
   const st = s();
   const items = st.history.present.items;
   const picked = items.filter((it) => st.selection.includes(it.id));
-  const more = makeMoreSettings();
   const M = mod();
   const A = alt();
   const none = picked.length ? undefined : "Select some shapes first";
@@ -83,16 +82,18 @@ export function actionsNow(): Action[] {
     { id: "overlap", label: "Keep the overlap", group: "Shapes", words: "intersect combine", run: () => s().combineSelected("overlap"), disabled: canCombine(picked) ? undefined : two },
     { id: "outline", label: "Offset… (outlines in or out)", group: "Shapes", words: "offset outline border inset outset contour", run: () => s().openDialog("offset"), disabled: none },
     { id: "break", label: "Break apart", group: "Shapes", words: "split separate", run: () => s().breakApartSelected(), disabled: picked.some((it) => it.kind === "shape" || it.kind === "text") ? undefined : none ?? "Only free shapes and words break apart" },
-    { id: "tidy", label: `Tidy up lines (join ends within ${more.tidyGap} mm)`, group: "Shapes", words: "close gaps duplicates doubles", run: () => s().tidySelected(more.tidyGap), disabled: picked.some(canTidy) ? undefined : none ?? "Only free shapes can be tidied" },
-    { id: "simplify", label: `Simplify lines (within ${more.simplifyTol} mm)`, group: "Shapes", words: "optimise optimize reduce nodes points smooth", run: () => s().simplifySelected(more.simplifyTol, more.simplifySmooth), disabled: lined },
-    { id: "dashes", label: `Make the lines dashed (${more.dash} mm dashes)`, group: "Shapes", words: "perforate perforation dotted tear fold", run: () => s().perforateSelected(more.dash, more.dashGap), disabled: lined },
-    { id: "round", label: `Round corners (${more.cornerRadius} mm)`, group: "Shapes", words: "fillet radius", run: () => s().roundCornersSelected(more.cornerRadius), disabled: lined },
-    { id: "chamfer", label: `Cut corners off (${more.cornerRadius} mm)`, group: "Shapes", words: "chamfer bevel", run: () => s().roundCornersSelected(more.cornerRadius, true), disabled: lined },
-    { id: "hatch", label: `Fill with lines ${more.hatchSpacing} mm apart`, group: "Shapes", words: "hatch fill shade", run: () => s().hatchSelected({ spacing: more.hatchSpacing, angle: more.hatchAngle, cross: more.hatchCross }), disabled: lined },
-    { id: "repeat", label: `Step and repeat (${more.cols} × ${more.rows})`, group: "Shapes", words: "array grid copies", run: () => s().repeatSelected(more.cols, more.rows, more.gap, more.gap), disabled: none },
-    { id: "repeat-round", label: `Repeat round a circle (${more.count})`, group: "Shapes", words: "circular array rotate copies", run: () => s().repeatRoundSelected(more.count, more.radius, more.turn), disabled: none },
+    { id: "tidy", label: "Tidy up lines…", group: "Shapes", words: "close gaps duplicates doubles join", run: () => openModify("tidy"), disabled: picked.some(canTidy) ? undefined : none ?? "Only free shapes can be tidied" },
+    { id: "simplify", label: "Simplify lines…", group: "Shapes", words: "optimise optimize reduce nodes points smooth", run: () => openModify("simplify"), disabled: lined },
+    { id: "dashes", label: "Dashed line…", group: "Shapes", words: "perforate perforation dotted tear fold dashes", run: () => openModify("dashes"), disabled: lined },
+    { id: "round", label: "Round or cut corners…", group: "Shapes", words: "fillet radius chamfer bevel", run: () => openModify("corners"), disabled: lined },
+        { id: "hatch", label: "Fill with lines…", group: "Shapes", words: "hatch fill shade", run: () => openModify("hatch"), disabled: lined },
+    { id: "repeat", label: "Copies in a grid…", group: "Shapes", words: "array grid copies step repeat", run: () => openModify("grid"), disabled: none },
+    { id: "along-path", label: "Copies along a path…", group: "Shapes", words: "array copies follow line curve", run: () => openModify("path"), disabled: none },
+    { id: "wrap", label: "Wrap an outline round them", group: "Shapes", words: "rubber band hull convex outline", run: () => s().hullSelected(), disabled: none },
+    { id: "barcode", label: "Add a barcode…", group: "Draw", words: "code 128 label stock scan", run: () => s().openDialog("barcode") },
+    { id: "repeat-round", label: "Copies round a circle…", group: "Shapes", words: "circular array rotate copies repeat", run: () => openModify("round"), disabled: none },
     { id: "to-lines", label: "Convert to lines (edit letters point by point)", group: "Shapes", words: "path outline text words letters vector curves", run: () => s().convertToLinesSelected(), disabled: picked.some((it) => it.kind !== "shape" && it.kind !== "picture") ? undefined : none ?? "Already plain lines" },
-    { id: "specks", label: `Remove bits smaller than ${more.speck} mm`, group: "Shapes", words: "specks crumbs dots tidy clean trace noise", run: () => s().removeSpecksSelected(more.speck), disabled: picked.some((it) => it.kind === "shape") ? undefined : none ?? "Only free shapes (traced or imported) have bits to remove" },
+    { id: "specks", label: "Remove small bits…", group: "Shapes", words: "specks crumbs dots tidy clean trace noise", run: () => openModify("specks"), disabled: picked.some((it) => it.kind === "shape") ? undefined : none ?? "Only free shapes (traced or imported) have bits to remove" },
     {
       id: "save-mine",
       label: "Save to My shapes",

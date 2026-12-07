@@ -54,9 +54,13 @@ export interface MakeMoreSettings {
   outlineCount: number;
   /** Remove bits smaller than this (mm). */
   speck: number;
+  /** Corners cut off straight rather than rounded. */
+  chamfer: boolean;
+  /** The gap between rows of copies (mm); `gap` is between columns. */
+  gapY: number;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1 };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5 };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -86,6 +90,8 @@ export function makeMoreSettings(): MakeMoreSettings {
       outlineCount: Math.round(clamp(v.outlineCount, 1, 20, DEFAULTS.outlineCount)),
       speck: (SPECK_SIZES as readonly number[]).includes(v.speck as number) ? (v.speck as number) : DEFAULTS.speck,
       tidyGap: (TIDY_GAPS as readonly number[]).includes(v.tidyGap as number) ? (v.tidyGap as number) : DEFAULTS.tidyGap,
+      chamfer: v.chamfer === true,
+      gapY: clamp(v.gapY ?? v.gap, -1000, 1000, DEFAULTS.gapY),
     };
   } catch {
     return DEFAULTS;
