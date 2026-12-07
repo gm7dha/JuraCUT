@@ -764,6 +764,10 @@ try {
     const t = document.querySelector(".toolbar");
     return t.scrollWidth <= t.clientWidth + 1;
   }), "every toolbar button fits at 1280 px");
+  expect(await page.evaluate(() => {
+    const t = document.querySelector(".modify-bar");
+    return t.scrollWidth <= t.clientWidth + 1;
+  }), "every Modify button fits at 1280 px");
   await store(() => window.juracutStore.getState().clearSelection());
   await page.keyboard.press("p");
   await drag([450, 150], [450, 170]);
@@ -1313,7 +1317,36 @@ try {
       return Math.round((Math.max(...xs) - Math.min(...xs)) * 100) / 100;
     }));
     expect(insides.join() === "36,32", `two inside outlines, 36 and 32 mm wide (got ${insides})`);
-    for (let k = 0; k < 2; k++) await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    // The Modify bar's Grid: a window with a preview, 3 across × 2 up = 5 copies.
+    await store(() => window.juracutStore.getState().select(["smoke-sq"]));
+    await page.click(".modify-bar button:has-text('Grid')");
+    const gridWindow = page.locator(".modal[aria-label='Copies in a grid']");
+    await gridWindow.locator("input[aria-label='Across']").fill("3");
+    await gridWindow.locator("input[aria-label='Up']").fill("2");
+    await gridWindow.locator("input[aria-label='Gap up']").fill("4");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Copies in a grid'] .primary-button")].find((x) => x.textContent === "Make the copies");
+      return b && !b.disabled && document.querySelectorAll(".modal[aria-label='Copies in a grid'] .offset-preview path").length >= 6;
+    });
+    const beforeGrid = (await items()).length;
+    await gridWindow.locator("button:has-text('Make the copies')").click();
+    expect((await items()).length === beforeGrid + 5, "the grid window made 5 copies");
+    await store(() => window.juracutStore.getState().undo());
+    // Wrap an outline round two shapes from the Modify bar.
+    await store(() => window.juracutStore.getState().select(["smoke-sq"]));
+    await page.click(".modify-bar button:has-text('Wrap')");
+    expect((await items()).some((i) => i.name === "Wrap outline"), "Wrap made an outline round it");
+    await store(() => window.juracutStore.getState().undo());
+    for (let k = 0; k < 1; k++) await store(() => window.juracutStore.getState().undo());
+    // A barcode from the drawing tools down the left.
+    await page.click(".creation-bar button[aria-label='Barcode']");
+    const bcWindow = page.locator(".modal[aria-label='Barcode']");
+    await bcWindow.locator("input[aria-label='Barcode words']").fill("JURA-42");
+    await bcWindow.locator("button:has-text('Put it on the bed')").click();
+    const bc = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Barcode")).map((i) => ({ kind: i.kind, bars: i.outlines ? i.outlines.length : 0 })));
+    expect(bc.length === 2 && bc[0].bars > 20, `a barcode with its words (${JSON.stringify(bc)})`);
+    await store(() => window.juracutStore.getState().undo());
     // A heart from the palette, then words turned into lines.
     await page.keyboard.press("Control+k");
     await page.fill(".palette-input", "add a heart");

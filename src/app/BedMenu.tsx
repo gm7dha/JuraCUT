@@ -2,6 +2,7 @@
  * The bed's right-click menu (Control-click on a Mac): the usual things to do with the shapes under the pointer, or,
  * on an empty spot, paste and select. It closes on a click elsewhere, Esc, scrolling, or after a choice.
  */
+import { openModify } from "./ModifyDialog";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OPS, OP_INFO } from "../model/types";
 import { useStore } from "../model/store";
@@ -9,7 +10,6 @@ import { copyFromMenu, pasteFromMenu } from "./clipboardApp";
 import { canCombine } from "../model/combine";
 import { canTidy } from "../model/tidy";
 import { pathFor } from "../model/textPath";
-import { makeMoreSettings } from "./MakeMore";
 import { useMyShapes } from "./myShapesState";
 import { freeMyShapeName } from "../model/myShapes";
 
@@ -26,7 +26,6 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
   const any = picked.length > 0;
   const grouped = picked.some((it) => it.group);
   const combinable = canCombine(picked);
-  const more = makeMoreSettings();
   const ops = new Set(picked.filter((it) => it.kind !== "picture").map((it) => it.op));
 
   // Kept inside the window.
@@ -87,11 +86,10 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         ...(picked.length === 2 && picked.some((it) => it.kind === "picture") && picked.some((it) => it.kind !== "picture" && it.kind !== "line")
           ? [{ label: "Engrave the photo only inside the shape", act: () => s().maskPictureWithShape() }]
           : []),
-        { label: `Round corners (${more.cornerRadius} mm)`, act: () => s().roundCornersSelected(more.cornerRadius), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
-        { label: `Cut corners off (${more.cornerRadius} mm)`, act: () => s().roundCornersSelected(more.cornerRadius, true), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
-        { label: `Fill with lines ${more.hatchSpacing} mm apart`, act: () => s().hatchSelected({ spacing: more.hatchSpacing, angle: more.hatchAngle, cross: more.hatchCross }), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
-        { label: `Tidy up lines (join ends within ${more.tidyGap} mm)`, act: () => s().tidySelected(more.tidyGap), off: !picked.some(canTidy) },
-        ...(pathFor(picked) ? [{ label: `Copy along the biggest shape (${more.pathCount})`, act: () => s().copyAlongPathSelected(more.pathCount, more.pathTurn) }] : []),
+        { label: "Round or cut corners…", act: () => openModify("corners"), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
+        { label: "Fill with lines…", act: () => openModify("hatch"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
+        { label: "Tidy up lines…", act: () => openModify("tidy"), off: !picked.some(canTidy) },
+        ...(pathFor(picked) ? [{ label: "Copies along the path…", act: () => openModify("path") }] : []),
         { label: "Break apart", act: () => s().breakApartSelected(), off: !picked.some((it) => it.kind === "shape" || it.kind === "text") },
         { label: "Convert to lines", act: () => s().convertToLinesSelected(), off: !picked.some((it) => it.kind !== "shape" && it.kind !== "picture") },
         {
@@ -102,9 +100,9 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
             s().showToast(problem ?? `Saved "${name}" in My shapes, at the top of the Library.`, problem ? "info" : "success");
           },
         },
-        more.round
-          ? { label: `Repeat round a circle (${more.count})`, act: () => s().repeatRoundSelected(more.count, more.radius, more.turn) }
-          : { label: `Step and repeat (${more.cols} × ${more.rows})`, act: () => s().repeatSelected(more.cols, more.rows, more.gap, more.gap), off: more.cols * more.rows < 2 },
+        { label: "Copies in a grid…", act: () => openModify("grid") },
+        { label: "Copies round a circle…", act: () => openModify("round") },
+        { label: "Wrap an outline round them", act: () => s().hullSelected() },
         "line",
         { label: "Bring to front", act: () => s().orderSelected("front") },
         { label: "Send to back", act: () => s().orderSelected("back") },

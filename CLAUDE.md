@@ -556,6 +556,17 @@
   each piece's own middle — never a probe step to the side). boolean.ts `splitEdges` gives both edges at a crossing the
   same point (`Cut`), so rings always chain. Tests: tests/offsetCoast (every corner |d| from a pretend coast with 0.6 mm
   lochs, to 0.03).
+- Tools in plain sight (v0.69, the owner's wish: LightBurn's features, obvious and easy): `src/app/ModifyBar.tsx` —
+  `CreationBar` (the drawing tools, `DRAW_TOOLS`, down the left of the bed: `.workspace` is 280px auto 1fr; + Barcode) and
+  `ModifyBar` (a second row under the toolbar, labelled buttons greyed with a reason until the right shapes are picked;
+  `MoreMenu`). Tools with settings open a window with a preview: `src/app/ModifyDialog.tsx` (`MODIFY` defs: fields over
+  `MakeMoreSettings` + `run`; `openModify(kind)`; own zustand `useModify`), previewed by the store's `dryRun(run)` — the
+  store's actions are `storeInit(set, get)`, run on a throwaway state with `showToast` caught as `message`, so nothing
+  reaches the real store. BedMenu and the palette open these windows (no fixed sizes in labels). Store `hullSelected`
+  (convexHull of every outline point → "Wrap outline"), `addBarcode` (pure `src/geometry/barcode.ts`: Code 128 set B, set C
+  for even digit runs, `readCode128`, `barcodeBars` with 10-module quiet zones → an engraved shape of bars + optional
+  centred words, grouped) via `src/app/BarcodeDialog.tsx` (dialog "barcode", `juracut.barcode`). Tests: tests/dryRun,
+  barcode (table: 11 modules, even bars/odd spaces, unique; reads back); smoke: Grid window, Wrap, a barcode.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

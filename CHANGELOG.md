@@ -6,7 +6,22 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.68 — An Offset window, and offsets of detailed shapes
+## v0.69 — Tools in plain sight (LightBurn-style)
+
+- **Drawing tools down the left of the bed**, as in LightBurn: select, rectangle, circle, oval, polygon, line, words, QR code,
+  trim, measure and the new barcode.
+- **A Modify bar** under the toolbar, with every tool for changing shapes in view and labelled: Offset, Join, Cut out,
+  Overlap, Break apart, Corners, Fill lines, Grid, Circle, Along path, Wrap and More (tidy up, simplify, dashed lines,
+  remove small bits, convert to lines, words along a shape, photo inside a shape). Buttons are greyed out until the right
+  shapes are picked, and their tips say what to pick.
+- **Every tool with settings opens its own window with a preview** of what it will make, before anything changes:
+  corners (rounded or cut straight, any size), fill with lines, copies in a grid (with separate gaps across and up),
+  round a circle and along a path, tidy, simplify, dashes and removing small bits. They open as you last left them. The
+  right-click menu and Find an action open the same windows instead of fixed sizes.
+- **Wrap**: one outline round everything picked, as a rubber band would sit (LightBurn's rubber-band outline).
+- **Barcodes**: ordinary Code 128 barcodes for labels and stock, engraved, with the words under them if you like.
+
+## v0.68 — An Offset window, and offsets of detailed shapes · commit `123daaf`
 
 - **Offset…** (right-click, the side panel or Find an action) replaces "Add an outline 3 mm out": one window where you
   choose **Out** or **In**, any distance (type it or slide it), how many outlines, and whether gaps are filled — with a

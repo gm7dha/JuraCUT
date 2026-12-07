@@ -364,4 +364,103 @@ export const Icons = {
       <rect x="8" y="9" width="8" height="6" rx="1" />
     </Svg>
   ),
+  /** Offset: a shape with a second outline round it. */
+  Offset: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="8" y="8" width="8" height="8" rx="0.5" />
+      <rect x="4" y="4" width="16" height="16" rx="4" strokeDasharray="2.5 2" />
+    </Svg>
+  ),
+  /** Join (weld): two overlapping circles as one outline. */
+  Join: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M12 7.5a5.5 5.5 0 1 0 0 9a5.5 5.5 0 1 0 0-9z" />
+    </Svg>
+  ),
+  /** Cut out: a square with a circle taken out of it. */
+  CutOut: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 4h16v16H4z" />
+      <circle cx="14" cy="14" r="4" fill="currentColor" fillOpacity={0.25} />
+    </Svg>
+  ),
+  /** Keep the overlap: two circles, the shared part filled. */
+  Overlap: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="9" cy="12" r="5.5" />
+      <circle cx="15" cy="12" r="5.5" />
+      <path d="M12 7.4a5.5 5.5 0 0 1 0 9.2a5.5 5.5 0 0 1 0-9.2z" fill="currentColor" fillOpacity={0.45} stroke="none" />
+    </Svg>
+  ),
+  /** Break apart: a shape in pieces. */
+  BreakApart: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="3" y="3" width="8" height="8" rx="1" />
+      <rect x="13" y="13" width="8" height="8" rx="1" />
+      <path d="M14 6h5M16.5 3.5v5" />
+    </Svg>
+  ),
+  /** Round corners. */
+  Corners: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 20V10a6 6 0 0 1 6-6h10" />
+      <path d="M4 20h16" strokeDasharray="2 2" />
+    </Svg>
+  ),
+  /** Fill with lines (hatch). */
+  Hatch: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="4" y="4" width="16" height="16" rx="1" />
+      <path d="M4 10l6-6M4 16l12-12M8 20l12-12M14 20l6-6" />
+    </Svg>
+  ),
+  /** Copies in a grid. */
+  GridCopies: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </Svg>
+  ),
+  /** Copies round a circle. */
+  RoundCopies: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="7" strokeDasharray="2 2.5" />
+      <circle cx="12" cy="5" r="2" />
+      <circle cx="18" cy="15.5" r="2" />
+      <circle cx="6" cy="15.5" r="2" />
+    </Svg>
+  ),
+  /** Copies along a path. */
+  AlongPath: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M3 18c4-10 14-10 18 0" strokeDasharray="2 2.5" />
+      <circle cx="5" cy="14" r="1.8" />
+      <circle cx="12" cy="9.5" r="1.8" />
+      <circle cx="19" cy="14" r="1.8" />
+    </Svg>
+  ),
+  /** Wrap outline (rubber band). */
+  Wrap: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="8" cy="9" r="3" />
+      <rect x="13" y="12" width="6" height="6" rx="1" />
+      <path d="M5 7l6-4l9 8v8l-8 2l-8-6z" strokeDasharray="2.5 2" />
+    </Svg>
+  ),
+  /** A barcode. */
+  Barcode: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 5v14M7 5v14M9 5v14M12.5 5v14M15 5v14M17 5v14M20 5v14" />
+    </Svg>
+  ),
+  /** More… (three dots). */
+  More: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="5" cy="12" r="1.3" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.3" fill="currentColor" />
+    </Svg>
+  ),
 };
