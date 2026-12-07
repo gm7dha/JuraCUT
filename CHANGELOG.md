@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.65 — My shapes, duplicate again, several outlines, tidier traces
+## v0.66 — A Save window every time
+
+- **Save asks where and what to call it**, every time, as JuraPDF does. In Chrome and Edge the computer's own Save
+  window opens at the file you last saved or opened, so saving over it is one click and saving a new copy is just a new
+  name. Safari and Firefox now show JuraCUT's own Save window to type the name before it goes into your Downloads
+  folder, so saving no longer quietly makes "Design (1)", "Design (2)"… Save and Save as are now the same thing.
+
+## v0.65 — My shapes, duplicate again, several outlines, tidier traces · commit `c1edc0c`
 
 - **My shapes**: keep shapes you use again and again — a logo, a hanging hole, a label — under a name. Select them and
   choose **Save to My shapes** (under their settings, in the right-click menu or in Find an action). They're at the top

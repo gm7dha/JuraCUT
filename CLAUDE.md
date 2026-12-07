@@ -531,6 +531,10 @@
   (closed < size², open < size) → store `removeSpecksSelected` (shapes left empty go), MakeMore `SPECK_SIZES`. grid.ts
   `nudge` (`NUDGE_STEPS`, default 1) → App's arrow keys, Settings. Tests: tests/batch3; smoke saves words to My shapes and
   puts them back from the Library.
+- Saving (v0.66, the owner's wish, as JuraPDF): `saveToFile` (fileActions.ts) always asks — Chrome/Edge's
+  showSaveFilePicker with `suggestedName`/`startIn` = the last file saved or opened (`currentHandle`), so saving over it is
+  one click; other browsers `askFileName` → `src/app/SaveNameDialog.tsx` (own window, `withExtension` in download.ts),
+  then a download. Save as is the same thing. JuraCAD got the same change.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

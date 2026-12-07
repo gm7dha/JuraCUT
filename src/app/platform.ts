@@ -90,8 +90,7 @@ export function helpRows(p: Platform) {
     [`${k.mod} + A`, "Select every shape"],
     [`${k.mod} + Z`, "Undo"],
     [mac ? `${k.mod} + ${k.shift} + Z  or  ${k.mod} + Y` : `${k.mod} + Y  or  ${k.mod} + ${k.shift} + Z`, "Redo"],
-    [`${k.mod} + S`, "Save to a .juracut file"],
-    [`${k.mod} + ${k.shift} + S`, "Save a copy under a new name"],
+    [`${k.mod} + S`, "Save to a .juracut file: the Save window opens at the file you had, to save over it or choose a new name"],
     [`${k.mod} + O`, "Open a .juracut file, or an SVG or DXF drawing (or drag one onto the window)"],
     ["?", "Show this help"],
   ];
