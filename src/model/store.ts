@@ -157,6 +157,8 @@ export interface State {
   simplifySelected(tolerance: number, smooth: boolean): void;
   /** The selected shapes' lines broken into dashes (`dash` long, `gap` between). */
   perforateSelected(dash: number, gap: number): void;
+  /** Words, QR codes, rectangles, circles and the like turned into plain lines (free shapes) that can be edited point by point. */
+  convertToLinesSelected(): void;
   /** Everything not selected selected instead. */
   invertSelection(): void;
   /** Select every shape with a line that doesn't close up. */
@@ -750,6 +752,24 @@ export const useStore = create<State>((set, get) => ({
     }
     get().commit({ ...doc, items });
     get().showToast(`Broken into ${lines.toLocaleString()} dashes.${tooMany ? " Some shapes needed too many and were left." : ""}`, "success");
+  },
+  convertToLinesSelected() {
+    const { history, selection } = get();
+    const doc = history.present;
+    let made = 0;
+    const items = doc.items.map((it): Item => {
+      if (!selection.includes(it.id) || it.locked || it.kind === "shape" || it.kind === "picture") return it;
+      const outlines = itemOutlines(it);
+      if (!outlines.length) return it;
+      made++;
+      return { ...baseOf(it), kind: "shape", outlines };
+    });
+    if (!made) {
+      get().showToast("These are already plain lines (photos can't be turned into lines — trace them instead).", "info");
+      return;
+    }
+    get().commit({ ...doc, items });
+    get().showToast(`Turned ${made} ${made === 1 ? "shape" : "shapes"} into plain lines: double-click to edit the points.`, "success");
   },
   invertSelection() {
     const { history, selection } = get();

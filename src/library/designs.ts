@@ -25,6 +25,7 @@ import { boxProblems, fingerCounts, panelOutlines } from "./fingers";
 import { lit } from "./ex";
 import { stencilCuts } from "./stencilCut";
 import { DISPLAY_STANDS } from "./displayStand";
+import { BASIC_SHAPES } from "./basicShapes";
 
 // ---------------------------------------------------------------------------
 // Finger-jointed box.
@@ -248,7 +249,7 @@ const stencil: LibraryDesign = {
   },
 };
 
-export const LIBRARY: LibraryDesign[] = [fingerBox, STAND_AND_STAMP[0], tag, stencil, STAND_AND_STAMP[1], coasters, ...WORKSHOP_DESIGNS, ...BOXES_3, ...HOME_3, ...TOYS_3, ...LASER_DESIGNS_4, ...LASER_DESIGNS_5, ...DISPLAY_STANDS];
+export const LIBRARY: LibraryDesign[] = [fingerBox, STAND_AND_STAMP[0], tag, stencil, STAND_AND_STAMP[1], coasters, ...WORKSHOP_DESIGNS, ...BOXES_3, ...HOME_3, ...TOYS_3, ...LASER_DESIGNS_4, ...LASER_DESIGNS_5, ...DISPLAY_STANDS, ...BASIC_SHAPES];
 
 export type { DesignInput, InputKind, LibraryDesign, MadeDesign, Values } from "./kit";
 

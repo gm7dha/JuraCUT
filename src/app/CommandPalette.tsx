@@ -13,6 +13,9 @@ import { copyFromMenu, pasteFromMenu } from "./clipboardApp";
 import { openFromFile, saveToFile } from "./fileActions";
 import { makeMoreSettings } from "./MakeMore";
 import { setThemeChoice } from "./theme";
+import { useGrid } from "./gridState";
+import { BASIC_SHAPES } from "../library/basicShapes";
+import { defaultValues, makeDesign } from "../library/designs";
 
 type Action = Command & { run: () => void };
 
@@ -86,6 +89,20 @@ export function actionsNow(): Action[] {
     { id: "hatch", label: `Fill with lines ${more.hatchSpacing} mm apart`, group: "Shapes", words: "hatch fill shade", run: () => s().hatchSelected({ spacing: more.hatchSpacing, angle: more.hatchAngle, cross: more.hatchCross }), disabled: lined },
     { id: "repeat", label: `Step and repeat (${more.cols} × ${more.rows})`, group: "Shapes", words: "array grid copies", run: () => s().repeatSelected(more.cols, more.rows, more.gap, more.gap), disabled: none },
     { id: "repeat-round", label: `Repeat round a circle (${more.count})`, group: "Shapes", words: "circular array rotate copies", run: () => s().repeatRoundSelected(more.count, more.radius, more.turn), disabled: none },
+    { id: "to-lines", label: "Convert to lines (edit letters point by point)", group: "Shapes", words: "path outline text words letters vector curves", run: () => s().convertToLinesSelected(), disabled: picked.some((it) => it.kind !== "shape" && it.kind !== "picture") ? undefined : none ?? "Already plain lines" },
+    ...BASIC_SHAPES.map((d): Action => ({
+      id: `add-${d.id}`,
+      label: `Add a ${d.name.toLowerCase()}`,
+      group: "Basic shapes",
+      words: "shape library insert",
+      run: () => {
+        const doc = s().history.present;
+        const made = makeDesign(d, doc.material, defaultValues(d, doc.material), doc.items.map((it) => it.id));
+        s().addItems(made.items, { select: true });
+      },
+    })),
+    { id: "grid-show", label: useGrid.getState().show ? "Hide the grid" : "Show the grid", group: "View", words: "lines squares", run: () => useGrid.getState().setGrid({ show: !useGrid.getState().show }) },
+    { id: "grid-snap", label: useGrid.getState().snap ? "Stop snapping to the grid" : "Snap to the grid", group: "View", words: "align lines squares", run: () => useGrid.getState().setGrid({ snap: !useGrid.getState().snap }) },
     { id: "fit", label: "Fit the bed in view", group: "View", keys: "F", words: "zoom all", run: () => s().requestFit("bed") },
     { id: "fit-sel", label: "Zoom to the selection", group: "View", keys: "Shift+F", run: () => s().requestFit("selection"), disabled: none },
     { id: "dark", label: "Dark mode", group: "View", words: "theme night", run: () => setThemeChoice("dark") },

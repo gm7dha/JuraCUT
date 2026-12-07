@@ -137,3 +137,26 @@ export function offBed(doc: JuraCUTDocument): Item[] {
     return !!box && (box[0] < -1e-6 || box[1] < -1e-6 || box[2] > W + 1e-6 || box[3] > H + 1e-6);
   });
 }
+
+/** One of the laser's processes, with the layers it takes (as the files group them). */
+export interface ProcessSheet {
+  /** "engraving", "scoring" or "cutting": in the order to do them. */
+  process: "engraving" | "scoring" | "cutting";
+  sheet: Sheet;
+}
+
+/**
+ * The sheet split into one sheet per process (v0.64, for Bambu Suite, which asks what an imported file is for and then
+ * treats it all the same): engraving (with the photos), scoring, cutting. Each keeps the whole sheet's size and every
+ * path where it was, so the files line up when brought in one over another. Processes with nothing in them are left out.
+ */
+export function sheetsByProcess(sheet: Sheet): ProcessSheet[] {
+  const parts: [ProcessSheet["process"], (layer: string) => boolean, boolean][] = [
+    ["engraving", (l) => l === "engrave", true],
+    ["scoring", (l) => l === "score", false],
+    ["cutting", (l) => l === "inner" || l === "outer", false],
+  ];
+  return parts
+    .map(([process, takes, photos]): ProcessSheet => ({ process, sheet: { ...sheet, paths: sheet.paths.filter((p) => takes(p.layer)), pictures: photos ? sheet.pictures : [] } }))
+    .filter((p) => p.sheet.paths.length || p.sheet.pictures.length);
+}

@@ -9,6 +9,8 @@ import { beforeOtherDesign } from "./recentApp";
 import { browserKind, installApp, installSteps, isInstalledApp, useCanInstall } from "./install";
 import { Modal } from "./Modal";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "./theme";
+import { useGrid } from "./gridState";
+import { GRID_STEPS } from "../model/grid";
 import { versionIsNew } from "./WhatsNewDialog";
 import { detectPlatform, shortcut } from "./platform";
 import { useMaterials } from "./materialsState";
@@ -142,6 +144,7 @@ function SettingsMenu() {
   const doc = useDocument();
   const [choice, setChoice] = useState<ThemeChoice>(themeChoice);
   const materials = useMaterials();
+  const grid = useGrid();
   const inLibrary = findMaterial(materials, doc.material);
   // The menu is placed on the page itself (fixed), so the top bar's edge can't cut it off.
   const [at, setAt] = useState<{ top: number; right: number } | null>(null);
@@ -235,6 +238,27 @@ function SettingsMenu() {
             Materials…
           </button>
           <p className="dialog-hint">Kerf is how wide a cut the beam leaves. Export for laser can move cut lines out by half of it, so pieces come out the size you drew.</p>
+          <div className="field-label settings-gap">Grid (this computer)</div>
+          <div className="field-row">
+            <label className="check-row">
+              <input type="checkbox" checked={grid.show} onChange={(e) => grid.setGrid({ show: e.target.checked })} />
+              Show it
+            </label>
+            <label className="check-row" title="Drawn points land on the grid, and moved shapes' bottom-left corners (hold Shift to place freely)">
+              <input type="checkbox" checked={grid.snap} onChange={(e) => grid.setGrid({ snap: e.target.checked })} />
+              Snap to it
+            </label>
+          </div>
+          <label className="field">
+            <span>Spacing</span>
+            <select value={grid.step} onChange={(e) => grid.setGrid({ step: Number(e.target.value) })}>
+              {GRID_STEPS.map((g) => (
+                <option key={g} value={g}>
+                  {g} mm
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="field-label settings-gap">Appearance (this computer)</div>
           <div className="segmented three" role="radiogroup" aria-label="Appearance">
             {(

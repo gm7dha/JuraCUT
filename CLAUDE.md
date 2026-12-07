@@ -511,6 +511,16 @@
   (Shift 0.5), Ctrl+Shift+V paste in place (`pasteInPlaceNext` in clipboardApp — the browser's paste event still comes),
   Ctrl+I, Ctrl+] / [. The toolbar has no room left at 1280 px (the smoke test checks): new buttons go in menus or the top
   bar. Tests: tests/polishTools; smoke: palette, Width box, dashes.
+- v0.64: `src/library/basicShapes.ts` (JuraCUT-only "Basic shapes", first in `GROUP_ORDER`: heart — the 16 sin³t curve
+  through `smoothLoop` —, arrow, speech bubble, banner, shield, cloud — arcs along an oval —, gift tag + hole; each made
+  then `fitTo` exactly W × H via `scaledOutlines`; palette "Add a …"). Grid: pure `src/model/grid.ts` (`GridSettings`
+  show/snap/step, `readGrid`, `onGrid`, `gridMove` — the moved box's bottom-left onto the grid —, `gridLines` — minor only
+  ≥ `MINOR_PX`, major every 5 steps ≥ `MAJOR_PX`) + `src/app/gridState.ts` (zustand, localStorage `juracut.grid`);
+  BedView draws `gridMinor`/`gridMajor` patterns from it and snaps drawn points / moves to it when `snap` (shape snaps
+  still win; Shift free); Settings' Grid section. Store `convertToLinesSelected` (any kind but shapes/pictures → a shape of
+  its `itemOutlines`; MakeMore, BedMenu, palette). sheet.ts `sheetsByProcess(sheet)` (engraving with photos / scoring /
+  cutting, same `size`, empty ones left out) → Export's "One file per process" buttons ("<name> — 1 engraving.svg"…).
+  Tests: tests/moreTools; smoke: a heart from the palette, words converted to lines.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

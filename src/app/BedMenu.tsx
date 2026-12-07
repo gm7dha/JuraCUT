@@ -91,6 +91,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: `Tidy up lines (join ends within ${more.tidyGap} mm)`, act: () => s().tidySelected(more.tidyGap), off: !picked.some(canTidy) },
         ...(pathFor(picked) ? [{ label: `Copy along the biggest shape (${more.pathCount})`, act: () => s().copyAlongPathSelected(more.pathCount, more.pathTurn) }] : []),
         { label: "Break apart", act: () => s().breakApartSelected(), off: !picked.some((it) => it.kind === "shape" || it.kind === "text") },
+        { label: "Convert to lines", act: () => s().convertToLinesSelected(), off: !picked.some((it) => it.kind !== "shape" && it.kind !== "picture") },
         more.round
           ? { label: `Repeat round a circle (${more.count})`, act: () => s().repeatRoundSelected(more.count, more.radius, more.turn) }
           : { label: `Step and repeat (${more.cols} × ${more.rows})`, act: () => s().repeatSelected(more.cols, more.rows, more.gap, more.gap), off: more.cols * more.rows < 2 },

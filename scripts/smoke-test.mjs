@@ -1284,6 +1284,22 @@ try {
     const dashes = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-sq").outlines.length);
     expect(dashes > 20, `broken into dashes (${dashes})`);
     for (let k = 0; k < 4; k++) await store(() => window.juracutStore.getState().undo());
+    // A heart from the palette, then words turned into lines.
+    await page.keyboard.press("Control+k");
+    await page.fill(".palette-input", "add a heart");
+    await page.keyboard.press("Enter");
+    const heart = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.name === "Heart"));
+    expect(heart && heart.kind === "shape" && heart.outlines[0].closed, "a heart from Find an action");
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => {
+      const st = window.juracutStore.getState();
+      st.addItems([{ id: "smoke-words", name: "Words", op: "engrave", kind: "text", text: "Hi", x: 30, y: 30, size: 10, font: "inter-bold", align: "left", angle: 0 }], { select: true });
+    });
+    await page.click(".properties button:has-text('Convert to lines')");
+    const lined = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-words"));
+    expect(lined.kind === "shape" && lined.outlines.length >= 2, "words turned into lines");
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
   }
 
   step = "undo, dark mode, help";
