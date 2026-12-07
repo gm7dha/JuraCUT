@@ -1295,6 +1295,16 @@ try {
       const st = window.juracutStore.getState();
       st.addItems([{ id: "smoke-words", name: "Words", op: "engrave", kind: "text", text: "Hi", x: 30, y: 30, size: 10, font: "inter-bold", align: "left", angle: 0 }], { select: true });
     });
+    // Saved to My shapes, then put on the bed from the Library.
+    await page.fill(".properties input[aria-label='Name to save it under']", "Smoke words");
+    await page.click(".properties .tidy-row button:has-text('Save')");
+    await page.click(".tool-button:has-text('Library')");
+    await page.click(".library-card[aria-label='Put Smoke words on the bed']");
+    await page.waitForSelector(".modal", { state: "detached" });
+    const fromMine = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name === "Words").length);
+    expect(fromMine === 2, `put back from My shapes (${fromMine})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().select(["smoke-words"]));
     await page.click(".properties button:has-text('Convert to lines')");
     const lined = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-words"));
     expect(lined.kind === "shape" && lined.outlines.length >= 2, "words turned into lines");

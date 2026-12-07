@@ -14,6 +14,8 @@ import type { Item } from "../model/types";
 import { itemPathData } from "./BedView";
 import { Modal } from "./Modal";
 import { lockMapPuzzles, syncPuzzleLock, unlockMapPuzzles, usePuzzleLock } from "./puzzleLockState";
+import { useMyShapes } from "./myShapesState";
+import type { MyShape } from "../model/myShapes";
 
 /** A design's small drawing (fixed markup written in the code, never user data). */
 function DesignIcon({ design, size = 44 }: { design: LibraryDesign; size?: number }) {
@@ -60,6 +62,54 @@ function Preview({ items, name }: { items: Item[] | null; name: string }) {
         ))}
       </g>
     </svg>
+  );
+}
+
+/** A small drawing of saved shapes (their own outlines, fitted). */
+function ShapesThumb({ items }: { items: Item[] }) {
+  const box = pathsBox(items.flatMap((it) => itemOutlines(it).map((o) => ({ layer: "outer" as const, ...o }))));
+  if (!box) return <span className="my-shape-thumb" />;
+  const pad = Math.max(box[2] - box[0], box[3] - box[1]) * 0.06 + 0.5;
+  const vb = `${box[0] - pad} ${-(box[3] + pad)} ${box[2] - box[0] + 2 * pad} ${box[3] - box[1] + 2 * pad}`;
+  return (
+    <svg className="my-shape-thumb" viewBox={vb} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <g transform="scale(1 -1)">
+        {items.map((it) => (
+          <path key={it.id} d={itemPathData(it)} className={`preview-${it.op}`} fillRule="evenodd" vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+/** My shapes: saved shapes, put on the bed with a click; ✕ deletes one (asking first). */
+function MyShapesCards({ shapes, onPut }: { shapes: MyShape[]; onPut: (m: MyShape) => void }) {
+  const remove = useMyShapes((m) => m.remove);
+  return (
+    <div className="library-grid">
+      {shapes.map((m) => (
+        <div key={m.name} className="my-shape-card">
+          <button type="button" className="library-card" onClick={() => onPut(m)} aria-label={`Put ${m.name} on the bed`} title="Put it on the bed">
+            <ShapesThumb items={m.items} />
+            <span className="library-card-text">
+              <b>{m.name}</b>
+              <span className="muted small">
+                {m.items.length} {m.items.length === 1 ? "shape" : "shapes"}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="icon-button small my-shape-delete"
+            aria-label={`Delete ${m.name} from My shapes`}
+            title="Delete it from My shapes"
+            onClick={() => window.confirm(`Delete "${m.name}" from My shapes? This can't be undone.`) && remove(m.name)}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -209,8 +259,10 @@ export function LibraryDialog() {
   const [values, setValues] = useState<Values>({});
   const found = useMemo(() => searchDesigns(search), [search]);
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  const myShapes = useMyShapes((m) => m.list);
+  const myFound = words.length ? myShapes.filter((m) => words.every((w) => m.name.toLowerCase().includes(w))) : [];
   const mapsFound = words.length > 0 && mapsOpen ? MAP_CARDS.filter((c) => words.every((w) => c.words.some((k) => k.startsWith(w)))) : [];
-  const foundCount = found.length + mapsFound.length;
+  const foundCount = found.length + mapsFound.length + myFound.length;
   const groups = useMemo(() => groupDesigns(LIBRARY), []);
 
   const problems = design ? designProblems(design, doc.material, values) : [];
@@ -224,6 +276,13 @@ export function LibraryDialog() {
   const pick = (d: LibraryDesign) => {
     setDesign(d);
     setValues(defaultValues(d, doc.material));
+  };
+  const putSaved = (m: MyShape) => {
+    const s = useStore.getState();
+    s.addSavedShapes(m.items);
+    close();
+    s.requestFit("selection");
+    s.showToast(`Put "${m.name}" on the bed.`, "success");
   };
   const insert = () => {
     if (!design || !made || !made.items.length) return;
@@ -242,6 +301,7 @@ export function LibraryDialog() {
         {search.trim() ? (
           <section aria-live="polite">
             <h3 className="library-heading">{foundCount === 0 ? "Nothing found" : `Found ${foundCount} design${foundCount > 1 ? "s" : ""}`}</h3>
+            {myFound.length > 0 && <MyShapesCards shapes={myFound} onPut={putSaved} />}
             {mapsFound.length > 0 && (
               <div className="library-grid">
                 {mapsFound.map((c) => (
@@ -261,6 +321,12 @@ export function LibraryDialog() {
           </section>
         ) : (
           <>
+          <h4 className="library-group">My shapes</h4>
+          {myShapes.length ? (
+            <MyShapesCards shapes={myShapes} onPut={putSaved} />
+          ) : (
+            <p className="muted small">Shapes you save are kept here, ready to use again: select some on the bed, then "Save to My shapes" under their settings (or right-click).</p>
+          )}
           <h4 className="library-group">
             {!mapsOpen && <Padlock />}Maps
           </h4>

@@ -26,6 +26,7 @@ import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { CommandPalette } from "./CommandPalette";
+import { useGrid } from "./gridState";
 import { pasteInPlaceNext } from "./clipboardApp";
 
 export function App() {
@@ -153,7 +154,7 @@ function useShortcuts() {
         }
         return;
       }
-      const step = e.shiftKey ? 10 : 1;
+      const step = useGrid.getState().nudge * (e.shiftKey ? 10 : 1);
       switch (e.key) {
         case "Escape":
           if (s.pointsOf) s.stopEditingPoints();

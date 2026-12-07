@@ -27,7 +27,8 @@ import { hatchLines, type HatchOptions } from "./hatch";
 import { canTidy, tidyOutlines, tidyText, type TidyReport } from "./tidy";
 import { editable, type NodeRef } from "./nodes";
 import { flippedUpDown, invertedSelection, openShapes, sameSize, scaledSelection, sizedSelection } from "./transform";
-import { dashedOutlines, simplifiedOutlines } from "./lineTools";
+import { dashedOutlines, simplifiedOutlines, withoutSpecks } from "./lineTools";
+import { repeatStep } from "./transform";
 import type { Item, JuraCUTDocument, Material, Op, Outline, PictureItem, TextItem } from "./types";
 
 export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure";
@@ -103,7 +104,7 @@ export interface State {
   /** The selected shapes made one: joined, the others cut out of the biggest, or only where they overlap. */
   combineSelected(how: CombineHow): void;
   /** A new shape round the selection, `distance` mm out (gaps closed in filled unless `fillGaps` is false). */
-  outlineSelected(distance: number, fillGaps?: boolean, inside?: boolean): void;
+  outlineSelected(distance: number, fillGaps?: boolean, inside?: boolean, count?: number): void;
   /** Copies of the selection in a grid (`cols` × `rows`, the originals the first, bottom left), `gap` mm apart. */
   repeatSelected(cols: number, rows: number, gapX: number, gapY: number): void;
   /** Copies of the selection round a circle (`count` in all), turned with it or not. */
@@ -159,6 +160,10 @@ export interface State {
   perforateSelected(dash: number, gap: number): void;
   /** Words, QR codes, rectangles, circles and the like turned into plain lines (free shapes) that can be edited point by point. */
   convertToLinesSelected(): void;
+  /** Tiny bits (closed outlines under `size`² mm², lines shorter than `size` mm) taken out of the selected free shapes. */
+  removeSpecksSelected(size: number): void;
+  /** Saved shapes put on the bed (copies, new ids), 10 mm in from the corner, selected. */
+  addSavedShapes(items: readonly Item[]): void;
   /** Everything not selected selected instead. */
   invertSelection(): void;
   /** Select every shape with a line that doesn't close up. */
@@ -195,6 +200,8 @@ export interface State {
 }
 
 let dragBase: JuraCUTDocument | null = null;
+/** The last Duplicate: what was copied, and the copies (so duplicating the copies again repeats the step). */
+let lastDuplicate: { from: string[]; to: string[] } | null = null;
 
 const AGAINST_KEY = "juracut.alignAgainst";
 function rememberedAgainst(): AlignAgainst {
@@ -328,8 +335,11 @@ export const useStore = create<State>((set, get) => ({
     const doc = history.present;
     const picked = doc.items.filter((it) => selection.includes(it.id));
     if (!picked.length) return;
-    const copies = copiesOf(doc.items, picked, 10, -10, copyName);
+    // Duplicate again after moving the copy: the next copy goes the same step on (a row of evenly spaced copies).
+    const [dx, dy] = repeatStep(doc.items, selection, lastDuplicate) ?? [10, -10];
+    const copies = copiesOf(doc.items, picked, dx, dy, copyName);
     get().commit({ ...doc, items: [...doc.items, ...copies] });
+    lastDuplicate = { from: [...selection], to: copies.map((c) => c.id) };
     set({ selection: copies.map((c) => c.id) });
   },
   pasteItems(items, offset) {
@@ -358,11 +368,35 @@ export const useStore = create<State>((set, get) => ({
     get().commit({ ...doc, items: tidyGroups(items) });
     set({ selection: [id], focusItem: null });
   },
-  outlineSelected(distance, fillGaps = true, inside = false) {
+  outlineSelected(distance, fillGaps = true, inside = false, count = 1) {
     const { history, selection } = get();
     const doc = history.present;
     const picked = doc.items.filter((it) => selection.includes(it.id));
     if (!picked.length || !(distance > 0)) return;
+    if (count > 1) {
+      // Several outlines, each `distance` further on (as LightBurn's offset with a count): one shape each, in a group.
+      const ids = new Set(doc.items.map((it) => it.id));
+      const group = newGroupId(doc.items);
+      const made: Item[] = [];
+      for (let k = 1; k <= Math.min(20, Math.round(count)); k++) {
+        const rings = inside ? insetRings(picked, distance * k) : outlineRings(picked, distance * k, fillGaps);
+        if (!rings.length) break;
+        const id = newId(ids);
+        ids.add(id);
+        made.push({ ...ringsShape(id, `${inside ? "Inside outline" : "Outline"} ${k}`, "cut", rings), group });
+      }
+      if (!made.length) {
+        get().showToast(inside ? `Nothing is left ${distance} mm inside: the shapes are too thin for that.` : "There's nothing to go round (photos have no outline).", "info");
+        return;
+      }
+      const at = doc.items.findIndex((it) => selection.includes(it.id));
+      const items = [...doc.items];
+      items.splice(inside ? at + 1 : at, 0, ...(inside ? made : [...made].reverse()));
+      get().commit({ ...doc, items });
+      set({ selection: made.map((m) => m.id), focusItem: null });
+      if (made.length < count) get().showToast(`Made ${made.length}: there was no room inside for more.`, "info");
+      return;
+    }
     const rings = inside ? insetRings(picked, distance) : outlineRings(picked, distance, fillGaps);
     if (!rings.length) {
       get().showToast(inside ? `Nothing is left ${distance} mm inside: the shapes are too thin for that.` : "There's nothing to go round (photos have no outline).", "info");
@@ -770,6 +804,34 @@ export const useStore = create<State>((set, get) => ({
     }
     get().commit({ ...doc, items });
     get().showToast(`Turned ${made} ${made === 1 ? "shape" : "shapes"} into plain lines: double-click to edit the points.`, "success");
+  },
+  removeSpecksSelected(size) {
+    const { history, selection } = get();
+    const doc = history.present;
+    let removed = 0;
+    const gone = new Set<string>();
+    const items = doc.items.map((it): Item => {
+      if (!selection.includes(it.id) || it.locked || it.kind !== "shape") return it;
+      const r = withoutSpecks(it.outlines, size);
+      if (!r.removed) return it;
+      removed += r.removed;
+      if (!r.outlines.length) gone.add(it.id);
+      return { ...it, outlines: r.outlines };
+    });
+    if (!removed) {
+      get().showToast(`No bits smaller than ${size} mm in the selected free shapes (draw or trace something first, or Convert to lines).`, "info");
+      return;
+    }
+    get().commit({ ...doc, items: tidyGroups(items.filter((it) => !gone.has(it.id))) });
+    if (gone.size) set({ selection: selection.filter((id) => !gone.has(id)) });
+    get().showToast(`Took out ${removed} tiny ${removed === 1 ? "bit" : "bits"}.`, "success");
+  },
+  addSavedShapes(saved) {
+    if (!saved.length) return;
+    const doc = get().history.present;
+    const copies = copiesOf(doc.items, saved, 10, 10);
+    get().commit({ ...doc, items: [...doc.items, ...copies] });
+    set({ selection: copies.map((c) => c.id), tool: "select" });
   },
   invertSelection() {
     const { history, selection } = get();

@@ -90,3 +90,17 @@ export function invertedSelection(items: readonly Item[], ids: readonly string[]
 export function openShapes(items: readonly Item[]): string[] {
   return items.filter((it) => pickable(it) && it.kind !== "picture" && it.kind !== "text" && it.kind !== "qr" && itemOutlines(it).some((o) => !o.closed)).map((it) => it.id);
 }
+
+/**
+ * Duplicate again (as LightBurn and Illustrator do): when the shapes picked now are the copies the last Duplicate made,
+ * and the shapes they were copied from are still there, the step from those to these — so the next copy goes the same
+ * distance on. Null otherwise (the usual small step is used).
+ */
+export function repeatStep(items: readonly Item[], selection: readonly string[], last: { from: string[]; to: string[] } | null): [number, number] | null {
+  if (!last || last.to.length !== selection.length || !last.to.every((id) => selection.includes(id))) return null;
+  const from = boxOf(items, last.from);
+  const to = boxOf(items, last.to);
+  if (!from || !to || last.from.some((id) => !items.some((it) => it.id === id))) return null;
+  const step: [number, number] = [to[0] - from[0], to[1] - from[1]];
+  return Math.hypot(step[0], step[1]) > 1e-9 ? step : null;
+}

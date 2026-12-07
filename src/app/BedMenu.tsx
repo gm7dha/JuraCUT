@@ -10,6 +10,8 @@ import { canCombine } from "../model/combine";
 import { canTidy } from "../model/tidy";
 import { pathFor } from "../model/textPath";
 import { makeMoreSettings } from "./MakeMore";
+import { useMyShapes } from "./myShapesState";
+import { freeMyShapeName } from "../model/myShapes";
 
 type Entry = { label: string; hint?: string; act: () => void; off?: boolean } | "line";
 
@@ -92,6 +94,14 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         ...(pathFor(picked) ? [{ label: `Copy along the biggest shape (${more.pathCount})`, act: () => s().copyAlongPathSelected(more.pathCount, more.pathTurn) }] : []),
         { label: "Break apart", act: () => s().breakApartSelected(), off: !picked.some((it) => it.kind === "shape" || it.kind === "text") },
         { label: "Convert to lines", act: () => s().convertToLinesSelected(), off: !picked.some((it) => it.kind !== "shape" && it.kind !== "picture") },
+        {
+          label: "Save to My shapes",
+          act: () => {
+            const name = freeMyShapeName(useMyShapes.getState().list, picked.length === 1 ? picked[0].name : "My shape");
+            const problem = useMyShapes.getState().save(name, picked);
+            s().showToast(problem ?? `Saved "${name}" in My shapes, at the top of the Library.`, problem ? "info" : "success");
+          },
+        },
         more.round
           ? { label: `Repeat round a circle (${more.count})`, act: () => s().repeatRoundSelected(more.count, more.radius, more.turn) }
           : { label: `Step and repeat (${more.cols} × ${more.rows})`, act: () => s().repeatSelected(more.cols, more.rows, more.gap, more.gap), off: more.cols * more.rows < 2 },
