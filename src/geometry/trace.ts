@@ -163,7 +163,7 @@ function distToSegment(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
-function douglasPeucker(pts: Pt[], tol: number): Pt[] {
+export function douglasPeucker(pts: Pt[], tol: number): Pt[] {
   if (pts.length < 3) return pts;
   const keep = new Uint8Array(pts.length);
   keep[0] = keep[pts.length - 1] = 1;

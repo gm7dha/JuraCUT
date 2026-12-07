@@ -6,6 +6,25 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.63 — Quicker to use: find any action, size and flip by numbers, simplify and dashed lines
+
+- **Find an action** (Ctrl+K, ⌘K on a Mac, or the magnifying glass at the top right): type a few letters of what you
+  want — "flip", "dashes", "same width", "export" — and press Enter. Every action is in it, with its shortcut, and the
+  ones that need something selected are greyed until you pick it.
+- **Size, scale, turn and flip by typing**, for anything selected (one shape, several, a group): the overall width and
+  height, with **Keep the proportions** (on by default); a **Scale** in percent; **Turn by** any angle either way;
+  **Flip left to right** and now **Flip top to bottom** too. Several pieces: **Same width** / **Same height** makes them
+  all match the first one you picked.
+- **Simplify lines**: traced pictures and drawings from other programs often have thousands of tiny steps. Simplify takes
+  out the points the line doesn't need (it stays within the distance you choose), optionally as smooth curves — cleaner,
+  quicker cuts.
+- **Dashed line**: break any shape's lines into dashes of the length and gap you choose. Cut, it's a perforated fold or
+  tear-off line; scored, a dotted line.
+- **Select everything else** (Ctrl+I) and **Select shapes with open lines** (handy for finding a drawing that won't cut
+  out cleanly).
+- More keys: **Alt + arrows** nudge 0.1 mm (Shift + Alt: 0.5 mm); **Ctrl+Shift+V** pastes exactly where the shapes were
+  copied from; **Ctrl+]** / **Ctrl+[** bring to front / send to back. Help lists them all.
+
 ## v0.62 — A snugger window in a puzzle base
 
 - From JuraCAD, a puzzle base's window is now cut to the puzzle with its pieces pushed together (as they settle on a stand), with 0.2 mm room each side, so no gap is left at the top.

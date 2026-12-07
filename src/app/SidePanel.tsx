@@ -229,12 +229,13 @@ function ItemProperties({ item }: { item: Item }) {
           </div>
         </>
       )}
+      <SizeAndTurn items={[item]} sizeBoxes={item.kind === "shape" || item.kind === "line"} />
       <TabFields items={[item]} />
       {item.kind !== "picture" && <Measures item={item} />}
       {item.kind !== "picture" && <PointsBar item={item} />}
       {item.kind === "shape" && box && (
         <p className="dialog-hint">
-          {describeItem(item)}, {item.outlines.length} {item.outlines.length === 1 ? "outline" : "outlines"}. Use the toolbar to turn or flip it.
+          {describeItem(item)}, {item.outlines.length} {item.outlines.length === 1 ? "outline" : "outlines"}.
         </p>
       )}
     </>
@@ -662,11 +663,9 @@ function ManyProperties({ items }: { items: Item[] }) {
             <NumberBox label="X" value={box[0]} unit="mm" onCommit={(v) => s().moveSelected(v - box[0], 0)} />
             <NumberBox label="Y" value={box[1]} unit="mm" onCommit={(v) => s().moveSelected(0, v - box[1])} />
           </div>
-          <p className="dialog-hint" style={{ marginTop: 0 }}>
-            {Math.round((box[2] - box[0]) * 100) / 100} × {Math.round((box[3] - box[1]) * 100) / 100} mm
-          </p>
         </>
       )}
+      <SizeAndTurn items={items} sizeBoxes />
       <TabFields items={items} />
       <AlignControls />
       {!lone && (
@@ -689,6 +688,85 @@ function ManyProperties({ items }: { items: Item[] }) {
         </>
       )}
       <p className="dialog-hint">{oneGroup ? "Clicking any shape in a group picks the whole group. Ungroup (toolbar) to change one on its own." : "Group them (toolbar) to keep them together."}</p>
+    </>
+  );
+}
+
+const KEEP_KEY = "juracut.keepProportions";
+function keptProportions(): boolean {
+  try {
+    return localStorage.getItem(KEEP_KEY) !== "no";
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Size, scale, turn and flip by typed numbers, for whatever is selected (one shape or many, as a whole). The overall
+ * size boxes show for shapes without their own (free shapes, lines, several shapes); turn, flip and scale for all.
+ */
+function SizeAndTurn({ items, sizeBoxes }: { items: readonly Item[]; sizeBoxes: boolean }) {
+  const doc = useDocument();
+  const ids = items.map((it) => it.id);
+  const box = boxOf(doc.items, ids);
+  const [keep, setKeep] = useState(keptProportions);
+  const [angle, setAngle] = useState(15);
+  const s = useStore.getState;
+  if (!box) return null;
+  const [W, H] = [box[2] - box[0], box[3] - box[1]];
+  const toggleKeep = () => {
+    setKeep(!keep);
+    try {
+      localStorage.setItem(KEEP_KEY, keep ? "no" : "yes");
+    } catch {
+      // Not remembered; fine.
+    }
+  };
+  const several = piecesOf(doc.items, ids).length > 1;
+  return (
+    <>
+      {sizeBoxes && (
+        <>
+          <div className="field-label">{items.length > 1 ? "Size of them all" : "Size"}</div>
+          <div className="field-row">
+            <NumberBox label="Width" value={W} unit="mm" min={0.1} onCommit={(w) => s().sizeSelected(w, H, keep, "w")} />
+            <NumberBox label="Height" value={H} unit="mm" min={0.1} onCommit={(h) => s().sizeSelected(W, h, keep, "h")} />
+          </div>
+          <label className="check-row" title="Changing the width changes the height to match, and the other way round">
+            <input type="checkbox" checked={keep} onChange={toggleKeep} />
+            Keep the proportions
+          </label>
+        </>
+      )}
+      <div className="field-label">Scale, turn and flip</div>
+      <div className="field-row">
+        <NumberBox label="Scale" value={100} unit="%" min={1} onCommit={(p) => s().scaleSelected(p)} />
+        <NumberBox label="Turn by" value={angle} unit="°" onCommit={(a) => setAngle(a)} />
+      </div>
+      <div className="icon-row" role="group" aria-label="Turn and flip">
+        <button type="button" className="text-button small-button" title={`Turn ${angle}° anticlockwise`} onClick={() => s().rotateSelected(angle)}>
+          ↺ {angle}°
+        </button>
+        <button type="button" className="text-button small-button" title={`Turn ${angle}° clockwise`} onClick={() => s().rotateSelected(-angle)}>
+          ↻ {angle}°
+        </button>
+        <button type="button" className="text-button small-button" title="Flip left to right" onClick={() => s().mirrorSelected()}>
+          ⇋ Flip
+        </button>
+        <button type="button" className="text-button small-button" title="Flip top to bottom" onClick={() => s().flipSelectedUpDown()}>
+          ⇵ Flip
+        </button>
+      </div>
+      {several && (
+        <div className="icon-row" role="group" aria-label="Make the same size">
+          <button type="button" className="text-button small-button" title="Make every piece as wide as the first one you picked (keeping their shapes)" onClick={() => s().sameSizeSelected("w")}>
+            Same width
+          </button>
+          <button type="button" className="text-button small-button" title="Make every piece as tall as the first one you picked (keeping their shapes)" onClick={() => s().sameSizeSelected("h")}>
+            Same height
+          </button>
+        </div>
+      )}
     </>
   );
 }

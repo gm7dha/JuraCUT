@@ -1249,6 +1249,43 @@ try {
   await store(() => window.juracutStore.getState().undo());
   await page.evaluate(() => window.fakeJuraCAD.channel.close());
 
+  step = "find an action, size, flip, dashes";
+  {
+    // A fresh square, picked: Ctrl+K, "flip top" + Enter flips it; the size boxes and dashes work from the panel.
+    await store(() => {
+      const st = window.juracutStore.getState();
+      st.addItems([{ id: "smoke-sq", name: "Smoke square", op: "cut", kind: "shape", outlines: [{ closed: true, segments: [
+        { kind: "line", from: [20, 20], to: [60, 20] }, { kind: "line", from: [60, 20], to: [60, 30] },
+        { kind: "line", from: [60, 30], to: [20, 30] }, { kind: "line", from: [20, 30], to: [20, 20] }] }] }], { select: true });
+    });
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("Control+k");
+    await page.waitForSelector(".palette-input");
+    await page.keyboard.type("same width");
+    expect(await page.locator(".palette-item.current .palette-label").innerText() === "Make the same width", "the palette finds Make the same width");
+    expect(await page.locator(".palette-item.current.off").count() === 1, "…greyed with one shape picked");
+    await page.fill(".palette-input", "flip top");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".palette-input", { state: "detached" });
+    const flipped = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-sq"));
+    expect(flipped && flipped.kind === "shape", "flipped from the palette");
+    const sizeBox = page.locator(".properties .field:has-text('Width') input").first();
+    await sizeBox.fill("80");
+    await sizeBox.press("Enter");
+    const sized = await store(() => {
+      const st = window.juracutStore.getState();
+      const it = st.history.present.items.find((i) => i.id === "smoke-sq");
+      const xs = it.outlines[0].segments.flatMap((g) => [g.from[0], g.to[0]]);
+      const ys = it.outlines[0].segments.flatMap((g) => [g.from[1], g.to[1]]);
+      return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+    });
+    expect(Math.abs(sized[0] - 80) < 1e-6 && Math.abs(sized[1] - 20) < 1e-6, `sized to 80 mm wide, in proportion (got ${sized})`);
+    await page.click(".properties button:has-text('Make the lines dashed')");
+    const dashes = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-sq").outlines.length);
+    expect(dashes > 20, `broken into dashes (${dashes})`);
+    for (let k = 0; k < 4; k++) await store(() => window.juracutStore.getState().undo());
+  }
+
   step = "undo, dark mode, help";
   // Undo takes the square back off; redo puts it back.
   const before = await store(() => window.juracutStore.getState().history.present.items.length);

@@ -28,6 +28,13 @@ export function copySelection(cut = false): string | null {
   return text;
 }
 
+/** The next paste lands exactly where the shapes were copied from (Ctrl/⌘ + Shift + V). */
+let inPlace = false;
+export function pasteInPlaceNext(): void {
+  inPlace = true;
+  setTimeout(() => (inPlace = false), 1000);
+}
+
 /** Put pasted text (or a pasted picture) into the design. */
 export async function pasteText(text: string, picture?: File | null): Promise<void> {
   const s = useStore.getState();
@@ -42,7 +49,8 @@ export async function pasteText(text: string, picture?: File | null): Promise<vo
       const ids = new Set(s.history.present.items.map((it) => it.id));
       const stillThere = what.items.some((it) => ids.has(it.id));
       pasteRun = pasteRun.text === text ? { text, count: pasteRun.count + 1 } : { text, count: stillThere ? 1 : 0 };
-      s.pasteItems(what.items, 10 * pasteRun.count);
+      s.pasteItems(what.items, inPlace ? 0 : 10 * pasteRun.count);
+      inPlace = false;
       s.showToast(`Pasted ${what.items.length} ${what.items.length === 1 ? "shape" : "shapes"}.`, "info");
       return;
     }
