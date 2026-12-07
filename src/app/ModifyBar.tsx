@@ -90,12 +90,15 @@ export function ModifyBar() {
     { label: "Join", icon: Icons.Join, hint: "Join (weld): overlapping shapes become one outline", run: () => s().combineSelected("join"), off: combinable },
     { label: "Cut out", icon: Icons.CutOut, hint: "Cut out: the other shapes are taken out of the biggest", run: () => s().combineSelected("cutOut"), off: combinable },
     { label: "Overlap", icon: Icons.Overlap, hint: "Keep the overlap: only where the shapes overlap is kept", run: () => s().combineSelected("overlap"), off: combinable },
+    { label: "Apart", icon: Icons.Apart, hint: "Without the overlap: keep the shapes but take away where they overlap", run: () => s().combineSelected("apart"), off: combinable },
     { label: "Break apart", icon: Icons.BreakApart, hint: "Break apart: each separate piece of a shape (or each letter) becomes its own shape", run: () => s().breakApartSelected(), off: picked.some((it) => it.kind === "shape" || it.kind === "text") ? false : "Select a shape made of several pieces, or words" },
     { label: "Corners", icon: Icons.Corners, hint: "Round or cut off the corners, by as much as you choose", run: win("corners"), off: areas ? false : none || "Select shapes with corners" },
     { label: "Fill lines", icon: Icons.Hatch, hint: "Fill with lines: scored lines across the inside, spacing and angle as you choose", run: win("hatch"), off: areas ? false : none || "Select shapes with an inside" },
     { label: "Grid", icon: Icons.GridCopies, hint: "Copies in a grid: rows and columns, with the gaps you choose", run: win("grid"), off: none },
     { label: "Circle", icon: Icons.RoundCopies, hint: "Copies round a circle: as many as you like, spaced evenly", run: win("round"), off: none },
     { label: "Along path", icon: Icons.AlongPath, hint: "Copies along a path: pick the shapes and the line to follow", run: win("path"), off: pathFor(picked) ? false : none || "Select the shapes to copy and a line or shape to follow" },
+    { label: "Mirror", icon: Icons.MirrorCopy, hint: "Mirrored copy: a mirror image beside the selection, for symmetrical designs and pairs", run: win("mirror"), off: none },
+    { label: "Border", icon: Icons.Border, hint: "Border: a cut rectangle, rounded rectangle, circle or oval round the selection, as clear of it as you choose", run: win("border"), off: none },
     { label: "Wrap", icon: Icons.Wrap, hint: "Wrap outline: one outline round everything selected, as a rubber band stretched round it would sit", run: () => s().hullSelected(), off: none },
   ];
   return (
@@ -135,6 +138,8 @@ function MoreMenu({ picked }: { picked: Item[] }) {
   const words = picked.length === 2 && picked.filter((it) => it.kind === "text").length === 1 && picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture");
   const photo = picked.length === 2 && picked.some((it) => it.kind === "picture") && picked.some((it) => it.kind !== "picture" && it.kind !== "line");
   const items: { label: string; hint: string; run: () => void; off: boolean }[] = [
+    { label: "Hanging holes…", hint: "Holes near the edge for a ribbon, cord or screw", run: () => openModify("holes"), off: !any },
+    { label: "Holding tabs…", hint: "Small uncut gaps so pieces stay in the sheet", run: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
     { label: "Warp and bend…", hint: "Bend into an arch, narrow the top, lean or wave", run: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
     { label: "Resize slots and tabs…", hint: "For material of another thickness", run: () => openModify("slots"), off: !picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture") },
     { label: "Tidy up lines…", hint: "Join ends that nearly meet and remove lines drawn twice", run: () => openModify("tidy"), off: !shapes },

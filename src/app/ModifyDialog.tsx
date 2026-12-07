@@ -11,13 +11,16 @@ import { pathsBox, type LaserPath } from "../geometry/segments";
 import { svgPathData } from "../laser/files";
 import { itemOutlines } from "../model/shapes";
 import { dryRun, useStore, type State } from "../model/store";
-import { OP_INFO, type Item } from "../model/types";
+import { DEFAULT_TAB_WIDTH, OP_INFO, type Item } from "../model/types";
+import { withTabs } from "../laser/tabs";
+import { BORDER_SHAPES, HOLE_PLACES, SIDES, fillCounts } from "../model/modifyMore";
+import { boxOfItems } from "../model/repeat";
 import { SIMPLIFY_TOLS, SPECK_SIZES, keepMakeMore, makeMoreSettings, type MakeMoreSettings } from "./MakeMore";
 import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -39,6 +42,63 @@ const mm = (v: number) => `${v} mm`;
 const warpIs = (mode: WarpMode) => (m: MakeMoreSettings) => WARP_MODES[m.warpMode] === mode;
 
 export const MODIFY: Record<ModifyKind, ModifyDef> = {
+  mirror: {
+    title: "Mirrored copy",
+    intro: "A mirror image of the selection beside it — the other half of a symmetrical design, a left and right pair, or words to read from the back.",
+    apply: "Make the copy",
+    fields: [
+      { kind: "choice", key: "mirrorSide", label: "Where", options: [
+        { value: 0, label: "To the right" },
+        { value: 1, label: "To the left" },
+        { value: 2, label: "Above (upside down)" },
+        { value: 3, label: "Below (upside down)" },
+      ] },
+      { kind: "number", key: "mirrorGap", label: "Gap", unit: "mm", min: -1000, max: 1000, slider: [0, 30, 0.5] },
+    ],
+    run: (s, m) => s.mirrorCopySelected(SIDES[m.mirrorSide] ?? "right", m.mirrorGap),
+  },
+  border: {
+    title: "Border",
+    intro: "A cut outline round everything selected, this far clear of it — the edge of a sign, a tag or a coaster. It's grouped with what's inside.",
+    apply: "Add the border",
+    fields: [
+      { kind: "choice", key: "borderShape", label: "Shape", options: [
+        { value: 0, label: "Rectangle" },
+        { value: 1, label: "Rounded rectangle" },
+        { value: 2, label: "Circle" },
+        { value: 3, label: "Oval" },
+      ] },
+      { kind: "number", key: "borderMargin", label: "Clear of it by", unit: "mm", min: 0, max: 500, slider: [0, 30, 0.5] },
+      { kind: "number", key: "borderRadius", label: "Corners", unit: "mm", min: 0, max: 500, slider: [0, 30, 0.5], when: (m) => m.borderShape === 1 },
+    ],
+    run: (s, m) => s.borderSelected(BORDER_SHAPES[m.borderShape] ?? "rounded", m.borderMargin, m.borderRadius),
+  },
+  holes: {
+    title: "Hanging holes",
+    intro: "Holes cut near the edge, for a ribbon, cord, key ring or screw — on ornaments, tags and signs. They're grouped with the shapes.",
+    apply: "Add the holes",
+    fields: [
+      { kind: "choice", key: "holePlace", label: "Where", options: [
+        { value: 0, label: "Top middle" },
+        { value: 1, label: "Both top corners" },
+        { value: 2, label: "Left middle" },
+        { value: 3, label: "Both sides" },
+      ] },
+      { kind: "number", key: "holeSize", label: "Hole across", unit: "mm", min: 0.5, max: 100, slider: [1, 15, 0.5] },
+      { kind: "number", key: "holeFrom", label: "In from the edge", unit: "mm", min: 0, max: 200, slider: [0, 20, 0.5] },
+    ],
+    run: (s, m) => s.holesSelected(HOLE_PLACES[m.holePlace] ?? "top", m.holeSize, m.holeFrom),
+  },
+  tabs: {
+    title: "Holding tabs",
+    intro: "Small gaps left uncut in each outline, so the pieces stay held in the sheet until you snap them out — they can't drop through the honeycomb or tip up into the head.",
+    apply: "Add the tabs",
+    fields: [
+      { kind: "number", key: "tabCount", label: "Tabs on each outline", min: 1, max: 20, whole: true, slider: [1, 8, 1] },
+      { kind: "number", key: "tabWidth", label: "Each tab", unit: "mm", min: 0.1, max: 10, slider: [0.2, 3, 0.1] },
+    ],
+    run: (s, m) => s.tabsSelected(m.tabCount, m.tabWidth),
+  },
   warp: {
     title: "Warp and bend",
     intro: "The selection bent as a whole: over an arch (words round a badge), narrower at the top, leaning, or wavy. Words and shapes become lines; photos are left as they are.",
@@ -95,12 +155,21 @@ export const MODIFY: Record<ModifyKind, ModifyDef> = {
     intro: "Copies of the selection in rows and columns, this far apart (the gap between them, not between their middles).",
     apply: "Make the copies",
     fields: [
-      { kind: "number", key: "cols", label: "Across", min: 1, max: 50, whole: true, slider: [1, 20, 1] },
-      { kind: "number", key: "rows", label: "Up", min: 1, max: 50, whole: true, slider: [1, 20, 1] },
+      { kind: "check", key: "fillBed", label: "As many as fit on the bed" },
+      { kind: "number", key: "cols", label: "Across", min: 1, max: 50, whole: true, slider: [1, 20, 1], when: (m) => !m.fillBed },
+      { kind: "number", key: "rows", label: "Up", min: 1, max: 50, whole: true, slider: [1, 20, 1], when: (m) => !m.fillBed },
       { kind: "number", key: "gap", label: "Gap across", unit: "mm", min: -1000, max: 1000 },
       { kind: "number", key: "gapY", label: "Gap up", unit: "mm", min: -1000, max: 1000 },
     ],
-    run: (s, m) => s.repeatSelected(m.cols, m.rows, m.gap, m.gapY),
+    run: (s, m) => {
+      if (!m.fillBed) return s.repeatSelected(m.cols, m.rows, m.gap, m.gapY);
+      const doc = s.history.present;
+      const box = boxOfItems(doc.items.filter((it) => s.selection.includes(it.id)));
+      if (!box) return;
+      const [across, up] = fillCounts(box, doc.bed, m.gap, m.gapY);
+      if (across * up <= 1) return s.showToast("There's no room on the bed for another copy beside or above it.", "info");
+      s.repeatSelected(across, up, m.gap, m.gapY);
+    },
   },
   round: {
     title: "Copies round a circle",
@@ -163,7 +232,14 @@ export const useModify = create<{ kind: ModifyKind | null }>(() => ({ kind: null
 export const openModify = (kind: ModifyKind) => useModify.setState({ kind });
 
 const EMPTY: readonly string[] = [];
-const loops = (items: readonly Item[]): LaserPath[] => items.flatMap((it) => itemOutlines(it).map((o): LaserPath => ({ layer: "outer", segments: o.segments, closed: o.closed })));
+/** What's drawn in the preview: each outline, with its holding tabs left out as the laser will. */
+const loops = (items: readonly Item[]): LaserPath[] =>
+  items.flatMap((it) =>
+    itemOutlines(it).flatMap((o): LaserPath[] => {
+      const runs = it.tabs && it.op === "cut" && o.closed ? withTabs(o.segments, it.tabs, it.tabWidth ?? DEFAULT_TAB_WIDTH) : null;
+      return runs ? runs.map((segments) => ({ layer: "outer", segments, closed: false })) : [{ layer: "outer", segments: o.segments, closed: o.closed }];
+    }),
+  );
 
 function NumberField({ f, value, onChange }: { f: Extract<Field, { kind: "number" }>; value: number; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(value));

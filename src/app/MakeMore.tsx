@@ -69,9 +69,25 @@ export interface MakeMoreSettings {
   slotFrom: number;
   slotTo: number;
   slotTol: number;
+  /** Mirrored copy: which side (an index into SIDES) and the gap. */
+  mirrorSide: number;
+  mirrorGap: number;
+  /** Border: which shape (an index into BORDER_SHAPES), how far clear, the corners' radius. */
+  borderShape: number;
+  borderMargin: number;
+  borderRadius: number;
+  /** Hanging holes: where (an index into HOLE_PLACES), how big, how far in. */
+  holePlace: number;
+  holeSize: number;
+  holeFrom: number;
+  /** Holding tabs: how many on each outline, how wide. */
+  tabCount: number;
+  tabWidth: number;
+  /** Copies in a grid: as many as fit on the bed. */
+  fillBed: boolean;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1 };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -112,6 +128,17 @@ export function makeMoreSettings(): MakeMoreSettings {
       slotFrom: clamp(v.slotFrom, 0.1, 500, DEFAULTS.slotFrom),
       slotTo: clamp(v.slotTo, 0.1, 500, DEFAULTS.slotTo),
       slotTol: clamp(v.slotTol, 0, 5, DEFAULTS.slotTol),
+      mirrorSide: Math.round(clamp(v.mirrorSide, 0, 3, DEFAULTS.mirrorSide)),
+      mirrorGap: clamp(v.mirrorGap, -1000, 1000, DEFAULTS.mirrorGap),
+      borderShape: Math.round(clamp(v.borderShape, 0, 3, DEFAULTS.borderShape)),
+      borderMargin: clamp(v.borderMargin, 0, 500, DEFAULTS.borderMargin),
+      borderRadius: clamp(v.borderRadius, 0, 500, DEFAULTS.borderRadius),
+      holePlace: Math.round(clamp(v.holePlace, 0, 3, DEFAULTS.holePlace)),
+      holeSize: clamp(v.holeSize, 0.5, 100, DEFAULTS.holeSize),
+      holeFrom: clamp(v.holeFrom, 0, 200, DEFAULTS.holeFrom),
+      tabCount: Math.round(clamp(v.tabCount, 1, 20, DEFAULTS.tabCount)),
+      tabWidth: clamp(v.tabWidth, 0.1, 10, DEFAULTS.tabWidth),
+      fillBed: v.fillBed === true,
     };
   } catch {
     return DEFAULTS;

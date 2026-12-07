@@ -1400,6 +1400,45 @@ try {
     expect(slotXs.includes(127.5) && slotXs.includes(132.5), `the notch is 5 mm wide, still centred (${slotXs})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Border, Mirror and Holding tabs from the Modify bar.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-mm", name: "Tag", op: "cut", kind: "rect", x: 20, y: 20, w: 40, h: 20, radius: 0, angle: 0 }], { select: true }));
+    await page.click(".modify-bar button:has-text('Border')");
+    const borderWindow = page.locator(".modal[aria-label='Border']");
+    await borderWindow.locator("input[aria-label='Clear of it by']").fill("5");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Border'] .primary-button")].find((x) => x.textContent === "Add the border");
+      return b && !b.disabled;
+    });
+    await borderWindow.locator("button:has-text('Add the border')").click();
+    const bordered = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.id === "smoke-mm" || i.name === "Border").map((i) => [i.group ?? "", i.kind === "rect" ? i.w : 0]));
+    expect(bordered.length === 2 && bordered[0][0] && bordered[0][0] === bordered[1][0] && bordered[1][1] === 50, `a border 5 mm clear, grouped with the tag (${JSON.stringify(bordered)})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().select(["smoke-mm"]));
+    await page.click(".modify-bar button:has-text('Mirror')");
+    const mirrorWindow = page.locator(".modal[aria-label='Mirrored copy']");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Mirrored copy'] .primary-button")].find((x) => x.textContent === "Make the copy");
+      return b && !b.disabled;
+    });
+    await mirrorWindow.locator("button:has-text('Make the copy')").click();
+    const mirrored = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name === "Tag").map((i) => i.x));
+    expect(mirrored.join() === "20,60", `a mirrored copy beside it (${mirrored})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().select(["smoke-mm"]));
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Holding tabs')");
+    const tabWindow = page.locator(".modal[aria-label='Holding tabs']");
+    await tabWindow.locator("input[aria-label='Tabs on each outline']").fill("3");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Holding tabs'] .primary-button")].find((x) => x.textContent === "Add the tabs");
+      return b && !b.disabled;
+    });
+    expect((await tabWindow.locator(".offset-preview path").count()) >= 3, "the tabs show as gaps in the preview");
+    await tabWindow.locator("button:has-text('Add the tabs')").click();
+    const tabbed = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-mm").tabs);
+    expect(tabbed === 3, `three holding tabs (${tabbed})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // A heart from the palette, then words turned into lines.
     await page.keyboard.press("Control+k");
     await page.fill(".palette-input", "add a heart");

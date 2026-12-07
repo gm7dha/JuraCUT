@@ -79,6 +79,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Join", act: () => s().combineSelected("join"), off: !combinable },
         { label: "Cut out of the biggest", act: () => s().combineSelected("cutOut"), off: !combinable },
         { label: "Keep the overlap", act: () => s().combineSelected("overlap"), off: !combinable },
+        { label: "Keep them without the overlap", act: () => s().combineSelected("apart"), off: !combinable },
         { label: "Offset…", act: () => s().openDialog("offset"), off: !picked.some((it) => it.kind !== "picture") },
         ...(picked.length === 2 && picked.filter((it) => it.kind === "text").length === 1 && picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture")
           ? [{ label: "Put the words along the shape", act: () => s().putTextOnPath() }]
@@ -89,6 +90,10 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Round or cut corners…", act: () => openModify("corners"), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
         { label: "Fill with lines…", act: () => openModify("hatch"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
         { label: "Tidy up lines…", act: () => openModify("tidy"), off: !picked.some(canTidy) },
+        { label: "Mirrored copy…", act: () => openModify("mirror") },
+        { label: "Border…", act: () => openModify("border") },
+        { label: "Hanging holes…", act: () => openModify("holes") },
+        { label: "Holding tabs…", act: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
         { label: "Warp and bend…", act: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
         { label: "Resize slots and tabs…", act: () => openModify("slots"), off: !picked.some((it) => !["text", "qr", "picture"].includes(it.kind)) },
         ...(pathFor(picked) ? [{ label: "Copies along the path…", act: () => openModify("path") }] : []),

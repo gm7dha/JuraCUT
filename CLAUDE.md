@@ -579,6 +579,17 @@
   finger, tab or rectangular hole = one) — the sides moved ±(to − from)/2 along B; the lines beyond may be shared by two
   slots, the three middle lines not → store `resizeSlotsSelected` → ModifyDialog "slots". MakeMore settings warp*/wave*/
   slot*. Tests: tests/lightburnMore; smoke: warp from the palette, a quarter turn by 2 points, a notch 3 → 5.
+- v0.71 (more on the Modify bar): pure `src/model/modifyMore.ts` — `mirroredCopies(existing, picked, side, gap)` (each item
+  flipped about its own middle — `mirroredItem`, + `rotatedItem` 180 for above/below — and moved across the line at the
+  selection's edge ± gap/2; `copiesOf` for new ids), `borderAround` (rect/rounded — radius held to half the short side —
+  /circle through the corners/oval = half sizes × √2, + margin), `hangingHoles` (top/corners/left/sides, edge `from` in),
+  `fillCounts` (across/up that fit the bed from the selection's corner). Store `mirrorCopySelected`, `borderSelected` and
+  `holesSelected` (both via `withNewInGroup`: the picked ones' shared group, else a new one round them all),
+  `tabsSelected`; combine.ts `CombineHow` "apart" (xor in turn). ModifyDialog kinds mirror/border/holes/tabs (indices into
+  SIDES/BORDER_SHAPES/HOLE_PLACES), grid's `fillBed`; the preview draws tabbed outlines with `withTabs`. Bar: Apart,
+  Mirror, Border (More: Hanging holes, Holding tabs). `mirroredItem` keeps rects (angle −a). The bar fits 1280 px with
+  ~100 px spare (`.modify-title` hidden ≤ 1440 px, buttons 6 px padding). Tests: tests/modifyMore; smoke: Border, Mirror,
+  Holding tabs from the bar.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
