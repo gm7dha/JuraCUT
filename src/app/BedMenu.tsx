@@ -72,6 +72,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         "line",
         { label: "Turn a quarter turn", act: () => s().rotateSelected(90) },
         { label: "Flip left to right", act: () => s().mirrorSelected() },
+        { label: "Flip top to bottom", act: () => s().flipSelectedUpDown() },
         { label: "Group", act: () => s().groupSelected(), off: picked.length < 2 },
         { label: "Ungroup", act: () => s().ungroupSelected(), off: !grouped },
         { label: "Join", act: () => s().combineSelected("join"), off: !combinable },
@@ -98,7 +99,10 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Send to back", act: () => s().orderSelected("back") },
         "line",
         { label: "Zoom to selection", hint: "Shift+F", act: () => s().requestFit("selection") },
+        { label: "Select everything else", hint: "Mod+I", act: () => s().invertSelection() },
         ...(ops.size === 1 ? [{ label: `Select every ${OP_INFO[[...ops][0]].label.toLowerCase()} shape`, act: () => s().selectOp([...ops][0]) }] : []),
+        "line",
+        { label: "Find an action…", hint: "Mod+K", act: () => s().openDialog("commands") },
       ]
     : [
         { label: "Paste", hint: "Mod+V", act: () => void pasteFromMenu() },
@@ -107,6 +111,8 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         "line",
         { label: "Fit the bed", hint: "F", act: () => s().requestFit("bed") },
         ...(hasGuides ? [{ label: "Remove all guide lines", act: () => s().clearGuides() }] : []),
+        "line",
+        { label: "Find an action…", hint: "Mod+K", act: () => s().openDialog("commands") },
       ];
 
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";

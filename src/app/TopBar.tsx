@@ -116,6 +116,9 @@ export function TopBar() {
         <Icons.Laser size={18} /> <span className="button-label">Export for laser</span>
       </button>
       <SettingsMenu />
+      <button className="icon-button" onClick={() => openDialog("commands")} aria-label="Find an action" title={`Find an action: type what you want to do (${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl+K"})`}>
+        <Icons.Search />
+      </button>
       <button className="icon-button" onClick={() => openDialog("help")} aria-label="Help and shortcuts" title="Help and shortcuts (?)">
         <Icons.Help />
       </button>

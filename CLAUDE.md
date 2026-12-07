@@ -496,6 +496,21 @@
   box middles on the path's points, turned by the direction there with `turn`); `textPath.ts` `pathFor` (the biggest
   picked shape with an outline is the path); store `copyAlongPathSelected`; MakeMore (`pathCount`/`pathTurn`) and BedMenu.
   Bambu's laser software has its own power/speed grid (Material Calibration Array), so JuraCUT doesn't make one.
+- v0.63 ease of use: `src/model/commands.ts` (pure `Command`, `searchCommands` — every typed word starts a word of the
+  label/group/`words`, label matches first, disabled last) → `src/app/CommandPalette.tsx` (`actionsNow()` lists every action
+  with its keys and a `disabled` reason; dialog "commands", Ctrl/⌘+K anywhere but a text box, the top bar's magnifier, the
+  bed menu). `src/model/transform.ts` (pure: `sizedSelection` — overall W×H about the box's bottom-left, `keep` led by the
+  side changed —, `scaledSelection` %, `mirrorY`/`flippedUpDown`, `sameSize` (pieces scaled evenly to the key piece's
+  width/height), `invertedSelection`, `openShapes`) → store `sizeSelected`, `scaleSelected`, `flipSelectedUpDown`,
+  `sameSizeSelected`, `invertSelection`, `selectOpenShapes`; SidePanel `SizeAndTurn` (size boxes for free shapes, lines and
+  several; keep-proportions in localStorage `juracut.keepProportions`). `src/model/lineTools.ts` (pure:
+  `simplifiedOutlines` — walked at tol/4, `simplifyLoop`/exported `douglasPeucker` from trace.ts, optional `smoothLoop`;
+  never more points than before — and `dashedOutlines` — dashes along the flattened line, a closed loop's step stretched
+  to whole steps, ≤ `MOST_DASHES`) → store `simplifySelected`, `perforateSelected`; MakeMore "Simplify lines" (`SIMPLIFY_TOLS`)
+  and "Dashed line" (`simplifyTol`/`simplifySmooth`/`dash`/`dashGap` in `juracut.makeMore`). Keys: Alt+arrows 0.1 mm
+  (Shift 0.5), Ctrl+Shift+V paste in place (`pasteInPlaceNext` in clipboardApp — the browser's paste event still comes),
+  Ctrl+I, Ctrl+] / [. The toolbar has no room left at 1280 px (the smoke test checks): new buttons go in menus or the top
+  bar. Tests: tests/polishTools; smoke: palette, Width box, dashes.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

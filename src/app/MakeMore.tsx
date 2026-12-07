@@ -15,6 +15,8 @@ import { canTidy, DEFAULT_TIDY_GAP, TIDY_GAPS } from "../model/tidy";
 import type { Item } from "../model/types";
 
 const KEY = "juracut.makeMore";
+/** How far a simplified line may stray from the old one (mm). */
+export const SIMPLIFY_TOLS = [0.02, 0.05, 0.1, 0.25, 0.5, 1] as const;
 
 export interface MakeMoreSettings {
   distance: number;
@@ -38,9 +40,15 @@ export interface MakeMoreSettings {
   /** Copy along a path: how many copies, turned with it. */
   pathCount: number;
   pathTurn: boolean;
+  /** Simplify: how far (mm) the straightened line may stray, and whether to draw it as curves. */
+  simplifyTol: number;
+  simplifySmooth: boolean;
+  /** Dashes: how long each dash is and the gap between (mm). */
+  dash: number;
+  dashGap: number;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2 };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -63,6 +71,10 @@ export function makeMoreSettings(): MakeMoreSettings {
       hatchCross: v.hatchCross === true,
       pathCount: Math.round(clamp(v.pathCount, 1, MOST_COPIES, DEFAULTS.pathCount)),
       pathTurn: v.pathTurn !== false,
+      simplifyTol: (SIMPLIFY_TOLS as readonly number[]).includes(v.simplifyTol as number) ? (v.simplifyTol as number) : DEFAULTS.simplifyTol,
+      simplifySmooth: v.simplifySmooth === true,
+      dash: clamp(v.dash, 0.2, 500, DEFAULTS.dash),
+      dashGap: clamp(v.dashGap, 0.2, 500, DEFAULTS.dashGap),
       tidyGap: (TIDY_GAPS as readonly number[]).includes(v.tidyGap as number) ? (v.tidyGap as number) : DEFAULTS.tidyGap,
     };
   } catch {
@@ -348,6 +360,42 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
               Tidy up
             </button>
           </div>
+        </>
+      )}
+      {items.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture") && (
+        <>
+          <div className="field-label" title="For traced pictures and drawings from other programs: lines made of thousands of tiny steps become a few clean lines or curves">
+            Simplify lines
+          </div>
+          <div className="tidy-row">
+            <label className="field">
+              <span className="field-label small">Keep within</span>
+              <select value={s.simplifyTol} onChange={(e) => set({ simplifyTol: Number(e.target.value) })}>
+                {SIMPLIFY_TOLS.map((g) => (
+                  <option key={g} value={g}>
+                    {g} mm
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="text-button make-button" onClick={() => st().simplifySelected(s.simplifyTol, s.simplifySmooth)} title="Take out points the line doesn't need: it stays within this distance of where it was">
+              Simplify
+            </button>
+          </div>
+          <label className="check-row">
+            <input type="checkbox" checked={s.simplifySmooth} onChange={(e) => set({ simplifySmooth: e.target.checked })} />
+            Smooth curves (sharp corners stay sharp)
+          </label>
+          <div className="field-label" title="A perforated fold or tear-off line when cut, a dotted line when scored">
+            Dashed line
+          </div>
+          <div className="field-row">
+            <Num label="Dash" value={s.dash} unit="mm" min={0.2} max={500} onChange={(dash) => set({ dash })} />
+            <Num label="Gap" value={s.dashGap} unit="mm" min={0.2} max={500} onChange={(dashGap) => set({ dashGap })} />
+          </div>
+          <button type="button" className="text-button make-button wide" onClick={() => st().perforateSelected(s.dash, s.dashGap)} title="Break the lines into dashes: cut, it's a perforated line that folds or tears along it; scored, a dotted line">
+            Make the lines dashed
+          </button>
         </>
       )}
       {items.some((it) => it.kind === "shape" || it.kind === "text") && (

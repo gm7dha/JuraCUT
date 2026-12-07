@@ -26,10 +26,12 @@ import { NO_GUIDES, withGuides } from "./guides";
 import { hatchLines, type HatchOptions } from "./hatch";
 import { canTidy, tidyOutlines, tidyText, type TidyReport } from "./tidy";
 import { editable, type NodeRef } from "./nodes";
+import { flippedUpDown, invertedSelection, openShapes, sameSize, scaledSelection, sizedSelection } from "./transform";
+import { dashedOutlines, simplifiedOutlines } from "./lineTools";
 import type { Item, JuraCUTDocument, Material, Op, Outline, PictureItem, TextItem } from "./types";
 
 export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure";
-export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | null;
+export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | null;
 
 export interface Toast {
   id: number;
@@ -143,6 +145,22 @@ export interface State {
   moveSelected(dx: number, dy: number): void;
   rotateSelected(angle: number): void;
   mirrorSelected(): void;
+  /** Flip the selection top to bottom (each piece about its own middle). */
+  flipSelectedUpDown(): void;
+  /** The selection made `w` × `h` mm overall (bottom-left corner stays); `keep` = in proportion, led by `changed`. */
+  sizeSelected(w: number, h: number, keep: boolean, changed: "w" | "h"): void;
+  /** The selection scaled by a percentage about its middle. */
+  scaleSelected(percent: number): void;
+  /** Every selected piece made as wide (or tall) as the first one picked, keeping its shape. */
+  sameSizeSelected(dim: "w" | "h"): void;
+  /** Fewer points in the selected shapes' lines (straightened within `tolerance` mm), optionally smoothed. */
+  simplifySelected(tolerance: number, smooth: boolean): void;
+  /** The selected shapes' lines broken into dashes (`dash` long, `gap` between). */
+  perforateSelected(dash: number, gap: number): void;
+  /** Everything not selected selected instead. */
+  invertSelection(): void;
+  /** Select every shape with a line that doesn't close up. */
+  selectOpenShapes(): void;
   arrangeAll(gap?: number): void;
   /** Fit pieces together by their real shapes (and into each other's holes), turning them if `turns`. */
   packAll(gap?: number, turns?: boolean): void;
@@ -670,6 +688,78 @@ export const useStore = create<State>((set, get) => ({
   mirrorSelected() {
     const { history, selection } = get();
     if (selection.length) get().commit({ ...history.present, items: mirroredPieces(history.present.items, selection) });
+  },
+  flipSelectedUpDown() {
+    const { history, selection } = get();
+    if (selection.length) get().commit({ ...history.present, items: flippedUpDown(history.present.items, selection) });
+  },
+  sizeSelected(w, h, keep, changed) {
+    const { history, selection } = get();
+    const items = sizedSelection(history.present.items, selection, w, h, keep, changed);
+    if (items) get().commit({ ...history.present, items });
+  },
+  scaleSelected(percent) {
+    const { history, selection } = get();
+    const items = scaledSelection(history.present.items, selection, percent);
+    if (items) get().commit({ ...history.present, items });
+  },
+  sameSizeSelected(dim) {
+    const { history, selection } = get();
+    const items = sameSize(history.present.items, selection, dim);
+    if (items) get().commit({ ...history.present, items });
+    else get().showToast(`Pick two or more pieces; the first one you pick sets the ${dim === "w" ? "width" : "height"}.`, "info");
+  },
+  simplifySelected(tolerance, smooth) {
+    const { history, selection } = get();
+    const doc = history.present;
+    let before = 0;
+    let after = 0;
+    const items = doc.items.map((it): Item => {
+      if (!selection.includes(it.id) || it.locked || it.kind === "text" || it.kind === "qr" || it.kind === "picture") return it;
+      const r = simplifiedOutlines(itemOutlines(it), tolerance, smooth);
+      before += r.before;
+      after += r.after;
+      return r.after < r.before ? { ...baseOf(it), kind: "shape", outlines: r.outlines } : it;
+    });
+    if (after >= before) {
+      get().showToast("Nothing to simplify: these lines already have as few points as they need (words, QR codes and photos aren't changed).", "info");
+      return;
+    }
+    get().commit({ ...doc, items });
+    get().showToast(`Simplified: ${before.toLocaleString()} points down to ${after.toLocaleString()}.`, "success");
+  },
+  perforateSelected(dash, gap) {
+    const { history, selection } = get();
+    const doc = history.present;
+    let lines = 0;
+    let tooMany = false;
+    const items = doc.items.map((it): Item => {
+      if (!selection.includes(it.id) || it.locked || it.kind === "qr" || it.kind === "picture") return it;
+      const dashed = dashedOutlines(itemOutlines(it), dash, gap);
+      if (!dashed) {
+        tooMany = true;
+        return it;
+      }
+      if (!dashed.length) return it;
+      lines += dashed.length;
+      return { ...baseOf(it), tabs: undefined, kind: "shape", outlines: dashed };
+    });
+    if (!lines) {
+      get().showToast(tooMany ? "That would make too many dashes: make them longer." : "Nothing to break into dashes.", "info");
+      return;
+    }
+    get().commit({ ...doc, items });
+    get().showToast(`Broken into ${lines.toLocaleString()} dashes.${tooMany ? " Some shapes needed too many and were left." : ""}`, "success");
+  },
+  invertSelection() {
+    const { history, selection } = get();
+    const ids = invertedSelection(history.present.items, selection);
+    set({ selection: ids.length ? ids : EMPTY });
+  },
+  selectOpenShapes() {
+    const ids = openShapes(get().history.present.items);
+    set({ selection: ids.length ? withGroups(get().history.present.items, ids) : EMPTY });
+    get().showToast(ids.length ? `${ids.length} ${ids.length === 1 ? "shape has" : "shapes have"} a line that doesn't close up.` : "Every shape's lines close up.", ids.length ? "info" : "success");
   },
   groupSelected() {
     const { history, selection } = get();

@@ -25,6 +25,8 @@ import { SidePanel } from "./SidePanel";
 import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { WhatsNewDialog } from "./WhatsNewDialog";
+import { CommandPalette } from "./CommandPalette";
+import { pasteInPlaceNext } from "./clipboardApp";
 
 export function App() {
   const dialog = useStore((s) => s.dialog);
@@ -58,6 +60,7 @@ export function App() {
       {/* Also opened by JuraCAD's Island puzzle (its own window is behind JuraCAD's lock), so not behind this one. */}
       {dialog === "puzzleBase" && <PuzzleBaseDialog />}
       {dialog === "whatsNew" && <WhatsNewDialog />}
+      {dialog === "commands" && <CommandPalette />}
     </div>
   );
 }
@@ -93,10 +96,28 @@ function useShortcuts() {
           return;
         }
       }
+      // Find an action: anywhere but a text box (it closes whatever window is open).
+      if (mod && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        s.openDialog(s.dialog === "commands" ? null : "commands");
+        return;
+      }
       if (inPopup(e.target, document)) return;
       if (mod && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (k === "d") {
+        if (k === "v" && e.shiftKey) {
+          // Paste in place: the browser's paste still happens; it just lands where it was copied from.
+          pasteInPlaceNext();
+        } else if (k === "i") {
+          e.preventDefault();
+          s.invertSelection();
+        } else if (e.key === "]" || e.code === "BracketRight") {
+          e.preventDefault();
+          s.orderSelected("front");
+        } else if (e.key === "[" || e.code === "BracketLeft") {
+          e.preventDefault();
+          s.orderSelected("back");
+        } else if (k === "d") {
           e.preventDefault();
           s.duplicateSelected();
         } else if (k === "a") {
@@ -106,6 +127,14 @@ function useShortcuts() {
           e.preventDefault();
           e.shiftKey ? s.ungroupSelected() : s.groupSelected();
         }
+        return;
+      }
+      if (e.altKey && e.key.startsWith("Arrow")) {
+        // Fine nudging: a tenth of a millimetre (Shift + Alt: half a millimetre).
+        e.preventDefault();
+        const fine = e.shiftKey ? 0.5 : 0.1;
+        const d = ({ ArrowLeft: [-fine, 0], ArrowRight: [fine, 0], ArrowUp: [0, fine], ArrowDown: [0, -fine] } as Record<string, [number, number]>)[e.key];
+        if (d) s.moveSelected(d[0], d[1]);
         return;
       }
       if (e.altKey) {
