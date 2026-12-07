@@ -127,7 +127,10 @@ try {
   await page.waitForTimeout(200);
 
   step = "draw a rectangle";
+  // An empty bed offers the ways to start; picking a drawing tool puts it away.
+  expect((await page.locator(".start-card").count()) === 1, "an empty bed shows Start a design");
   await page.keyboard.press("r");
+  expect((await page.locator(".start-card").count()) === 0, "the start card goes once a tool is picked");
   await drag([20, 20], [80, 60]);
   let list = await items();
   expect(list.length === 1 && list[0].kind === "rect", "one rectangle");
@@ -1335,7 +1338,8 @@ try {
     await store(() => window.juracutStore.getState().undo());
     // Wrap an outline round two shapes from the Modify bar.
     await store(() => window.juracutStore.getState().select(["smoke-sq"]));
-    await page.click(".modify-bar button:has-text('Wrap')");
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Wrap an outline')");
     expect((await items()).some((i) => i.name === "Wrap outline"), "Wrap made an outline round it");
     await store(() => window.juracutStore.getState().undo());
     for (let k = 0; k < 1; k++) await store(() => window.juracutStore.getState().undo());
@@ -1437,6 +1441,23 @@ try {
     await tabWindow.locator("button:has-text('Add the tabs')").click();
     const tabbed = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-mm").tabs);
     expect(tabbed === 3, `three holding tabs (${tabbed})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    // Fill with a pattern: round holes in a plate, grouped with it.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-pat", name: "Grille", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 40, radius: 0, angle: 0 }], { select: true }));
+    await page.click(".modify-bar button:has-text('Pattern')");
+    const patWindow = page.locator(".modal[aria-label='Fill with a pattern']");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Fill with a pattern'] .primary-button")].find((x) => x.textContent === "Add the pattern");
+      return b && !b.disabled;
+    });
+    await patWindow.locator("button:has-text('Add the pattern')").click();
+    const holesMade = await store(() => {
+      const items = window.juracutStore.getState().history.present.items;
+      const h = items.find((i) => i.name === "Holes in Grille");
+      return h ? [h.outlines.length, h.group === items.find((i) => i.id === "smoke-pat").group] : null;
+    });
+    expect(holesMade && holesMade[0] > 20 && holesMade[1], `round holes in the plate, grouped with it (${JSON.stringify(holesMade)})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
     // A heart from the palette, then words turned into lines.

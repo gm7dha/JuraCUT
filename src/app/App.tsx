@@ -31,6 +31,7 @@ import { OffsetDialog } from "./OffsetDialog";
 import { BarcodeDialog } from "./BarcodeDialog";
 import { ModifyDialog } from "./ModifyDialog";
 import { CreationBar, ModifyBar } from "./ModifyBar";
+import { Tooltips } from "./Tooltips";
 import { useGrid } from "./gridState";
 import { pasteInPlaceNext } from "./clipboardApp";
 
@@ -57,6 +58,7 @@ export function App() {
         <BedView />
       </div>
       <ToastView />
+      <Tooltips />
       {dialog === "export" && <ExportDialog />}
       {dialog === "help" && <HelpDialog />}
       {dialog === "material" && <MaterialsDialog />}

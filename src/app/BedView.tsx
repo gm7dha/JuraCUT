@@ -7,7 +7,7 @@
  * scales, so paths are written in millimetres as they are (files.ts
  * `svgPathData(path, null)`).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 
 import { svgPathData } from "../laser/files";
 import { keyPiece } from "../model/arrange";
@@ -24,6 +24,8 @@ import { anchorOf, canStretch, dragScale, handlePoint, resizedItems, type Handle
 import { addedNode, handlesOf, movedHandle, movedNode, nodesOf, pieceAt, type HandleRef, type NodeRef } from "../model/nodes";
 import { rotatedItemAbout } from "../model/shapes";
 import { polygonStyle } from "./polygonStyle";
+import { Icons } from "./icons";
+import { openFromFile } from "./fileActions";
 import { twoPointItems, twoPointMove } from "../model/twoPoint";
 
 const TWO_POINT_SCALE = "juracut.twoPointScale";
@@ -902,6 +904,7 @@ export function BedView() {
           <p className="two-point-note">Snaps to corners and middles · Shift: no snapping · Esc: stop</p>
         </div>
       )}
+      {!doc.items.length && tool === "select" && <StartCard />}
       <div className="bed-readout" aria-live="off">
         {pointerMm ? `${pointerMm[0].toFixed(1)}, ${pointerMm[1].toFixed(1)} mm` : ""}
         {draft && gesture?.kind === "draw" && ` · ${draftSize(gesture)}`}
@@ -997,6 +1000,33 @@ function ScrollBars({ view, width, height, extent, onScroll }: { view: View; wid
 }
 
 /** "52.3 mm (across 40, up 33.7) at 40.1°" */
+/** On an empty bed: the ways to start, one click each. */
+function StartCard() {
+  const s = useStore.getState;
+  const ways: { icon: (p: { size?: number }) => ReactElement; title: string; text: string; go: () => void }[] = [
+    { icon: Icons.Rectangle, title: "Draw a shape", text: "Rectangles, circles, stars, lines — the tools on the left", go: () => s().setTool("rect") },
+    { icon: Icons.Text, title: "Add some words", text: "Click where they go, then type", go: () => s().setTool("text") },
+    { icon: Icons.Library, title: "Pick a ready-made design", text: "Boxes, signs, coasters, gifts and more, sized for you", go: () => s().openDialog("library") },
+    { icon: Icons.Import, title: "Bring in a drawing or picture", text: "SVG, DXF, or a photo to trace or engrave", go: () => void openFromFile(true) },
+  ];
+  return (
+    <div className="start-card" role="region" aria-label="Start a design">
+      <h2>Start a design</h2>
+      <div className="start-ways">
+        {ways.map((w) => (
+          <button key={w.title} type="button" className="start-way" onClick={w.go}>
+            <w.icon size={22} />
+            <span>
+              <strong>{w.title}</strong>
+              <span className="muted small">{w.text}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function measureText(a: Pt, b: Pt): string {
   const n = (v: number) => Math.round(v * 10) / 10;
   const dx = b[0] - a[0];

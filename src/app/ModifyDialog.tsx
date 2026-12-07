@@ -13,6 +13,7 @@ import { itemOutlines } from "../model/shapes";
 import { dryRun, useStore, type State } from "../model/store";
 import { DEFAULT_TAB_WIDTH, OP_INFO, type Item } from "../model/types";
 import { withTabs } from "../laser/tabs";
+import { PATTERN_KINDS } from "../model/pattern";
 import { BORDER_SHAPES, HOLE_PLACES, SIDES, fillCounts } from "../model/modifyMore";
 import { boxOfItems } from "../model/repeat";
 import { SIMPLIFY_TOLS, SPECK_SIZES, keepMakeMore, makeMoreSettings, type MakeMoreSettings } from "./MakeMore";
@@ -20,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -41,7 +42,43 @@ const mm = (v: number) => `${v} mm`;
 
 const warpIs = (mode: WarpMode) => (m: MakeMoreSettings) => WARP_MODES[m.warpMode] === mode;
 
+const holesPattern = (m: MakeMoreSettings) => PATTERN_KINDS[m.patternKind] !== "hinge";
+const hingePattern = (m: MakeMoreSettings) => PATTERN_KINDS[m.patternKind] === "hinge";
+
 export const MODIFY: Record<ModifyKind, ModifyDef> = {
+  pattern: {
+    title: "Fill with a pattern",
+    intro: "The inside of each selected shape filled with a pattern to cut: rows of holes (a speaker grille, a lantern, a lighter panel) or a living hinge, so stiff sheet bends.",
+    apply: "Add the pattern",
+    fields: [
+      { kind: "choice", key: "patternKind", label: "Pattern", options: [
+        { value: 0, label: "Round holes" },
+        { value: 1, label: "Hexagons (honeycomb)" },
+        { value: 2, label: "Square holes" },
+        { value: 3, label: "Living hinge (bends)" },
+      ] },
+      { kind: "number", key: "patternSize", label: "Hole across", unit: "mm", min: 0.5, max: 200, slider: [1, 30, 0.5], when: holesPattern },
+      { kind: "number", key: "patternGap", label: "Between holes", unit: "mm", min: 0.2, max: 200, slider: [0.5, 15, 0.5], when: holesPattern },
+      { kind: "number", key: "hingeCut", label: "Each cut", unit: "mm", min: 1, max: 500, slider: [5, 60, 1], when: hingePattern },
+      { kind: "number", key: "hingeBridge", label: "Bridge between cuts", unit: "mm", min: 0.5, max: 100, slider: [1, 10, 0.5], when: hingePattern },
+      { kind: "number", key: "hingeGap", label: "Rows apart", unit: "mm", min: 0.3, max: 50, slider: [0.5, 5, 0.1], when: hingePattern },
+      { kind: "choice", key: "hingeUpright", label: "It bends", options: [
+        { value: true, label: "Left and right" },
+        { value: false, label: "Up and down" },
+      ], when: hingePattern },
+      { kind: "number", key: "patternMargin", label: "Clear of the edge", unit: "mm", min: 0, max: 200, slider: [0, 20, 0.5] },
+    ],
+    run: (s, m) =>
+      s.patternSelected({
+        kind: PATTERN_KINDS[m.patternKind] ?? "circles",
+        size: m.patternSize,
+        gap: hingePattern(m) ? m.hingeGap : m.patternGap,
+        margin: m.patternMargin,
+        cut: m.hingeCut,
+        bridge: m.hingeBridge,
+        upright: m.hingeUpright,
+      }),
+  },
   mirror: {
     title: "Mirrored copy",
     intro: "A mirror image of the selection beside it — the other half of a symmetrical design, a left and right pair, or words to read from the back.",

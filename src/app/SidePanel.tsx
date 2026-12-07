@@ -67,7 +67,7 @@ export function SidePanel() {
           Shapes <span className="count">{doc.items.length}</span>
         </h3>
         {doc.items.length === 0 ? (
-          <p className="panel-hint">Nothing on the bed yet. Draw a rectangle, circle, line or words with the tools above, or Import an SVG or DXF drawing.</p>
+          <p className="panel-hint">Nothing on the bed yet. Draw a rectangle, circle, line or words with the tools on the left, pick a ready-made design from the Library, or Import a drawing or picture.</p>
         ) : (
           <>
           <OpChips items={doc.items} />

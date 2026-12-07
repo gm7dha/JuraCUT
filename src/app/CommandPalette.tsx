@@ -86,6 +86,7 @@ export function actionsNow(): Action[] {
     { id: "tidy", label: "Tidy up lines…", group: "Shapes", words: "close gaps duplicates doubles join", run: () => openModify("tidy"), disabled: picked.some(canTidy) ? undefined : none ?? "Only free shapes can be tidied" },
     { id: "simplify", label: "Simplify lines…", group: "Shapes", words: "optimise optimize reduce nodes points smooth", run: () => openModify("simplify"), disabled: lined },
     { id: "apart", label: "Keep them without the overlap", group: "Shapes", words: "xor exclude exclusive difference combine apart", run: () => s().combineSelected("apart"), disabled: canCombine(picked) ? undefined : two },
+    { id: "pattern", label: "Fill with a pattern…", group: "Shapes", words: "holes grille speaker honeycomb hexagon living hinge flex bend lantern perforated", run: () => openModify("pattern"), disabled: lined },
     { id: "mirror-copy", label: "Mirrored copy…", group: "Shapes", words: "mirror reflect symmetry symmetrical pair flip copy", run: () => openModify("mirror"), disabled: none },
     { id: "border", label: "Border…", group: "Shapes", words: "frame outline edge surround box rectangle circle oval sign tag", run: () => openModify("border"), disabled: none },
     { id: "holes", label: "Hanging holes…", group: "Shapes", words: "hole hang ribbon cord keyring key ring screw ornament tag", run: () => openModify("holes"), disabled: none },
