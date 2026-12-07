@@ -45,10 +45,20 @@ export interface PuzzleBaseSpec {
   windows?: Pt[][];
 }
 
+/**
+ * The usual room round the puzzle (mm), for every base — shaped or rectangle, sent or typed — until the owner sets another:
+ * NEGATIVE, from the owner's test cut. v0.62's coast-shaped Arran window (about 0.3 mm off the puzzle pushed together, as
+ * JuraCAD models it) was about 1 mm too big all round on the real print and laser cut; offset 1 mm inward it fitted
+ * perfectly — 0.3 − 1 = −0.7. The window is now cut exactly the room off the modelled puzzle, so −0.7 reproduces that fit.
+ * (The modelled outline and the window's maths agree to a few hundredths: the rest is the real print and cut — the
+ * printed puzzle a little smaller than modelled, the beam's kerf when exported without the allowance.)
+ */
+export const USUAL_ROOM = -0.7;
+
 export const PUZZLE_BASE_DEFAULTS: PuzzleBaseSpec = {
   width: 160,
   height: 230,
-  clearance: 0.4,
+  clearance: USUAL_ROOM,
   margin: 12,
   frame: 3,
   backing: 3,
@@ -59,23 +69,16 @@ export const PUZZLE_BASE_DEFAULTS: PuzzleBaseSpec = {
   details: "",
 };
 
-/**
- * The room each side when JuraCAD sends the puzzle's size pushed together (newer JuraCADs): that size already takes up
- * every gap between the pieces, so a little room is enough for it to drop in, and it can't slide down and leave a gap at
- * the top when the base stands on a stand.
- */
-export const PUSHED_CLEARANCE = 0.2;
-
-/** The room round the puzzle a base's window may have (mm): a little less than none (a press fit) up to 2. */
-export const LEAST_ROOM = -0.3;
+/** The room round the puzzle a base's window may have (mm). */
+export const LEAST_ROOM = -1.5;
 export const MOST_ROOM = 2;
-/** Where the room the owner chose last is kept (localStorage), as the window's room next time JuraCAD sends a puzzle. */
+/** Where the room the owner chose last is kept (localStorage), as the window's room for the next base. */
 export const ROOM_KEY = "juracut.baseRoom";
 
-/** The room kept in the browser (as stored), or the usual PUSHED_CLEARANCE when there's none or it's odd. */
+/** The room kept in the browser (as stored), or the usual USUAL_ROOM when there's none or it's odd. */
 export function readRoom(stored: string | null | undefined): number {
   const v = stored === null || stored === undefined || stored.trim() === "" ? NaN : Number(stored);
-  return Number.isFinite(v) && v >= LEAST_ROOM && v <= MOST_ROOM ? Math.round(v * 1000) / 1000 : PUSHED_CLEARANCE;
+  return Number.isFinite(v) && v >= LEAST_ROOM && v <= MOST_ROOM ? Math.round(v * 1000) / 1000 : USUAL_ROOM;
 }
 
 /** What JuraCAD sent about the puzzle's size (juraLink.ts `PuzzleBaseInfo`'s sizes). */
@@ -87,15 +90,15 @@ export interface SentSize {
 }
 
 /**
- * The size, shape and room the window starts with from what JuraCAD sent: pushed together (with `room`, the room the owner
- * chose last — PUSHED_CLEARANCE at first) when it says, else the size as built with the usual room. `shaped` false: a rectangle.
+ * The size, shape and room the window starts with from what JuraCAD sent: pushed together when it says, else the size as
+ * built; with `room` (the room the owner chose last — USUAL_ROOM at first) either way. `shaped` false: a rectangle.
  */
-export function sizeFromSent(sent: SentSize, shaped = true, room = PUSHED_CLEARANCE): Pick<PuzzleBaseSpec, "width" | "height" | "clearance" | "windows"> {
+export function sizeFromSent(sent: SentSize, shaped = true, room = USUAL_ROOM): Pick<PuzzleBaseSpec, "width" | "height" | "clearance" | "windows"> {
   const p = sent.pushed;
   // A shaped window pushed together needs the shape pushed together too; without it, the shape as built.
   const wantShape = shaped && !!sent.windows;
   if (p && (!wantShape || p.windows)) return { width: p.width, height: p.height, clearance: room, ...(wantShape && p.windows ? { windows: p.windows } : {}) };
-  return { width: sent.width, height: sent.height, clearance: PUZZLE_BASE_DEFAULTS.clearance, ...(shaped && sent.windows ? { windows: sent.windows } : {}) };
+  return { width: sent.width, height: sent.height, clearance: room, ...(shaped && sent.windows ? { windows: sent.windows } : {}) };
 }
 
 /** Coast & Contour's artwork the base can use: loops in mm, y up (slices.ts' BrandArt parts). */
@@ -123,7 +126,7 @@ export const ARROW_R = 6;
 export function puzzleBaseProblems(s: PuzzleBaseSpec): string[] {
   const out: string[] = [];
   if (!(s.width >= 20 && s.width <= 1000 && s.height >= 20 && s.height <= 1000)) out.push("The puzzle should be between 20 and 1000 mm each way.");
-  if (!(s.clearance >= LEAST_ROOM && s.clearance <= MOST_ROOM)) out.push(`The room round the puzzle should be between ${LEAST_ROOM} mm (a tight press fit) and ${MOST_ROOM} mm.`);
+  if (!(s.clearance >= LEAST_ROOM && s.clearance <= MOST_ROOM)) out.push(`The room round the puzzle should be between ${LEAST_ROOM} and ${MOST_ROOM} mm.`);
   if (!(s.margin >= 5 && s.margin <= 100)) out.push("The frame round the window should be between 5 and 100 mm.");
   if (!(s.frame >= 1 && s.frame <= 25)) out.push("The frame board should be between 1 and 25 mm thick.");
   if (!(s.backing >= 0 && s.backing <= 25)) out.push("The backing board should be between 0 (none) and 25 mm thick.");

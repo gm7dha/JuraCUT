@@ -60,10 +60,11 @@ export function PuzzleBaseDialog() {
   const close = () => useStore.getState().openDialog(null);
   // What JuraCAD sent, taken once when the window opens.
   const [sent] = useState(() => takeSentBase());
-  // The room round a puzzle pushed together: what was chosen last time (after a test cut), else the usual 0.2 mm.
+  // The room round the puzzle, for every base: what was chosen last time (after a test cut), else the usual (USUAL_ROOM).
   const [room] = useState(keptRoom);
   const [spec, setSpec] = useState<PuzzleBaseSpec>(() => ({
     ...PUZZLE_BASE_DEFAULTS,
+    clearance: room,
     ...(sent ? { ...sizeFromSent(sent, true, room), name: sent.name, details: sent.details ?? "" } : {}),
     ...(sent?.seaTop !== undefined ? { frame: Math.round(sent.seaTop * 10) / 10 } : doc.material.thickness > 0 ? { frame: doc.material.thickness } : {}),
   }));
@@ -166,7 +167,7 @@ export function PuzzleBaseDialog() {
               min={LEAST_ROOM}
               max={MOST_ROOM}
               step={0.05}
-              hint="The gap between the puzzle and the window's edge, all round (0.2 mm usually). After a test cut: more if it's too tight, less if it's loose — below 0 for a press fit. Kept for next time. Export with the kerf allowance on, so the window comes out the size drawn."
+              hint="How far the window's edge is from the puzzle's outline as JuraCAD makes it, all round. Usually −0.7 mm: the window is drawn a little inside the outline, because the printed puzzle and the laser's cut make the real gap bigger (from a test cut of the Arran base). After a test cut: bigger if the puzzle is too tight, smaller (more minus) if it's loose. Kept for next time. Export without the kerf allowance."
             />
           </div>
           {sent?.windows && (
@@ -218,7 +219,7 @@ export function PuzzleBaseDialog() {
       <details className="relief-how">
         <summary>How to make it</summary>
         <ol className="small">
-          <li>Cut the frame from a board as thick as the puzzle's sea is high, and the backing from any board. Export with the kerf allowance on (the material's kerf in Settings): the window then comes out the size drawn, the room round the puzzle as set. If the puzzle is too tight or loose after a test cut, change the room round the puzzle (it's kept for next time).</li>
+          <li>Cut the frame from a board as thick as the puzzle's sea is high, and the backing from any board. Export without the kerf allowance (the room round the puzzle was worked out from a cut made that way). If the puzzle is too tight or loose after a test cut, change the room round the puzzle (it's kept for next time).</li>
           <li>In Bambu Suite, set the red lines to Laser cutting and the black areas (the name, details, arrow and logo) to Laser fill engraving; engrave first, then cut.</li>
           <li>Glue the frame onto the backing, edges level, and drop the puzzle into the window.</li>
         </ol>

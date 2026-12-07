@@ -12,6 +12,8 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { Pt } from "../src/geometry/segments";
 import { shapedWindow, TONGUE } from "../src/model/baseWindow";
+import { USUAL_ROOM } from "../src/model/puzzleBase";
+import { shapedWindow as windowV062 } from "./support/windowV062";
 
 const CASES = JSON.parse(gunzipSync(readFileSync("tests/support/pushedOutlines.json.gz")).toString("utf8")) as [string, Pt[][]][];
 
@@ -68,6 +70,19 @@ describe("a shaped window round a real puzzle pushed together", () => {
       const area = (ls: Pt[][]) => ls.reduce((s, r) => s + r.reduce((t, p, i) => t + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2, 0);
       const length = rings.reduce((s, r) => s + r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0), 0);
       expect((area(w.loops) - area(rings)) / length).toBeLessThan(0.24);
+    });
+
+  for (const [name, rings] of CASES)
+    it(`${name}: the usual room cuts the window 1 mm a side inside v0.62's (the owner's perfect fit)`, () => {
+      // The owner offset v0.62's window (room 0.2) 1 mm inward on the real Arran base, and it fitted perfectly.
+      const before = windowV062(rings, 0.2, 0)!.loops;
+      const now = shapedWindow(rings, USUAL_ROOM, 0)!.loops;
+      const inside = along(now).map((p) => -signedTo(p, before));
+      expect(quantile(inside, 0.1)).toBeGreaterThan(0.9);
+      expect(quantile(inside, 0.5)).toBeGreaterThan(0.97);
+      expect(quantile(inside, 0.5)).toBeLessThan(1.07);
+      const gap = along(rings).map((p) => -signedTo(p, now));
+      expect(quantile(gap, 0.5)).toBeCloseTo(USUAL_ROOM, 1);
     });
 
   it("a press fit: a room below 0 cuts the window that much inside the puzzle", () => {

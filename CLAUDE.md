@@ -268,10 +268,12 @@
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
   Pushed together: newer JuraCADs send `pushed` {width, height, windows?} (the puzzle with its pieces' gaps closed, as on a
-  stand); `sizeFromSent(sent, shaped, room)` starts the window at that size (and shape) with `room` a side (the "Room round the
-  puzzle" chosen last, localStorage `ROOM_KEY` "juracut.baseRoom" via `readRoom`, try/catch; `PUSHED_CLEARANCE` 0.2 at first;
-  `LEAST_ROOM` −0.3 (a press fit) … `MOST_ROOM` 2), else (older parcels, or a shape it couldn't push) the size as built with the
-  usual 0.4. The How-to says export WITH the kerf allowance (the window then comes out as drawn). Tests: tests/puzzleBase.
+  stand); `sizeFromSent(sent, shaped, room)` starts the window at that size (and shape), else (older parcels, or a shape it
+  couldn't push) the size as built. Every base (shaped or rectangle, sent or typed) starts with the "Room round the puzzle"
+  chosen last (localStorage `ROOM_KEY` "juracut.baseRoom" via `readRoom`, try/catch; `LEAST_ROOM` −1.5 … `MOST_ROOM` 2), at first
+  `USUAL_ROOM` −0.7 — NEGATIVE on purpose, the owner's standard: v0.62's Arran window (~0.3 off the modelled pushed outline) cut
+  and printed was ~1 mm too big all round; offset 1 mm inward it fitted perfectly (0.3 − 1). Exported without the kerf
+  allowance (as that cut was; the How-to says so). Tests: tests/puzzleBase.
   Shaped window (the owner's wish: for puzzles that follow the coast): the parcel's `windows` (outside loops, box at 0, 0) →
   `PuzzleBaseSpec.windows` (missing = the rectangle; typing a width/height drops it, the "Window shaped to the puzzle" tick
   puts it back) → pure `src/model/baseWindow.ts` `shapedWindow(rings, clearance, notch)` on a distance grid (≤ 2.5M cells,
@@ -285,7 +287,8 @@
   simplified (`WINDOW_TOL` 0.02); a negative clearance works too; holes = loose frame bits
   (glued back). `windowShape(spec)` caches the last one; the board = the outline's box + room + margins + strip as before.
   Tests: tests/baseWindow, baseWindowFit (pushed outlines from JuraCAD — a 32 × 19 km Arran-like island and the real Isle of
-  Man, with and without a border of sea, tests/support/pushedOutlines.json.gz — the gap measured both ways: median 0.2); the
+  Man, with and without a border of sea, tests/support/pushedOutlines.json.gz — the gap measured both ways: median = the room;
+  at USUAL_ROOM the window lies 1.0 mm a side inside v0.62's, frozen in tests/support/windowV062.ts); the
   smoke test sends a coast-shaped parcel (island + islet = 2 windows).
 - Display stand (v0.61, the owner's wish: island slices and contour etches — boards finished 6 mm thick — shown leaning
   back, the stand as invisible as possible from the front): pure `src/library/displayStand.ts`, heading "Display stands"
