@@ -173,6 +173,25 @@ export const Icons = {
       <path d="M7 12l2 2M10 9l2 2M13 6l2 2" />
     </Svg>
   ),
+  Apart: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="9" cy="12" r="6" />
+      <circle cx="15" cy="12" r="6" />
+      <path d="M12 7.2v9.6" strokeDasharray="1.6 1.6" />
+    </Svg>
+  ),
+  MirrorCopy: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M12 3v18" strokeDasharray="2 2" />
+      <path d="M9.5 6 4 18h5.5zM14.5 6 20 18h-5.5z" />
+    </Svg>
+  ),
+  Border: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="3" y="4" width="18" height="16" rx="3.5" />
+      <path d="M8 15l3-6 2 4 1.5-2 2 4z" />
+    </Svg>
+  ),
   TwoPoint: (p: IconProps) => (
     <Svg {...p}>
       <circle cx="5" cy="19" r="1.8" />

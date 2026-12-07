@@ -15,7 +15,7 @@ import { pathPoints, type Pt, type Segment } from "../geometry/segments";
 import { itemOutlines } from "./shapes";
 import type { Item, Op, Outline, ShapeItem } from "./types";
 
-export type CombineHow = "join" | "cutOut" | "overlap";
+export type CombineHow = "join" | "cutOut" | "overlap" | "apart";
 
 /** Curves are walked as straight pieces this close to the curve (mm). */
 const TOL = 0.01;
@@ -122,7 +122,11 @@ export function combinedRings(items: readonly Item[], how: CombineHow): Pt[][] |
   if (sets.length < 2) return null;
   let out: Pt[][];
   if (how === "join") out = unionAll(sets);
-  else if (how === "overlap") {
+  else if (how === "apart") {
+    // Everything but where they overlap (an odd number of shapes on top of each other).
+    out = sets[0];
+    for (const s of sets.slice(1)) out = booleanRings(out, s, "xor" satisfies BooleanOp);
+  } else if (how === "overlap") {
     out = sets[0];
     for (const s of sets.slice(1)) out = booleanRings(out, s, "intersection" satisfies BooleanOp);
   } else {

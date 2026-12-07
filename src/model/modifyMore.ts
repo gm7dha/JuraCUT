@@ -1,0 +1,88 @@
+/**
+ * More Modify-bar tools (pure): a mirrored copy beside the selection, a border round it, hanging holes, and how many
+ * copies fill the bed.
+ */
+import { copiesOf } from "./clipboard";
+import { boxOfItems } from "./repeat";
+import { boxCentre, itemBox, makeCircle, makeEllipse, makeRect, mirroredItem, movedItem, rotatedItem } from "./shapes";
+import type { Item } from "./types";
+
+export type Side = "right" | "left" | "above" | "below";
+export const SIDES: Side[] = ["right", "left", "above", "below"];
+
+/**
+ * Mirror images of `picked` beside them on `side`, `gap` mm away (0 = touching, as the other half of a symmetrical
+ * design). Each keeps its kind where it can (words stay words, read backwards); new ids and groups.
+ */
+export function mirroredCopies(existing: readonly Item[], picked: readonly Item[], side: Side, gap: number): Item[] {
+  const box = boxOfItems(picked);
+  if (!box) return [];
+  const across = side === "left" || side === "right";
+  const axis = side === "right" ? box[2] + gap / 2 : side === "left" ? box[0] - gap / 2 : side === "above" ? box[3] + gap / 2 : box[1] - gap / 2;
+  const flipped = picked.map((it) => {
+    const b = itemBox(it);
+    if (!b) return it;
+    const [cx, cy] = boxCentre(b);
+    // Flipped about its own middle (left-right, or upside down = left-right then half a turn), then moved across the line.
+    const m = across ? mirroredItem(it) : rotatedItem(mirroredItem(it), 180);
+    const nb = itemBox(m) ?? b;
+    const [mx, my] = boxCentre(nb);
+    return across ? movedItem(m, 2 * axis - cx - mx, cy - my) : movedItem(m, cx - mx, 2 * axis - cy - my);
+  });
+  return copiesOf(existing, flipped, 0, 0);
+}
+
+export type BorderShape = "rect" | "rounded" | "circle" | "oval";
+export const BORDER_SHAPES: BorderShape[] = ["rect", "rounded", "circle", "oval"];
+
+/** A cut border `margin` mm clear of the selection all round (a rounded rectangle's corners `radius`). */
+export function borderAround(picked: readonly Item[], shape: BorderShape, margin: number, radius: number, id: string): Item | null {
+  const box = boxOfItems(picked);
+  if (!box) return null;
+  const [x0, y0, x1, y1] = box;
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const [hw, hh] = [(x1 - x0) / 2, (y1 - y0) / 2];
+  switch (shape) {
+    case "rect":
+    case "rounded": {
+      const r = makeRect(id, x0 - margin, y0 - margin, x1 - x0 + 2 * margin, y1 - y0 + 2 * margin);
+      const most = Math.min(r.w, r.h) / 2;
+      return { ...r, name: "Border", radius: shape === "rounded" ? Math.min(most, Math.max(0, radius)) : 0 };
+    }
+    case "circle":
+      return { ...makeCircle(id, cx, cy, Math.hypot(hw, hh) + margin), name: "Border" };
+    case "oval":
+      // The oval through the box's corners with its shape (half sizes × √2), then the margin.
+      return { ...makeEllipse(id, cx, cy, hw * Math.SQRT2 + margin, hh * Math.SQRT2 + margin), name: "Border" };
+  }
+}
+
+export type HolePlace = "top" | "corners" | "left" | "sides";
+export const HOLE_PLACES: HolePlace[] = ["top", "corners", "left", "sides"];
+
+/** Hanging holes `diameter` across, their edges `from` mm in from the selection's edge. */
+export function hangingHoles(picked: readonly Item[], place: HolePlace, diameter: number, from: number, ids: string[]): Item[] {
+  const box = boxOfItems(picked);
+  if (!box || !(diameter > 0)) return [];
+  const [x0, y0, x1, y1] = box;
+  const r = diameter / 2;
+  const d = from + r;
+  const spots: [number, number][] =
+    place === "top"
+      ? [[(x0 + x1) / 2, y1 - d]]
+      : place === "corners"
+        ? [[x0 + d, y1 - d], [x1 - d, y1 - d]]
+        : place === "left"
+          ? [[x0 + d, (y0 + y1) / 2]]
+          : [[x0 + d, (y0 + y1) / 2], [x1 - d, (y0 + y1) / 2]];
+  return spots.map((p, i) => ({ ...makeCircle(ids[i], p[0], p[1], r), name: "Hanging hole" }));
+}
+
+/** How many across and up fill the bed from where the selection is, `gap` apart (at least 1 × 1). */
+export function fillCounts(box: [number, number, number, number], bed: [number, number], gapX: number, gapY: number): [number, number] {
+  const w = box[2] - box[0];
+  const h = box[3] - box[1];
+  const across = w + gapX > 0 ? Math.floor((bed[0] - box[0] + gapX) / (w + gapX) + 1e-9) : 1;
+  const up = h + gapY > 0 ? Math.floor((bed[1] - box[1] + gapY) / (h + gapY) + 1e-9) : 1;
+  return [Math.max(1, across), Math.max(1, up)];
+}

@@ -6,7 +6,20 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.70 — Turn by two points, warp and bend, resize slots
+## v0.71 — More on the Modify bar
+
+- **Mirror** (new on the Modify bar): a mirror image of the selection beside it — to the right, left, above or below,
+  touching or with a gap. For symmetrical designs, left-and-right pairs, or words to read from the back.
+- **Border** (new on the Modify bar): a cut rectangle, rounded rectangle, circle or oval round the selection, as far
+  clear of it as you choose — the edge of a sign, tag or coaster, grouped with what's inside.
+- **Apart** (new on the Modify bar): keep the shapes but take away where they overlap.
+- **Hanging holes** (More menu): holes near the top, both top corners, or the sides, for a ribbon, cord or screw.
+- **Holding tabs** (More menu): now in its own window too, with the gaps shown in the preview.
+- **Copies in a grid** can now fill the bed: tick "As many as fit on the bed".
+- Flipping a turned rectangle keeps it a rectangle (it used to become a free shape).
+- The Modify bar's buttons sit a little closer, and its "MODIFY" label is left out on narrower screens, to make room.
+
+## v0.70 — Turn by two points, warp and bend, resize slots · commit `92e95d1`
 
 - **Turn by 2 points** (new tool down the left, key A): click a pivot that stays put, then a point on the selected shapes,
   then where that point should go — the shapes turn to line up, with a dashed preview as you move. Tick "Also scale" and

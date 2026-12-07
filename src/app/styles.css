@@ -2362,7 +2362,7 @@ kbd {
   align-items: center;
   gap: 5px;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
@@ -2375,6 +2375,12 @@ kbd {
 .modify-button.active {
   background: var(--accent-soft);
   color: var(--accent-dark);
+}
+/* Narrower windows: the bar's buttons speak for themselves. */
+@media (max-width: 1440px) {
+  .modify-title {
+    display: none;
+  }
 }
 .modify-button:disabled {
   opacity: 0.38;

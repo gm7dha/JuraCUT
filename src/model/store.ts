@@ -33,8 +33,9 @@ import { dashedOutlines, simplifiedOutlines, withoutSpecks } from "./lineTools";
 import { warpedOutlines, type WarpSettings } from "./warp";
 import { resizedSlots } from "./slots";
 import { twoPointItems } from "./twoPoint";
+import { borderAround, hangingHoles, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
-import type { Item, JuraCUTDocument, Material, Op, Outline, PictureItem, TextItem } from "./types";
+import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
 
 export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure" | "twoPoint";
 export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | "barcode" | null;
@@ -128,6 +129,14 @@ export interface State {
   addTestCard(): void;
   /** One cut outline hugging all the selected shapes, as a rubber band stretched round them would (LightBurn's rubber-band outline). */
   hullSelected(): void;
+  /** A mirror image of the selection beside it (new shapes, selected). */
+  mirrorCopySelected(side: Side, gap: number): void;
+  /** A cut border round the selection, grouped with it. */
+  borderSelected(shape: BorderShape, margin: number, radius: number): void;
+  /** Hanging holes cut in the selection, grouped with it. */
+  holesSelected(place: HolePlace, diameter: number, from: number): void;
+  /** Holding tabs on every selected cut outline (0 = none). */
+  tabsSelected(count: number, width: number): void;
   /** Warp and bend the selection over its box. */
   warpSelected(w: WarpSettings): void;
   /** Slots and tabs `from` wide (± tol) made `to` wide. */
@@ -371,10 +380,10 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const picked = doc.items.filter((it) => selection.includes(it.id) && it.kind !== "picture");
     const rings = combinedRings(picked, how);
     if (!rings) {
-      get().showToast(how === "overlap" && picked.length >= 2 ? "These shapes don't overlap anywhere." : how === "cutOut" && picked.length >= 2 ? "Nothing is left once they're cut out." : "Pick two or more shapes with an area (not lines) to combine.", "info");
+      get().showToast(how === "apart" && picked.length >= 2 ? "Nothing is left once the overlap is taken away." : how === "overlap" && picked.length >= 2 ? "These shapes don't overlap anywhere." : how === "cutOut" && picked.length >= 2 ? "Nothing is left once they're cut out." : "Pick two or more shapes with an area (not lines) to combine.", "info");
       return;
     }
-    const names = { join: "Joined shape", cutOut: "Cut-out shape", overlap: "Overlap" } as const;
+    const names = { join: "Joined shape", cutOut: "Cut-out shape", overlap: "Overlap", apart: "Without the overlap" } as const;
     const ids = new Set(picked.map((it) => it.id));
     const at = doc.items.findIndex((it) => ids.has(it.id));
     const id = newId(doc.items.map((it) => it.id));
@@ -567,6 +576,57 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const r = done.result;
     get().commit({ ...doc, items: done.items });
     get().showToast(`Turned ${Math.round(r.angle * 10) / 10}°${scale ? `, ${Math.round(r.factor * 1000) / 10}% of the size` : ""}.`, "success");
+  },
+  mirrorCopySelected(side, gap) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const made = mirroredCopies(doc.items, picked, side, gap);
+    if (!made.length) return;
+    get().commit({ ...doc, items: [...doc.items, ...made] });
+    set({ selection: made.map((it) => it.id), focusItem: null });
+  },
+  borderSelected(shape, margin, radius) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const border = borderAround(picked, shape, margin, radius, newId(doc.items.map((it) => it.id)));
+    if (!border) return;
+    get().commit({ ...doc, items: withNewInGroup(doc.items, picked, [border]) });
+  },
+  holesSelected(place, diameter, from) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const ids = new Set(doc.items.map((it) => it.id));
+    const fresh = [0, 1].map(() => {
+      const id = newId(ids);
+      ids.add(id);
+      return id;
+    });
+    const holes = hangingHoles(picked, place, diameter, from, fresh);
+    if (!holes.length) return;
+    get().commit({ ...doc, items: withNewInGroup(doc.items, picked, holes) });
+  },
+  tabsSelected(count, width) {
+    const { history, selection } = get();
+    const doc = history.present;
+    let n = 0;
+    const items = doc.items.map((it): Item => {
+      if (!selection.includes(it.id) || it.locked || it.op !== "cut" || it.kind === "picture" || it.kind === "line") return it;
+      n++;
+      const next = { ...it, tabs: Math.round(Math.min(MOST_TABS, Math.max(0, count))), tabWidth: width };
+      if (!next.tabs) {
+        delete (next as Partial<Item>).tabs;
+        delete (next as Partial<Item>).tabWidth;
+      }
+      return next as Item;
+    });
+    if (!n) {
+      get().showToast("Holding tabs go on cut shapes with a closed outline: pick some (not engraved or scored ones).", "info");
+      return;
+    }
+    get().commit({ ...doc, items });
   },
   hullSelected() {
     const doc = get().history.present;
@@ -1117,6 +1177,17 @@ export interface DryRun {
  * Run an action on a throwaway copy of the store (the design and selection as they are now), so a window can show what it
  * would make before anything changes. Nothing it does reaches the real store, its undo or the screen.
  */
+/** The items with `made` added right after the picked ones, all in one group (the picked ones' own, if they share one). */
+function withNewInGroup(items: readonly Item[], picked: readonly Item[], made: Item[]): Item[] {
+  const shared = picked.length && picked.every((it) => it.group && it.group === picked[0].group) ? picked[0].group : undefined;
+  const group = shared ?? newGroupId(items);
+  const ids = new Set(picked.map((it) => it.id));
+  const out = items.map((it) => (ids.has(it.id) && !shared ? { ...it, group } : it));
+  const last = Math.max(...out.map((it, i) => (ids.has(it.id) ? i : -1)));
+  out.splice(last + 1, 0, ...made.map((it) => ({ ...it, group })));
+  return tidyGroups(out);
+}
+
 export function dryRun(run: (s: State) => void): DryRun {
   const real = useStore.getState();
   let message: string | null = null;

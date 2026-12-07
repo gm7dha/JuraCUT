@@ -343,6 +343,8 @@ export function mirroredItem(item: Item): Item {
   // A polygon flipped is the same polygon with its first corner the other side.
   if (item.kind === "polygon") return { ...item, cx: 2 * boxCentre(box)[0] - item.cx, angle: norm(180 - item.angle) };
   if (item.kind === "ellipse") return { ...item, cx: 2 * boxCentre(box)[0] - item.cx, angle: norm(-item.angle) };
+  // A rectangle (rounded or not) is the same rectangle turned the other way about its middle.
+  if (item.kind === "rect") return item.angle ? { ...item, angle: norm(-item.angle) } : item;
   return item.kind === "circle" ? item : transformedItem(item, m);
 }
 
