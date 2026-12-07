@@ -6,6 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.67 — A puzzle base that fits snugly
+
+- Every puzzle base now starts with the fit you found on your Arran base: the window is cut 0.7 mm inside the puzzle's outline as JuraCAD makes it, which comes out right once printed and cut. For coast-shaped windows that's 1 mm smaller all round than before; rectangles too.
+- New **Room round the puzzle** setting (−1.5 to 2 mm), kept for next time: after a test cut, make it bigger if the puzzle is tight, or smaller (more minus) if it's loose.
+- Coast-shaped windows are now cut exactly to the coast and follow it in and out of its bays; only inlets too narrow to leave a strip of frame at least 1 mm wide are filled in.
+
 ## v0.66 — A Save window every time
 
 - **Save asks where and what to call it**, every time, as JuraPDF does. In Chrome and Edge the computer's own Save

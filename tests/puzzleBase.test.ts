@@ -3,7 +3,7 @@
  * lift it out), the engraving in a strip under it, a backing board; JuraCAD's parcel read (link/juraLink.ts).
  */
 import { describe, expect, it } from "vitest";
-import { boardSize, frameNote, NOTCH_R, puzzleBaseItems, puzzleBaseProblems, PUSHED_CLEARANCE, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
+import { boardSize, frameNote, USUAL_ROOM, LEAST_ROOM, MOST_ROOM, NOTCH_R, readRoom, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
 import { itemBox, itemOutlines } from "../src/model/shapes";
 import { puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
 
@@ -117,21 +117,40 @@ describe("a window for the puzzle pushed together", () => {
   it("is cut to the size pushed together with a little room, when JuraCAD sends it", () => {
     const sent = readPuzzleBase(puzzleBaseText({ width: 168.5, height: 246, name: "Arran", pushed: { width: 167.2, height: 242.6 } }))!;
     const size = sizeFromSent(sent);
-    expect(size).toEqual({ width: 167.2, height: 242.6, clearance: PUSHED_CLEARANCE });
+    expect(size).toEqual({ width: 167.2, height: 242.6, clearance: USUAL_ROOM });
     const [ww, wh] = windowSize({ ...SPEC, ...size });
-    expect(ww).toBeCloseTo(167.2 + 2 * PUSHED_CLEARANCE, 9);
-    // 3.4 mm shorter as built + 0.8 room: the 4 mm gap at the top is gone.
-    expect(wh).toBeCloseTo(243, 9);
+    // The usual room is −0.7 a side (the owner's test cut: the real gap comes out ~0.7 bigger than drawn).
+    expect(ww).toBeCloseTo(167.2 - 1.4, 9);
+    expect(wh).toBeCloseTo(242.6 - 1.4, 9);
   });
   it("follows the shape pushed together; a rectangle of it unticked", () => {
     const sent = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78, windows: sq(99, 78) } }))!;
-    expect(sizeFromSent(sent)).toEqual({ width: 99, height: 78, clearance: PUSHED_CLEARANCE, windows: sq(99, 78) });
-    expect(sizeFromSent(sent, false)).toEqual({ width: 99, height: 78, clearance: PUSHED_CLEARANCE });
+    expect(sizeFromSent(sent)).toEqual({ width: 99, height: 78, clearance: USUAL_ROOM, windows: sq(99, 78) });
+    expect(sizeFromSent(sent, false)).toEqual({ width: 99, height: 78, clearance: USUAL_ROOM });
   });
-  it("keeps the size as built and the usual room from an older JuraCAD, or a shape it couldn't push together", () => {
+  it("keeps the size as built from an older JuraCAD, or a shape it couldn't push together (the same room)", () => {
     const old = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80) }))!;
-    expect(sizeFromSent(old)).toEqual({ width: 100, height: 80, clearance: PUZZLE_BASE_DEFAULTS.clearance, windows: sq(100, 80) });
+    expect(sizeFromSent(old)).toEqual({ width: 100, height: 80, clearance: USUAL_ROOM, windows: sq(100, 80) });
     const noShape = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78 } }))!;
-    expect(sizeFromSent(noShape)).toEqual({ width: 100, height: 80, clearance: PUZZLE_BASE_DEFAULTS.clearance, windows: sq(100, 80) });
+    expect(sizeFromSent(noShape)).toEqual({ width: 100, height: 80, clearance: USUAL_ROOM, windows: sq(100, 80) });
+  });
+  it("starts every base with the room chosen last (kept in the browser), the usual −0.7 at first", () => {
+    expect(USUAL_ROOM).toBe(-0.7);
+    expect(PUZZLE_BASE_DEFAULTS.clearance).toBe(USUAL_ROOM);
+    expect(readRoom(null)).toBe(USUAL_ROOM);
+    expect(readRoom("")).toBe(USUAL_ROOM);
+    expect(readRoom("nonsense")).toBe(USUAL_ROOM);
+    expect(readRoom("0.35")).toBe(0.35);
+    expect(readRoom("-0.1")).toBe(-0.1);
+    expect(readRoom("5")).toBe(USUAL_ROOM);
+    expect(readRoom("-2")).toBe(USUAL_ROOM);
+    const sent = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78, windows: sq(99, 78) } }))!;
+    expect(sizeFromSent(sent, true, 0.35).clearance).toBe(0.35);
+    const old = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "" }))!;
+    expect(sizeFromSent(old, true, 0.35).clearance).toBe(0.35);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: LEAST_ROOM })).toEqual([]);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: MOST_ROOM })).toEqual([]);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: -1.6 }).length).toBe(1);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: 2.5 }).length).toBe(1);
   });
 });

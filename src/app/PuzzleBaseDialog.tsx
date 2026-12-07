@@ -8,8 +8,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Pt } from "../geometry/segments";
 import { itemOutlines } from "../model/shapes";
 import { newId } from "../model/document";
-import { BRIDGE } from "../model/baseWindow";
-import { BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
+import { BRIDGE, TONGUE } from "../model/baseWindow";
+import { BRAND_ISLANDS, LEAST_ROOM, MOST_ROOM, readRoom, ROOM_KEY, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, isBrandArt, type BrandArt } from "../terrain/slices";
 import { Icons } from "./icons";
@@ -39,14 +39,33 @@ function useArt(islandId: string | undefined): BaseArt | null {
   return art;
 }
 
+/** The room round the puzzle chose last (kept in this browser), else the usual. */
+function keptRoom(): number {
+  try {
+    return readRoom(localStorage.getItem(ROOM_KEY));
+  } catch {
+    return readRoom(null);
+  }
+}
+function keepRoom(v: number) {
+  try {
+    localStorage.setItem(ROOM_KEY, String(v));
+  } catch {
+    // Not kept (private browsing): the usual next time.
+  }
+}
+
 export function PuzzleBaseDialog() {
   const doc = useDocument();
   const close = () => useStore.getState().openDialog(null);
   // What JuraCAD sent, taken once when the window opens.
   const [sent] = useState(() => takeSentBase());
+  // The room round the puzzle, for every base: what was chosen last time (after a test cut), else the usual (USUAL_ROOM).
+  const [room] = useState(keptRoom);
   const [spec, setSpec] = useState<PuzzleBaseSpec>(() => ({
     ...PUZZLE_BASE_DEFAULTS,
-    ...(sent ? { ...sizeFromSent(sent), name: sent.name, details: sent.details ?? "" } : {}),
+    clearance: room,
+    ...(sent ? { ...sizeFromSent(sent, true, room), name: sent.name, details: sent.details ?? "" } : {}),
     ...(sent?.seaTop !== undefined ? { frame: Math.round(sent.seaTop * 10) / 10 } : doc.material.thickness > 0 ? { frame: doc.material.thickness } : {}),
   }));
   const set = <K extends keyof PuzzleBaseSpec>(k: K, v: PuzzleBaseSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
@@ -55,7 +74,7 @@ export function PuzzleBaseDialog() {
   const shapeTo = (on: boolean) =>
     setSpec((s) => {
       if (!sent?.windows) return { ...s, windows: undefined };
-      const { clearance: _room, ...size } = sizeFromSent(sent, on);
+      const { clearance: _room, ...size } = sizeFromSent(sent, on, room);
       void _room;
       return { ...s, ...size, windows: on ? size.windows : undefined };
     });
@@ -137,7 +156,19 @@ export function PuzzleBaseDialog() {
           <div className="field-row">
             <Num label="Width" value={spec.width} onChange={(v) => setSize("width", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside width, put together with its pieces pushed together (JuraCAD shows it as “Pushed together”)." />
             <Num label="Height" value={spec.height} onChange={(v) => setSize("height", v)} unit="mm" min={20} max={1000} step={0.1} hint="The finished puzzle's outside height (north to south), put together." />
-            <Num label="Room each side" value={spec.clearance} onChange={(v) => set("clearance", v)} unit="mm" min={0} max={3} step={0.1} hint="How much bigger than the puzzle the window is, each side, so it drops in easily (the laser's kerf makes the window a little bigger still: export without the kerf allowance for this one)." />
+            <Num
+              label="Room round the puzzle"
+              value={spec.clearance}
+              onChange={(v) => {
+                set("clearance", v);
+                if (v >= LEAST_ROOM && v <= MOST_ROOM) keepRoom(v);
+              }}
+              unit="mm"
+              min={LEAST_ROOM}
+              max={MOST_ROOM}
+              step={0.05}
+              hint="How far the window's edge is from the puzzle's outline as JuraCAD makes it, all round. Usually −0.7 mm: the window is drawn a little inside the outline, because the printed puzzle and the laser's cut make the real gap bigger (from a test cut of the Arran base). After a test cut: bigger if the puzzle is too tight, smaller (more minus) if it's loose. Kept for next time. Export without the kerf allowance."
+            />
           </div>
           {sent?.windows && (
             <label className="check-row" title="The window follows the puzzle's own outline (the coast, or its border of sea), the room bigger all round. Unticked, or with a size typed by hand, it's a rectangle.">
@@ -146,7 +177,7 @@ export function PuzzleBaseDialog() {
           )}
           {shaped && (
             <p className="muted small">
-              Shaped to the puzzle's outline ({shaped.windows === 1 ? "one window" : `${shaped.windows} windows`}). Inlets and gaps narrower than {BRIDGE} mm of board are cut away with the window, so no strip of the frame is too thin to keep.
+              Shaped to the puzzle's outline ({shaped.windows === 1 ? "one window" : `${shaped.windows} windows`}). Tongues of frame narrower than {TONGUE} mm poking into inlets of the coast are cut away with the window, and windows nearer each other than {BRIDGE} mm are joined, so no strip of the frame is too thin to keep.
               {shaped.loose ? ` ${shaped.loose === 1 ? "One bit" : `${shaped.loose} bits`} of the frame inside the window come${shaped.loose === 1 ? "s" : ""} out loose: glue ${shaped.loose === 1 ? "it" : "them"} onto the backing where ${shaped.loose === 1 ? "it was" : "they were"} cut.` : ""}
             </p>
           )}
@@ -188,7 +219,7 @@ export function PuzzleBaseDialog() {
       <details className="relief-how">
         <summary>How to make it</summary>
         <ol className="small">
-          <li>Cut the frame from a board as thick as the puzzle's sea is high, and the backing from any board. Export without the kerf allowance: the window then comes out a hair bigger, which is what you want.</li>
+          <li>Cut the frame from a board as thick as the puzzle's sea is high, and the backing from any board. Export without the kerf allowance (the room round the puzzle was worked out from a cut made that way). If the puzzle is too tight or loose after a test cut, change the room round the puzzle (it's kept for next time).</li>
           <li>In Bambu Suite, set the red lines to Laser cutting and the black areas (the name, details, arrow and logo) to Laser fill engraving; engrave first, then cut.</li>
           <li>Glue the frame onto the backing, edges level, and drop the puzzle into the window.</li>
         </ol>

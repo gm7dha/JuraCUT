@@ -1,10 +1,13 @@
 /**
  * A base board's window shaped to the puzzle (pure): JuraCAD's Island puzzle sends its outline from above when it isn't a
  * rectangle of sea (the coast, or a border of sea's edge), and the frame's window is cut to it, `clearance` bigger all
- * round. Done on a fine grid of distances (as JuraCAD makes its pieces), so a very wiggly coast grows cleanly:
- *  - the outline grown by the clearance (every point of the window at least that far from the puzzle);
- *  - then "closed" by half the narrowest strip of board worth cutting (`BRIDGE`): windows nearer each other than that
- *    become one, and slivers of frame poking into an inlet narrower than that are cut away with it (they'd snap off);
+ * round. Done on a fine grid (as JuraCAD makes its pieces), so a very wiggly coast grows cleanly:
+ *  - each sample's signed distance to the outline, EXACT near the outline (to its sides, through a bucket grid; the grid's
+ *    own distance transform only further off), so the cut sits the room off the puzzle, not the room plus the grid's step;
+ *  - the window = within the clearance of the puzzle (a negative clearance cuts into it, for a press fit);
+ *  - strips of frame poking into an inlet narrower than `TONGUE` are cut away with the window (they'd snap off), but an
+ *    inlet wider than that keeps its tongue of frame: the window follows the coast in and out;
+ *  - separate windows nearer each other than `BRIDGE` are joined (a strip of board between them narrower than that is cut away);
  *  - a half-round finger notch at the window's leftmost and rightmost points, nearest the frame's sides;
  *  - traced (marching squares) and simplified to `WINDOW_TOL`.
  */
@@ -13,8 +16,13 @@ import { distanceTransform } from "../terrain/islandLand";
 
 /** The narrowest strip of board left between windows (mm): narrower ones are cut away, the windows joined. */
 export const BRIDGE = 2;
-/** How far (mm) the cut line may stray from the grown outline: a quarter of a 0.2 mm beam. */
-export const WINDOW_TOL = 0.05;
+/**
+ * The narrowest tongue of frame kept poking into an inlet of the coast (mm): narrower ones are cut away with the window,
+ * wider ones stay, so the window follows the coast in and out of its bays.
+ */
+export const TONGUE = 1;
+/** How far (mm) the cut line may stray from the grown outline: a tenth of a 0.2 mm beam. */
+export const WINDOW_TOL = 0.02;
 /** The most grid cells used (the finest cell is 0.05 mm). */
 const MOST_CELLS = 2_500_000;
 
@@ -163,21 +171,23 @@ export function simplifyLoop(r: Pt[], tol: number): Pt[] {
 
 /**
  * The window for a puzzle with outline `rings` (each ring filled on its own, so an islet inside a lagoon is still land),
- * `clearance` bigger all round, windows closer than `bridge` joined, with finger notches of radius `notch` (0: none).
+ * `clearance` bigger all round (negative: smaller, for a press fit), tongues of frame narrower than `tongue` cut away,
+ * windows closer than `bridge` joined, with finger notches of radius `notch` (0: none).
  */
-export function shapedWindow(rings: readonly Pt[][], clearance: number, notch: number, bridge = BRIDGE): ShapedWindow | null {
+export function shapedWindow(rings: readonly Pt[][], clearance: number, notch: number, bridge = BRIDGE, tongue = TONGUE): ShapedWindow | null {
   const box = ringsBox(rings);
   if (!box) return null;
-  const r = bridge / 2;
-  const reach = clearance + r + notch + 1;
+  const [rt, rb] = [Math.max(0, tongue / 2), Math.max(0, bridge / 2)];
+  const reach = Math.max(0, clearance) + Math.max(rt, rb) + notch + 1;
   const [bx0, by0] = [box[0] - reach, box[1] - reach];
   const [bw, bh] = [box[2] - box[0] + 2 * reach, box[3] - box[1] + 2 * reach];
   const cell = Math.max(0.05, Math.sqrt((bw * bh) / MOST_CELLS));
   const [w, h] = [Math.ceil(bw / cell) + 1, Math.ceil(bh / cell) + 1];
+  const N = w * h;
   const X = (i: number) => bx0 + i * cell;
   const Y = (j: number) => by0 + j * cell;
   // The puzzle on the grid: samples inside any ring (scanlines, each ring on its own).
-  const land = new Uint8Array(w * h);
+  const land = new Uint8Array(N);
   for (const ring of rings) {
     const rows = new Map<number, number[]>();
     for (let k = 0; k < ring.length; k++) {
@@ -203,21 +213,120 @@ export function shapedWindow(rings: readonly Pt[][], clearance: number, notch: n
       }
     }
   }
-  // Grown by the clearance and half the bridge (and half a cell's diagonal, so no point of the puzzle that falls between
-  // samples is ever nearer the cut than the clearance)…
+  // Each sample's signed distance to the puzzle's edge (mm, − inside): roughly from the grid's distance transforms
+  // (between the nearest samples either side, so within about a cell)…
+  const sea = new Uint8Array(N);
+  for (let c = 0; c < N; c++) sea[c] = land[c] ? 0 : 1;
   const toLand = distanceTransform(land, w, h);
-  const grow = (clearance + r + cell * Math.SQRT1_2) / cell;
-  const grown = new Uint8Array(w * h);
-  const notGrown = new Uint8Array(w * h);
-  for (let c = 0; c < w * h; c++) {
-    if (toLand[c] <= grow * grow) grown[c] = 1;
-    else notGrown[c] = 1;
+  const toSea = distanceTransform(sea, w, h);
+  const s = new Float64Array(N);
+  for (let c = 0; c < N; c++) s[c] = land[c] ? -(Math.sqrt(toSea[c]) - 0.5) * cell : (Math.sqrt(toLand[c]) - 0.5) * cell;
+  // …and exactly (to the outline's own sides) wherever the window's edge, or a tongue or bridge cut away, can come.
+  const band = Math.max(Math.abs(clearance), clearance + Math.max(rt, rb)) + 3 * cell;
+  const segs: number[] = [];
+  for (const ring of rings)
+    for (let k = 0; k < ring.length; k++) {
+      const [a, b] = [ring[k], ring[(k + 1) % ring.length]];
+      segs.push(a[0], a[1], b[0], b[1]);
+    }
+  const B = 1;
+  const [gw, gh] = [Math.ceil(bw / B) + 1, Math.ceil(bh / B) + 1];
+  const buckets = new Map<number, number[]>();
+  for (let k = 0; k < segs.length; k += 4) {
+    const [i0, i1] = [Math.floor((Math.min(segs[k], segs[k + 2]) - bx0) / B), Math.floor((Math.max(segs[k], segs[k + 2]) - bx0) / B)];
+    const [j0, j1] = [Math.floor((Math.min(segs[k + 1], segs[k + 3]) - by0) / B), Math.floor((Math.max(segs[k + 1], segs[k + 3]) - by0) / B)];
+    for (let j = Math.max(0, j0); j <= Math.min(gh - 1, j1); j++)
+      for (let i = Math.max(0, i0); i <= Math.min(gw - 1, i1); i++) {
+        const list = buckets.get(j * gw + i);
+        if (list) list.push(k);
+        else buckets.set(j * gw + i, [k]);
+      }
   }
-  // …then shrunk back by half the bridge: gaps narrower than the bridge stay window.
-  const toOut = distanceTransform(notGrown, w, h);
-  const toIn = distanceTransform(grown, w, h);
-  const f = new Float64Array(w * h);
-  for (let c = 0; c < w * h; c++) f[c] = grown[c] ? Math.sqrt(toOut[c]) * cell - r : -Math.sqrt(toIn[c]) * cell - r;
+  const look = Math.ceil((band + cell) / B);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const c = j * w + i;
+      if (Math.abs(s[c]) > band) continue;
+      const [x, y] = [X(i), Y(j)];
+      const [gi, gj] = [Math.floor((x - bx0) / B), Math.floor((y - by0) / B)];
+      let best = Infinity;
+      for (let qj = Math.max(0, gj - look); qj <= Math.min(gh - 1, gj + look); qj++)
+        for (let qi = Math.max(0, gi - look); qi <= Math.min(gw - 1, gi + look); qi++) {
+          const list = buckets.get(qj * gw + qi);
+          if (!list) continue;
+          for (const k of list) {
+            const [ax, ay, dx, dy] = [segs[k], segs[k + 1], segs[k + 2] - segs[k], segs[k + 3] - segs[k + 1]];
+            const L = dx * dx + dy * dy;
+            const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+            const d = (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
+            if (d < best) best = d;
+          }
+        }
+      if (best < Infinity) s[c] = land[c] ? -Math.sqrt(best) : Math.sqrt(best);
+    }
+  // The window: within the clearance of the puzzle (> 0 inside).
+  const f = new Float64Array(N);
+  for (let c = 0; c < N; c++) f[c] = clearance - s[c];
+  // The window "closed" by r: grown by r, then shrunk back by r (> 0 inside), from the grid's distances — at most a cell
+  // short of the true closing, so it never pushes the window's edge out where the closing changes nothing.
+  const closed = (r: number): Float64Array => {
+    const outside = new Uint8Array(N);
+    for (let c = 0; c < N; c++) outside[c] = s[c] > clearance + r ? 1 : 0;
+    const d = distanceTransform(outside, w, h);
+    const out = new Float64Array(N);
+    for (let c = 0; c < N; c++) out[c] = Math.sqrt(d[c]) * cell - r - cell;
+    return out;
+  };
+  // Tongues of frame narrower than `tongue` are cut away.
+  if (rt > 0) {
+    const ct = closed(rt);
+    for (let c = 0; c < N; c++) if (ct[c] > f[c]) f[c] = ct[c];
+  }
+  // Windows nearer each other than `bridge`: the strip of board between them is cut away — only where the closing joins two
+  // windows, never just to fill an inlet of one.
+  if (rb > rt) {
+    const cb = closed(rb);
+    const label = (inside: (c: number) => boolean): Int32Array => {
+      const lab = new Int32Array(N).fill(-1);
+      let n = 0;
+      const stack: number[] = [];
+      for (let c0 = 0; c0 < N; c0++) {
+        if (lab[c0] >= 0 || !inside(c0)) continue;
+        lab[c0] = n;
+        stack.push(c0);
+        while (stack.length) {
+          const c = stack.pop()!;
+          const [i, j] = [c % w, (c - (c % w)) / w];
+          for (const [ni, nj] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
+            if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+            const q = nj * w + ni;
+            if (lab[q] < 0 && inside(q)) {
+              lab[q] = n;
+              stack.push(q);
+            }
+          }
+        }
+        n++;
+      }
+      return lab;
+    };
+    const win = label((c) => f[c] > 0);
+    const extra = label((c) => f[c] <= 0 && cb[c] > 0);
+    const joins = new Map<number, Set<number>>();
+    for (let c = 0; c < N; c++) {
+      if (extra[c] < 0) continue;
+      const [i, j] = [c % w, (c - (c % w)) / w];
+      for (const [ni, nj] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
+        if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+        const l = win[nj * w + ni];
+        if (l < 0) continue;
+        const set = joins.get(extra[c]);
+        if (set) set.add(l);
+        else joins.set(extra[c], new Set([l]));
+      }
+    }
+    for (let c = 0; c < N; c++) if (extra[c] >= 0 && (joins.get(extra[c])?.size ?? 0) >= 2 && cb[c] > f[c]) f[c] = cb[c];
+  }
   // Finger notches where the window comes nearest the frame's sides: its leftmost and rightmost samples (the middle of
   // that column's run of window).
   const notches: Pt[] = [];
