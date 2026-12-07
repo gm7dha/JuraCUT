@@ -89,6 +89,8 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Round or cut corners…", act: () => openModify("corners"), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
         { label: "Fill with lines…", act: () => openModify("hatch"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
         { label: "Tidy up lines…", act: () => openModify("tidy"), off: !picked.some(canTidy) },
+        { label: "Warp and bend…", act: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
+        { label: "Resize slots and tabs…", act: () => openModify("slots"), off: !picked.some((it) => !["text", "qr", "picture"].includes(it.kind)) },
         ...(pathFor(picked) ? [{ label: "Copies along the path…", act: () => openModify("path") }] : []),
         { label: "Break apart", act: () => s().breakApartSelected(), off: !picked.some((it) => it.kind === "shape" || it.kind === "text") },
         { label: "Convert to lines", act: () => s().convertToLinesSelected(), off: !picked.some((it) => it.kind !== "shape" && it.kind !== "picture") },

@@ -1808,6 +1808,8 @@ kbd {
   stroke: var(--accent);
   pointer-events: none;
 }
+.two-point line,
+.two-point circle,
 .measure line,
 .measure circle {
   stroke: var(--accent);
@@ -2406,4 +2408,36 @@ kbd {
   .modify-button {
     height: 40px;
   }
+}
+
+/* Turn by 2 points: the steps, over the bed's top-left corner (clear of the rulers). */
+.two-point-panel {
+  position: absolute;
+  top: 34px;
+  left: 34px;
+  z-index: 3;
+  max-width: 290px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+.two-point-panel ol {
+  margin: 6px 0 8px;
+  padding-left: 20px;
+  color: var(--ink-2);
+}
+.two-point-panel li.done {
+  text-decoration: line-through;
+}
+.two-point-panel li.now {
+  color: var(--ink);
+  font-weight: 600;
+}
+.two-point-note {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 11.5px;
 }

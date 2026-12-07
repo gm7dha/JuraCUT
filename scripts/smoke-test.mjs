@@ -1347,6 +1347,59 @@ try {
     const bc = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Barcode")).map((i) => ({ kind: i.kind, bars: i.outlines ? i.outlines.length : 0 })));
     expect(bc.length === 2 && bc[0].bars > 20, `a barcode with its words (${JSON.stringify(bc)})`);
     await store(() => window.juracutStore.getState().undo());
+    // Warp and bend from Find an action: the square bent into an arch is one closed loop of many short lines.
+    await store(() => {
+      window.juracutStore.getState().addItems([{ id: "smoke-lb", name: "Bar", op: "cut", kind: "shape", outlines: [{ closed: true, segments: [
+        { kind: "line", from: [20, 20], to: [60, 20] }, { kind: "line", from: [60, 20], to: [60, 30] },
+        { kind: "line", from: [60, 30], to: [20, 30] }, { kind: "line", from: [20, 30], to: [20, 20] }] }] }], { select: true });
+    });
+    await page.keyboard.press("Control+k");
+    await page.fill(".palette-input", "warp");
+    await page.keyboard.press("Enter");
+    const warpWindow = page.locator(".modal[aria-label='Warp and bend']");
+    await warpWindow.locator("input[aria-label='How far round']").waitFor();
+    await page.waitForFunction(() => document.querySelectorAll(".modal[aria-label='Warp and bend'] .offset-preview path").length >= 1);
+    await warpWindow.locator("button:has-text('Warp it')").click();
+    const bent = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-lb").outlines);
+    expect(bent.length === 1 && bent[0].closed && bent[0].segments.length > 100, `the square bent into an arch (${bent[0].segments.length} lines)`);
+    await store(() => window.juracutStore.getState().undo());
+    // Turn by 2 points: pivot on its bottom-left corner, its bottom-right corner swung up to straight above → a quarter turn.
+    await store(() => window.juracutStore.getState().select(["smoke-lb"]));
+    await page.click(".creation-bar button[aria-label='Turn by 2 points']");
+    await page.waitForSelector(".two-point-panel");
+    await store(() => window.juracutStore.getState().requestFit());
+    await page.waitForTimeout(300);
+    for (const at of [[20, 20], [60, 20], [20, 60]]) {
+      const q = await bedPoint(at);
+      await page.mouse.click(q[0], q[1]);
+    }
+    const turned = await store(() => {
+      const it = window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-lb");
+      const pts = it.outlines.flatMap((o) => o.segments.flatMap((g) => [g.from, g.to]));
+      const r = (v) => Math.round(v * 100) / 100;
+      return [r(Math.min(...pts.map((p) => p[0]))), r(Math.max(...pts.map((p) => p[0]))), r(Math.min(...pts.map((p) => p[1]))), r(Math.max(...pts.map((p) => p[1])))];
+    });
+    expect(turned.join() === "10,20,20,60", `turned a quarter turn about its corner (box ${turned})`);
+    await page.keyboard.press("Escape");
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    // Resize slots and tabs: a plate with a 3 mm notch, made 5 mm.
+    await store(() => {
+      const pts = [[100, 100], [160, 100], [160, 130], [131.5, 130], [131.5, 120], [128.5, 120], [128.5, 130], [100, 130]];
+      window.juracutStore.getState().addItems([{ id: "smoke-slot", name: "Slotted plate", op: "cut", kind: "shape", outlines: [{ closed: true, segments: pts.map((p, i) => ({ kind: "line", from: p, to: pts[(i + 1) % pts.length] })) }] }], { select: true });
+    });
+    await page.keyboard.press("Control+k");
+    await page.fill(".palette-input", "resize slots");
+    await page.keyboard.press("Enter");
+    const slotWindow = page.locator(".modal[aria-label='Resize slots and tabs']");
+    await slotWindow.locator("input[aria-label='Slots now']").fill("3");
+    await slotWindow.locator("input[aria-label='Make them']").fill("5");
+    await slotWindow.locator("input[aria-label='Make them']").press("Tab");
+    await slotWindow.locator("button:has-text('Resize them')").click();
+    const slotXs = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-slot").outlines[0].segments.map((g) => g.from[0]));
+    expect(slotXs.includes(127.5) && slotXs.includes(132.5), `the notch is 5 mm wide, still centred (${slotXs})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // A heart from the palette, then words turned into lines.
     await page.keyboard.press("Control+k");
     await page.fill(".palette-input", "add a heart");

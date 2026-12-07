@@ -14,14 +14,17 @@ import { dryRun, useStore, type State } from "../model/store";
 import { OP_INFO, type Item } from "../model/types";
 import { SIMPLIFY_TOLS, SPECK_SIZES, keepMakeMore, makeMoreSettings, type MakeMoreSettings } from "./MakeMore";
 import { TIDY_GAPS } from "../model/tidy";
+import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots";
 
-type Field =
+/** `when`: shown only while it's true (a setting only one choice uses). */
+type Field = (
   | { kind: "number"; key: keyof MakeMoreSettings; label: string; unit?: string; min: number; max: number; whole?: boolean; slider?: [number, number, number] }
   | { kind: "check"; key: keyof MakeMoreSettings; label: string }
-  | { kind: "choice"; key: keyof MakeMoreSettings; label: string; options: { value: number | boolean; label: string }[] };
+  | { kind: "choice"; key: keyof MakeMoreSettings; label: string; options: { value: number | boolean; label: string }[] }
+) & { when?: (m: MakeMoreSettings) => boolean };
 
 interface ModifyDef {
   title: string;
@@ -33,7 +36,39 @@ interface ModifyDef {
 
 const mm = (v: number) => `${v} mm`;
 
+const warpIs = (mode: WarpMode) => (m: MakeMoreSettings) => WARP_MODES[m.warpMode] === mode;
+
 export const MODIFY: Record<ModifyKind, ModifyDef> = {
+  warp: {
+    title: "Warp and bend",
+    intro: "The selection bent as a whole: over an arch (words round a badge), narrower at the top, leaning, or wavy. Words and shapes become lines; photos are left as they are.",
+    apply: "Warp it",
+    fields: [
+      { kind: "choice", key: "warpMode", label: "Shape", options: [
+        { value: 0, label: "Bend into an arch" },
+        { value: 1, label: "Narrower at the top (perspective)" },
+        { value: 2, label: "Lean (slant)" },
+        { value: 3, label: "Wave" },
+      ] },
+      { kind: "number", key: "warpBend", label: "How far round", unit: "°", min: -350, max: 350, slider: [-270, 270, 5], when: warpIs("bend") },
+      { kind: "number", key: "warpTaper", label: "Top as wide as", unit: "%", min: 1, max: 500, slider: [10, 200, 5], when: warpIs("taper") },
+      { kind: "number", key: "warpSkew", label: "Lean", unit: "°", min: -75, max: 75, slider: [-60, 60, 1], when: warpIs("skew") },
+      { kind: "number", key: "waveHeight", label: "Wave height", unit: "mm", min: -500, max: 500, slider: [0, 30, 0.5], when: warpIs("wave") },
+      { kind: "number", key: "waves", label: "How many waves", min: 0.25, max: 100, slider: [0.5, 10, 0.5], when: warpIs("wave") },
+    ],
+    run: (s, m) => s.warpSelected({ mode: WARP_MODES[m.warpMode] ?? "bend", bend: m.warpBend, taper: m.warpTaper, skew: m.warpSkew, waveHeight: m.waveHeight, waves: m.waves }),
+  },
+  slots: {
+    title: "Resize slots and tabs",
+    intro: "For cutting a design in material of another thickness: every slot, notch, finger and tab this wide is made the new width, staying centred where it was. Measure one with the Measure tool if you're not sure.",
+    apply: "Resize them",
+    fields: [
+      { kind: "number", key: "slotFrom", label: "Slots now", unit: "mm", min: 0.1, max: 500 },
+      { kind: "number", key: "slotTo", label: "Make them", unit: "mm", min: 0.1, max: 500 },
+      { kind: "number", key: "slotTol", label: "Give or take", unit: "mm", min: 0, max: 5, slider: [0, 0.5, 0.01] },
+    ],
+    run: (s, m) => s.resizeSlotsSelected(m.slotFrom, m.slotTo, m.slotTol),
+  },
   corners: {
     title: "Round or cut corners",
     intro: "Every sharp corner of the selected shapes is rounded off, or cut off straight, by this much.",
@@ -218,7 +253,7 @@ function ModifyWindow({ kind }: { kind: ModifyKind }) {
       <div className="offset-window">
         <div className="offset-settings">
           <p className="dialog-hint">{def.intro}</p>
-          {def.fields.map((f) =>
+          {def.fields.filter((f) => !f.when || f.when(m)).map((f) =>
             f.kind === "number" ? (
               <NumberField key={f.key} f={f} value={m[f.key] as number} onChange={(v) => set({ [f.key]: v } as Partial<MakeMoreSettings>)} />
             ) : f.kind === "check" ? (

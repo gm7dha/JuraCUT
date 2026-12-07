@@ -25,6 +25,7 @@ export const DRAW_TOOLS: { tool: Tool; label: string; key: string; icon: IconT; 
   { tool: "text", label: "Text", key: "T", icon: Icons.Text, hint: "Click where the words start, then type them in the panel" },
   { tool: "qr", label: "QR code", key: "Q", icon: Icons.Qr, hint: "Click where the code goes, then type the web address or words in the panel" },
   { tool: "trim", label: "Trim", key: "X", icon: Icons.Trim, hint: "Click a stretch of line between two places where it crosses others: it's taken away (with nothing crossing it, the whole line goes)" },
+  { tool: "twoPoint", label: "Turn by 2 points", key: "A", icon: Icons.TwoPoint, hint: "Turns what's selected (and can scale it): click a pivot that stays put, then a point on the shapes, then where that point should go. Snaps to corners and middles, so a slanted edge can be lined up with another" },
   { tool: "measure", label: "Measure", key: "M", icon: Icons.Measure, hint: "Drag between two points to see how far apart they are, across, up and at what angle. Snaps to shapes' corners and middles" },
 ];
 
@@ -134,6 +135,8 @@ function MoreMenu({ picked }: { picked: Item[] }) {
   const words = picked.length === 2 && picked.filter((it) => it.kind === "text").length === 1 && picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture");
   const photo = picked.length === 2 && picked.some((it) => it.kind === "picture") && picked.some((it) => it.kind !== "picture" && it.kind !== "line");
   const items: { label: string; hint: string; run: () => void; off: boolean }[] = [
+    { label: "Warp and bend…", hint: "Bend into an arch, narrow the top, lean or wave", run: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
+    { label: "Resize slots and tabs…", hint: "For material of another thickness", run: () => openModify("slots"), off: !picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture") },
     { label: "Tidy up lines…", hint: "Join ends that nearly meet and remove lines drawn twice", run: () => openModify("tidy"), off: !shapes },
     { label: "Simplify lines…", hint: "Fewer points, smoother cutting", run: () => openModify("simplify"), off: !any },
     { label: "Dashed line…", hint: "Fold lines, tear-off edges, dotted lines", run: () => openModify("dashes"), off: !any },

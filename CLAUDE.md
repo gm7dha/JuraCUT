@@ -567,6 +567,18 @@
   for even digit runs, `readCode128`, `barcodeBars` with 10-module quiet zones → an engraved shape of bars + optional
   centred words, grouped) via `src/app/BarcodeDialog.tsx` (dialog "barcode", `juracut.barcode`). Tests: tests/dryRun,
   barcode (table: 11 modules, even bars/odd spaces, unique; reads back); smoke: Grid window, Wrap, a barcode.
+- v0.70 (more LightBurn): pure `src/model/twoPoint.ts` (`twoPointMove(pivot, from, to, scale)` → Affine/angle/factor, null
+  on the pivot; `twoPointItems` — `scaledItem` evenly about the pivot then `rotatedItemAbout`, so kinds are kept; preview and
+  store `twoPointSelected` share it). Tool "twoPoint" (A; CreationBar, palette): BedView `twoPts`/`twoHover` (snapped with
+  `twoLines` = snapLines of every item), three clicks, dashed ghost of the selection, `.two-point-panel` with the steps and
+  "Also scale" (localStorage `juracut.twoPointScale`), reset on tool/selection change. `src/model/warp.ts` (`warpPoint` over
+  the selection's box: bend — the bottom edge keeps its length round an arc of `bend`°, radial above —, taper (top %),
+  skew (°), wave; `warpedOutlines` flattens and cuts pieces ≤ step so lines bend) → store `warpSelected` (pictures left) →
+  ModifyDialog "warp" (`warpMode` index into WARP_MODES; fields with `when`). `src/model/slots.ts` `resizedSlots(outlines,
+  from, to, tol)`: a line B ≈ from wide with both neighbours square to it and the lines beyond running along it (a notch,
+  finger, tab or rectangular hole = one) — the sides moved ±(to − from)/2 along B; the lines beyond may be shared by two
+  slots, the three middle lines not → store `resizeSlotsSelected` → ModifyDialog "slots". MakeMore settings warp*/wave*/
+  slot*. Tests: tests/lightburnMore; smoke: warp from the palette, a quarter turn by 2 points, a notch 3 → 5.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

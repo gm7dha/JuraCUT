@@ -6,7 +6,7 @@
  */
 import { create } from "zustand";
 
-import { arrangeOnBed, movePaths, pathPoints, type Segment } from "../geometry/segments";
+import { arrangeOnBed, movePaths, pathPoints, type Pt, type Segment } from "../geometry/segments";
 import { convexHull } from "../library/outlines";
 import { barcodeBars, barcodeProblem } from "../geometry/barcode";
 import { newDocument, newId } from "./document";
@@ -30,10 +30,13 @@ import { canTidy, tidyOutlines, tidyText, type TidyReport } from "./tidy";
 import { editable, type NodeRef } from "./nodes";
 import { flippedUpDown, invertedSelection, openShapes, sameSize, scaledSelection, sizedSelection } from "./transform";
 import { dashedOutlines, simplifiedOutlines, withoutSpecks } from "./lineTools";
+import { warpedOutlines, type WarpSettings } from "./warp";
+import { resizedSlots } from "./slots";
+import { twoPointItems } from "./twoPoint";
 import { repeatStep } from "./transform";
 import type { Item, JuraCUTDocument, Material, Op, Outline, PictureItem, TextItem } from "./types";
 
-export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure";
+export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure" | "twoPoint";
 export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | "barcode" | null;
 
 export interface Toast {
@@ -125,6 +128,12 @@ export interface State {
   addTestCard(): void;
   /** One cut outline hugging all the selected shapes, as a rubber band stretched round them would (LightBurn's rubber-band outline). */
   hullSelected(): void;
+  /** Warp and bend the selection over its box. */
+  warpSelected(w: WarpSettings): void;
+  /** Slots and tabs `from` wide (± tol) made `to` wide. */
+  resizeSlotsSelected(from: number, to: number, tol: number): void;
+  /** Turn (and scale) the selection by two points: a pivot, a point on it, and where that point goes. */
+  twoPointSelected(pivot: Pt, from: Pt, to: Pt, scale: boolean): void;
   /** A Code 128 barcode (engraved bars, the words under it if `words`), `width` × `height` mm, 10 mm in from the bed's corner. */
   addBarcode(text: string, width: number, height: number, words: boolean): void;
   /** A cut shape the photo's shape (rectangle, rounded or oval) round it, behind it. */
@@ -513,6 +522,51 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const clip = outlines.map((o) => ({ ...o, segments: movePaths([{ layer: "outer", segments: o.segments, closed: true }], [1, 0, 0, 1, -pic.cx, -pic.cy])[0].segments }));
     get().commit({ ...doc, items: doc.items.map((it) => (it.id === pic.id ? { ...pic, clip } : it)) });
     get().showToast("Only the part of the photo inside the shape will be engraved. The shape is still there: cut round it, or delete it.", "info");
+  },
+  warpSelected(w) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id) && !it.locked && it.kind !== "picture");
+    const boxes = picked.map((it) => itemBox(it)).filter((b): b is [number, number, number, number] => !!b);
+    if (!boxes.length) {
+      get().showToast("Pick the shapes or words to warp (photos can't be bent).", "info");
+      return;
+    }
+    const box: [number, number, number, number] = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+    const step = Math.max(0.2, Math.max(box[2] - box[0], box[3] - box[1]) / 400);
+    const ids = new Set(picked.map((it) => it.id));
+    const items = doc.items.map((it): Item => (ids.has(it.id) ? { ...baseOf(it), kind: "shape", outlines: warpedOutlines(itemOutlines(it), box, w, step) } : it));
+    get().commit({ ...doc, items });
+  },
+  resizeSlotsSelected(from, to, tol) {
+    const { history, selection } = get();
+    const doc = history.present;
+    let count = 0;
+    const items = doc.items.map((it): Item => {
+      if (!selection.includes(it.id) || it.locked || it.kind === "text" || it.kind === "qr" || it.kind === "picture") return it;
+      const r = resizedSlots(itemOutlines(it), from, to, tol);
+      if (!r.count) return it;
+      count += r.count;
+      return { ...baseOf(it), kind: "shape", outlines: r.outlines };
+    });
+    if (!count) {
+      get().showToast(`No slots or tabs ${from} mm wide (give or take ${tol} mm) were found in the selected shapes.`, "info");
+      return;
+    }
+    get().commit({ ...doc, items });
+    get().showToast(`${count} slot${count === 1 ? "" : "s"} and tab${count === 1 ? "" : "s"} made ${to} mm wide.`, "success");
+  },
+  twoPointSelected(pivot, from, to, scale) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const done = twoPointItems(doc.items, selection, pivot, from, to, scale);
+    if (!done) {
+      get().showToast("The second point needs to be away from the first (the pivot).", "info");
+      return;
+    }
+    const r = done.result;
+    get().commit({ ...doc, items: done.items });
+    get().showToast(`Turned ${Math.round(r.angle * 10) / 10}°${scale ? `, ${Math.round(r.factor * 1000) / 10}% of the size` : ""}.`, "success");
   },
   hullSelected() {
     const doc = get().history.present;
