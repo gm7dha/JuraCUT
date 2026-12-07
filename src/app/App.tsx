@@ -27,6 +27,7 @@ import { TopBar } from "./TopBar";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { CommandPalette } from "./CommandPalette";
 import { SaveNameDialog } from "./SaveNameDialog";
+import { OffsetDialog } from "./OffsetDialog";
 import { useGrid } from "./gridState";
 import { pasteInPlaceNext } from "./clipboardApp";
 
@@ -63,6 +64,7 @@ export function App() {
       {dialog === "puzzleBase" && <PuzzleBaseDialog />}
       {dialog === "whatsNew" && <WhatsNewDialog />}
       {dialog === "commands" && <CommandPalette />}
+      {dialog === "offset" && <OffsetDialog />}
       <SaveNameDialog />
     </div>
   );

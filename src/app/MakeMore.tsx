@@ -95,7 +95,7 @@ export function makeMoreSettings(): MakeMoreSettings {
 /** Shapes Round corners can change (words, circles, ovals, QR codes and photos have none to round). */
 const roundable = (it: Item) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind);
 
-function keep(s: MakeMoreSettings) {
+export function keepMakeMore(s: MakeMoreSettings) {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
@@ -234,7 +234,7 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
   const set = (patch: Partial<MakeMoreSettings>) => {
     const next = { ...s, ...patch };
     setS(next);
-    keep(next);
+    keepMakeMore(next);
   };
   const st = useStore.getState;
   const combinable = canCombine(items);
@@ -242,28 +242,9 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
   const copies = s.cols * s.rows - 1;
   return (
     <div className="make-more">
-      <div className="field-label">Outline</div>
-      <div className="segmented two" role="radiogroup" aria-label="Outline round or inside">
-        <button type="button" role="radio" aria-checked={!s.inside} className={!s.inside ? "selected" : ""} onClick={() => set({ inside: false })} title="Round the outside of the shapes">
-          Round them
-        </button>
-        <button type="button" role="radio" aria-checked={s.inside} className={s.inside ? "selected" : ""} onClick={() => set({ inside: true })} title="Inside the shapes, following their edges (a frame's inner line, an inlay)">
-          Inside them
-        </button>
-      </div>
-      <div className="field-row">
-        <Num label={s.inside ? "Distance in" : "Distance out"} value={s.distance} unit="mm" min={0.1} max={100} onChange={(distance) => set({ distance })} />
-        <Num label="How many" value={s.outlineCount} min={1} max={20} whole onChange={(outlineCount) => set({ outlineCount })} />
-      </div>
-      <button type="button" className="text-button make-button wide" onClick={() => st().outlineSelected(s.distance, s.fill, s.inside, s.outlineCount)} title={s.inside ? "A new cut shape inside the selection, this far in from its edges (several: each further in)" : "A new cut shape round the selection, this far out: a border round words, or a backing to glue them to (several: each further out)"}>
-        {s.outlineCount > 1 ? `Add ${s.outlineCount} outlines` : "Add outline"}
+      <button type="button" className="text-button make-button wide" onClick={() => st().openDialog("offset")} title="Outlines round the shapes or inside them: any distance, in or out, one or several, with a preview">
+        Offset…
       </button>
-      {!s.inside && (
-        <label className="check-row">
-          <input type="checkbox" checked={s.fill} onChange={(e) => set({ fill: e.target.checked })} />
-          Fill gaps inside (one solid piece)
-        </label>
-      )}
 
       {items.some(roundable) && (
         <>

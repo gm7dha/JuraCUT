@@ -5,7 +5,9 @@
  * layer, and open cut lines are cut as inner lines (before any outline).
  */
 import { nestingDepths, offsetLoop } from "../geometry/offset";
-import { movePaths, pathsBox, sortLoops, type LaserPath, type LaserSheet, type Segment } from "../geometry/segments";
+import { offsetArea } from "../geometry/offsetArea";
+import { signedArea } from "../geometry/boolean";
+import { movePaths, pathsBox, sortLoops, type LaserPath, type LaserSheet, type Pt, type Segment } from "../geometry/segments";
 import { withTabs } from "./tabs";
 import { withoutShared } from "./shared";
 import { itemBox, itemOutlines } from "../model/shapes";
@@ -73,6 +75,19 @@ export function withKerf(paths: LaserPath[], kerf: number): LaserPath[] {
   return kerfEach(paths, kerf).filter((p): p is LaserPath => !!p);
 }
 
+/**
+ * The kerf move for a loop too detailed for the exact offset (a coastline with bays narrower than the kerf): the
+ * outline of the area it covers once moved, as straight lines. Null when nothing's left (a hole smaller than the kerf).
+ */
+function detailedOffset(segments: Segment[], by: number): Segment[] | null {
+  const rings = offsetArea(segments, by, 0.005);
+  let best: Pt[] | null = null;
+  for (const r of rings) if (signedArea(r) > 0 && (!best || signedArea(r) > signedArea(best))) best = r;
+  if (!best) return null;
+  const ring = best;
+  return ring.map((a, i): Segment => ({ kind: "line", from: a, to: ring[(i + 1) % ring.length] }));
+}
+
 /** As `withKerf`, one for one (null where a hole disappears). */
 function kerfEach(paths: LaserPath[], kerf: number): (LaserPath | null)[] {
   const closed = paths.filter((p) => p.closed);
@@ -85,7 +100,8 @@ function kerfEach(paths: LaserPath[], kerf: number): (LaserPath | null)[] {
       continue;
     }
     const depth = depths[k++];
-    const moved = offsetLoop(p.segments, depth % 2 === 0 ? kerf / 2 : -kerf / 2);
+    const by = depth % 2 === 0 ? kerf / 2 : -kerf / 2;
+    const moved = offsetLoop(p.segments, by) ?? detailedOffset(p.segments, by);
     out.push(moved ? { ...p, segments: moved } : null);
   }
   return out;

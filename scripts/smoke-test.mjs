@@ -718,7 +718,14 @@ try {
   const cut = all.find((i) => i.name === "Cut-out shape");
   expect(cut && cut.kind === "shape" && cut.outlines.length === 2 && !all.some((i) => i.id === "m1" || i.id === "m2"), "the circle was cut out of the plate");
   // An outline 3 mm out: a new cut shape round it, 66 × 46.
-  await page.click(".make-more button:has-text('Add outline')");
+  await page.click(".make-more button:has-text('Offset…')");
+  {
+    const w = page.locator(".modal[aria-label='Offset']");
+    await w.locator("button[role='radio']:has-text('Out')").click();
+    await w.locator("input[aria-label='Offset distance']").fill("3");
+    await w.locator("input[aria-label='How many outlines']").fill("1");
+    await w.locator("button:has-text('Add outline')").click();
+  }
   all = await shapesNow();
   const outline = all.find((i) => i.name === "Outline");
   const ob = await store(() => {
@@ -1288,7 +1295,25 @@ try {
     await page.click(".properties button:has-text('Make the lines dashed')");
     const dashes = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-sq").outlines.length);
     expect(dashes > 20, `broken into dashes (${dashes})`);
-    for (let k = 0; k < 4; k++) await store(() => window.juracutStore.getState().undo());
+    for (let k = 0; k < 3; k++) await store(() => window.juracutStore.getState().undo());
+    // The Offset window: 2 mm in, two of them, previewed, then added.
+    await store(() => window.juracutStore.getState().select(["smoke-sq"]));
+    await page.keyboard.press("Control+k");
+    await page.fill(".palette-input", "offset");
+    await page.keyboard.press("Enter");
+    const offsetWindow = page.locator(".modal[aria-label='Offset']");
+    await offsetWindow.locator("button[role='radio']:has-text('In')").click();
+    await offsetWindow.locator("input[aria-label='Offset distance']").fill("2");
+    await offsetWindow.locator("input[aria-label='How many outlines']").fill("2");
+    await offsetWindow.locator("button:has-text('Add 2 outlines')").waitFor();
+    expect((await offsetWindow.locator(".offset-preview path").count()) >= 3, "the offset is previewed");
+    await offsetWindow.locator("button:has-text('Add 2 outlines')").click();
+    const insides = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Inside outline")).map((i) => {
+      const xs = i.outlines.flatMap((o) => o.segments.flatMap((g) => [g.from[0], g.to[0]]));
+      return Math.round((Math.max(...xs) - Math.min(...xs)) * 100) / 100;
+    }));
+    expect(insides.join() === "36,32", `two inside outlines, 36 and 32 mm wide (got ${insides})`);
+    for (let k = 0; k < 2; k++) await store(() => window.juracutStore.getState().undo());
     // A heart from the palette, then words turned into lines.
     await page.keyboard.press("Control+k");
     await page.fill(".palette-input", "add a heart");

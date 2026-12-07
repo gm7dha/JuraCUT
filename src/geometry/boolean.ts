@@ -86,7 +86,9 @@ interface Edge {
 /** Every edge split where another crosses it or ends on it. */
 function splitEdges(edges: Edge[]): Edge[] {
   const n = edges.length;
-  const cuts: number[][] = edges.map(() => []);
+  // Where each edge is cut: the share along it and the very point, shared by both edges at a crossing (worked out
+  // once, so both pieces end at exactly the same place and chain up).
+  const cuts: Cut[][] = edges.map(() => []);
   // Buckets of a grid, so only nearby edges are compared.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const e of edges) {
@@ -129,20 +131,25 @@ function splitEdges(edges: Edge[]): Edge[] {
   }
   const out: Edge[] = [];
   edges.forEach((e, k) => {
-    const ts = [...new Set(cuts[k].filter((t) => t > 1e-9 && t < 1 - 1e-9))].sort((a, b) => a - b);
+    const cs = cuts[k].filter((c) => c.t > 1e-9 && c.t < 1 - 1e-9).sort((a, b) => a.t - b.t);
     let from = e.a;
-    for (const t of ts) {
-      const p: Pt = [e.a[0] + (e.b[0] - e.a[0]) * t, e.a[1] + (e.b[1] - e.a[1]) * t];
-      out.push({ a: from, b: p });
-      from = p;
+    for (const c of cs) {
+      if (c.p[0] === from[0] && c.p[1] === from[1]) continue;
+      out.push({ a: from, b: c.p });
+      from = c.p;
     }
     out.push({ a: from, b: e.b });
   });
   return out;
 }
 
+interface Cut {
+  t: number;
+  p: Pt;
+}
+
 /** Where two edges meet, as shares along each (added to `ta`, `tb`). Edges lying along each other cut at each other's ends. */
-function crossing(e: Edge, f: Edge, ta: number[], tb: number[]) {
+function crossing(e: Edge, f: Edge, ta: Cut[], tb: Cut[]) {
   const r: Pt = [e.b[0] - e.a[0], e.b[1] - e.a[1]];
   const s: Pt = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
   const d: Pt = [f.a[0] - e.a[0], f.a[1] - e.a[1]];
@@ -154,16 +161,18 @@ function crossing(e: Edge, f: Edge, ta: number[], tb: number[]) {
     // Parallel: along each other only if on the same line.
     if (Math.abs(d[0] * r[1] - d[1] * r[0]) > 1e-9 * lr) return;
     const along = (p: Pt, o: Pt, v: Pt, l2: number) => ((p[0] - o[0]) * v[0] + (p[1] - o[1]) * v[1]) / l2;
-    ta.push(along(f.a, e.a, r, lr * lr), along(f.b, e.a, r, lr * lr));
-    tb.push(along(e.a, f.a, s, ls * ls), along(e.b, f.a, s, ls * ls));
+    ta.push({ t: along(f.a, e.a, r, lr * lr), p: f.a }, { t: along(f.b, e.a, r, lr * lr), p: f.b });
+    tb.push({ t: along(e.a, f.a, s, ls * ls), p: e.a }, { t: along(e.b, f.a, s, ls * ls), p: e.b });
     return;
   }
   const t = (d[0] * s[1] - d[1] * s[0]) / rxs;
   const u = (d[0] * r[1] - d[1] * r[0]) / rxs;
   const eps = 1e-9;
   if (t < -eps || t > 1 + eps || u < -eps || u > 1 + eps) return;
-  ta.push(t);
-  tb.push(u);
+  // At (or next to) an end of either edge, that end is the point.
+  const p: Pt = t <= eps ? e.a : t >= 1 - eps ? e.b : u <= eps ? f.a : u >= 1 - eps ? f.b : [e.a[0] + r[0] * t, e.a[1] + r[1] * t];
+  ta.push({ t, p });
+  tb.push({ t: u, p });
 }
 
 /**
@@ -299,4 +308,90 @@ export function outsidesOnly(rings: Pt[][]): Pt[][] {
     const probe: Pt = [(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2];
     return !R.some((q, j) => j !== i && inside(probe, [q]));
   });
+}
+
+/**
+ * Winding numbers of a set of rings, with the edges in bands across y so each question looks at few of them. Asked at a
+ * point lying on some edges (a piece's middle), those edges aren't counted: `w` is the winding just to the point's +x
+ * side, `along` how much it changes crossing to the −x side (up edges +1, down −1).
+ */
+function windingIndex(rings: Pt[][]): (p: Pt) => { w: number; along: number } {
+  const edges: [number, number, number, number][] = [];
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  for (const r of rings)
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i];
+      const b = r[(i + 1) % r.length];
+      if (a[1] === b[1]) continue;
+      edges.push([a[0], a[1], b[0], b[1]]);
+      y0 = Math.min(y0, a[1], b[1]);
+      y1 = Math.max(y1, a[1], b[1]);
+    }
+  const bands = Math.max(1, Math.min(4096, Math.ceil(Math.sqrt(edges.length) * 2)));
+  const h = Math.max((y1 - y0) / bands, 1e-9);
+  const lists: number[][] = Array.from({ length: bands }, () => []);
+  edges.forEach((e, i) => {
+    const lo = Math.max(0, Math.floor((Math.min(e[1], e[3]) - y0) / h));
+    const hi = Math.min(bands - 1, Math.floor((Math.max(e[1], e[3]) - y0) / h));
+    for (let k = lo; k <= hi; k++) lists[k].push(i);
+  });
+  return (p) => {
+    if (!(p[1] >= y0 && p[1] <= y1)) return { w: 0, along: 0 };
+    const list = lists[Math.min(bands - 1, Math.floor((p[1] - y0) / h))];
+    let w = 0;
+    let along = 0;
+    for (const i of list) {
+      const [ax, ay, bx, by] = edges[i];
+      if (ay <= p[1] !== by <= p[1]) {
+        const x = ax + ((p[1] - ay) * (bx - ax)) / (by - ay);
+        const up = by > ay ? 1 : -1;
+        if (Math.abs(x - p[0]) <= 1e-9 * (1 + Math.abs(p[0]))) along += up;
+        else if (x > p[0]) w += up;
+      }
+    }
+    return { w, along };
+  };
+}
+
+/**
+ * The area a set of rings winds round anticlockwise at least once (winding number above 0) — the "positive" fill rule,
+ * which tidies up an outline that crosses over itself (as offsetArea.ts's moved outlines do). Each piece is judged at its
+ * own middle (never a step to the side, which on a detailed outline can land across another line).
+ */
+export function positiveFill(rings: Pt[][]): Pt[][] {
+  const edges: Edge[] = [];
+  for (const r of rings) for (let i = 0; i < r.length; i++) edges.push({ a: r[i], b: r[(i + 1) % r.length] });
+  const winding = windingIndex(rings);
+  const pieces = new Map<string, Edge>();
+  for (const e of splitEdges(edges)) {
+    const ka = key(e.a);
+    const kb = key(e.b);
+    if (ka === kb) continue;
+    const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+    if (!pieces.has(k)) pieces.set(k, e);
+  }
+  const kept: Edge[] = [];
+  for (const e of pieces.values()) {
+    const dy = e.b[1] - e.a[1];
+    if (dy === 0) {
+      // Level: ask just above and below instead.
+      const m: Pt = [(e.a[0] + e.b[0]) / 2, e.a[1]];
+      const above = winding([m[0], m[1] + 1e-7]).w > 0;
+      const below = winding([m[0], m[1] - 1e-7]).w > 0;
+      if (above === below) continue;
+      // Wanted side on the left: going +x, left is above.
+      const goingRight = e.b[0] > e.a[0];
+      kept.push(above === goingRight ? e : { a: e.b, b: e.a });
+      continue;
+    }
+    const { w, along } = winding([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]);
+    const plusX = w > 0;
+    const minusX = w + along > 0;
+    if (plusX === minusX) continue;
+    // Going up, the left is the −x side.
+    const left = dy > 0 ? minusX : plusX;
+    kept.push(left ? e : { a: e.b, b: e.a });
+  }
+  return chainRings(kept);
 }

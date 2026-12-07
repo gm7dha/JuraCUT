@@ -8,6 +8,7 @@
  *   (only where they all overlap).
  * Results are free shapes of straight lines (geometry/boolean.ts).
  */
+import { offsetArea } from "../geometry/offsetArea";
 import { booleanRings, loopsToRings, outsidesOnly, ringsToLoops, signedArea, unionOfSets, type BooleanOp } from "../geometry/boolean";
 import { nestingDepths, offsetLoop } from "../geometry/offset";
 import { pathPoints, type Pt, type Segment } from "../geometry/segments";
@@ -70,7 +71,12 @@ export function outlineRings(items: readonly Item[], d: number, fillGaps = true)
     loops.forEach((l, i) => {
       if (depths[i] !== 0) return;
       const moved = offsetLoop(l, d, TOL);
+      // Too detailed for the exact offset (a coastline's narrow bays): the winding way, which always works.
       if (moved) sets.push(loopsToRings([moved], TOL));
+      else {
+        const area = offsetArea(l, d, TOL);
+        if (area.length) sets.push(area);
+      }
     });
     for (const o of outlines) if (!o.closed) for (const r of stripRings(o.segments, d)) sets.push([r]);
   }
@@ -94,9 +100,10 @@ export function insetRings(items: readonly Item[], d: number): Pt[][] {
     const outs: Pt[][][] = [];
     const holes: Pt[][][] = [];
     loops.forEach((l, i) => {
-      const moved = offsetLoop(l, depths[i] % 2 === 0 ? -d : d, TOL);
-      if (!moved) return;
-      const rings = loopsToRings([moved], TOL);
+      const by = depths[i] % 2 === 0 ? -d : d;
+      const moved = offsetLoop(l, by, TOL);
+      // The exact offset gives up on detailed loops; moving in past the middle leaves nothing either way.
+      const rings = moved ? loopsToRings([moved], TOL) : offsetArea(l, by, TOL);
       if (rings.length) (depths[i] % 2 === 0 ? outs : holes).push(rings);
     });
     if (!outs.length) continue;
@@ -131,6 +138,21 @@ export function combinedRings(items: readonly Item[], how: CombineHow): Pt[][] |
 }
 
 /** Rings as a free shape. */
+/**
+ * Offset rings, as the Offset window makes them: `count` sets of rings, each `distance` further out (or in), stopping at
+ * the first that leaves nothing (no room inside). Each set is one new shape.
+ */
+export function offsetRings(items: readonly Item[], distance: number, inside: boolean, fillGaps = true, count = 1): Pt[][][] {
+  const sets: Pt[][][] = [];
+  if (!(distance > 0)) return sets;
+  for (let k = 1; k <= Math.min(20, Math.max(1, Math.round(count))); k++) {
+    const rings = inside ? insetRings(items, distance * k) : outlineRings(items, distance * k, fillGaps);
+    if (!rings.length) break;
+    sets.push(rings);
+  }
+  return sets;
+}
+
 export function ringsShape(id: string, name: string, op: Op, rings: Pt[][]): ShapeItem {
   const outlines: Outline[] = ringsToLoops(rings).map((segments) => ({ segments, closed: true }));
   return { id, name, op, kind: "shape", outlines };

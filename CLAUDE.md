@@ -547,6 +547,15 @@
   showSaveFilePicker with `suggestedName`/`startIn` = the last file saved or opened (`currentHandle`), so saving over it is
   one click; other browsers `askFileName` → `src/app/SaveNameDialog.tsx` (own window, `withExtension` in download.ts),
   then a download. Save as is the same thing. JuraCAD got the same change.
+- Offset (v0.68, the owner's wish: one adjustable offset, not fixed menu entries): `src/app/OffsetDialog.tsx` (dialog
+  "offset": Out/In, distance box + slider, how many, fill gaps, preview worked out 150 ms after changes; settings in
+  `juracut.makeMore`) from BedMenu, MakeMore and the palette → `outlineSelected` over pure `offsetRings` (combine.ts).
+  Detailed loops (a coastline whose bays are narrower than the move) make `offsetLoop` give up (null); `outlineRings`,
+  `insetRings` and the kerf (`detailedOffset` in sheet.ts) then use `src/geometry/offsetArea.ts` `offsetArea`: the shape
+  plus (out) / minus (in) a rounded strip along every side, joined by boolean.ts `positiveFill` (winding > 0, judged at
+  each piece's own middle — never a probe step to the side). boolean.ts `splitEdges` gives both edges at a crossing the
+  same point (`Cut`), so rings always chain. Tests: tests/offsetCoast (every corner |d| from a pretend coast with 0.6 mm
+  lochs, to 0.03).
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
