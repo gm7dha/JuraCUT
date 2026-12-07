@@ -6,7 +6,20 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.71 — More on the Modify bar
+## v0.72 — Patterns, quick tips and a friendlier start
+
+- **Pattern** (new on the Modify bar): fills a shape with holes to cut — round, honeycomb or square, in neat staggered
+  rows, kept clear of the edge (speaker grilles, lanterns, lighter panels) — or with a **living hinge** so stiff sheet
+  bends, with the cut length, bridges and row spacing yours to choose. Previewed before it's added.
+- **Quick tips**: resting the pointer on a drawing tool or a Modify button now shows its name, its key and what it does
+  straight away — and, for a greyed-out button, what to select to use it.
+- **Start a design**: an empty bed now offers the ways to begin — draw a shape, add words, pick a ready-made design or
+  bring in a drawing or picture — one click each.
+- The Modify bar's buttons are grouped (combining, shaping, copying, framing) with thin lines between. Wrap moved into
+  More to make room.
+- The bed has a soft shadow, so it stands out like a sheet on the table.
+
+## v0.71 — More on the Modify bar · commit `e9f732e`
 
 - **Mirror** (new on the Modify bar): a mirror image of the selection beside it — to the right, left, above or below,
   touching or with a gap. For symmetrical designs, left-and-right pairs, or words to read from the back.

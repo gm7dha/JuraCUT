@@ -173,6 +173,16 @@ export const Icons = {
       <path d="M7 12l2 2M10 9l2 2M13 6l2 2" />
     </Svg>
   ),
+  Pattern: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <circle cx="8" cy="8" r="1.6" />
+      <circle cx="16" cy="8" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="8" cy="16" r="1.6" />
+      <circle cx="16" cy="16" r="1.6" />
+    </Svg>
+  ),
   Apart: (p: IconProps) => (
     <Svg {...p}>
       <circle cx="9" cy="12" r="6" />

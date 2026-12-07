@@ -4,7 +4,7 @@
  * grid / round a circle / along a path, wrap outline, and More (tidy, simplify, dashes…). Buttons that need settings open
  * an adjustable window with a preview (OffsetDialog, ModifyDialog); the rest act at once.
  */
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactElement } from "react";
 
 import { canCombine } from "../model/combine";
 import { useSelection, useStore, type Tool } from "../model/store";
@@ -42,13 +42,16 @@ export function CreationBar() {
           aria-label={t.label}
           aria-pressed={tool === t.tool}
           onClick={() => useStore.getState().setTool(t.tool)}
-          title={`${t.label} (${t.key}): ${t.hint}`}
+          data-tip={t.hint}
+          data-tip-title={t.label}
+          data-tip-key={t.key}
+          data-tip-side="right"
         >
           <t.icon size={20} />
         </button>
       ))}
       <div className="creation-divider" />
-      <button type="button" className="creation-button" aria-label="Barcode" onClick={() => useStore.getState().openDialog("barcode")} title="Barcode: an ordinary barcode (Code 128) for labels and stock, engraved">
+      <button type="button" className="creation-button" aria-label="Barcode" onClick={() => useStore.getState().openDialog("barcode")} data-tip="An ordinary barcode (Code 128) for labels and stock, engraved" data-tip-title="Barcode" data-tip-side="right">
         <Icons.Barcode size={20} />
       </button>
     </div>
@@ -70,7 +73,15 @@ function usePicked(): Item[] {
   return lastPicked;
 }
 
+/** A hint without its "Name: " start (the tip shows the name), beginning with a capital. */
+function tipText(hint: string): string {
+  const t = hint.replace(/^[^:]*: /, "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 interface Btn {
+  /** A thin line before it, starting a new group. */
+  group?: boolean;
   label: string;
   icon: IconT;
   hint: string;
@@ -87,28 +98,40 @@ export function ModifyBar() {
   const win = (k: ModifyKind) => () => openModify(k);
   const buttons: Btn[] = [
     { label: "Offset", icon: Icons.Offset, hint: "Offset: new outlines round the shapes or inside them, any distance, one or several", run: () => s().openDialog("offset"), off: none },
-    { label: "Join", icon: Icons.Join, hint: "Join (weld): overlapping shapes become one outline", run: () => s().combineSelected("join"), off: combinable },
+    { group: true, label: "Join", icon: Icons.Join, hint: "Join (weld): overlapping shapes become one outline", run: () => s().combineSelected("join"), off: combinable },
     { label: "Cut out", icon: Icons.CutOut, hint: "Cut out: the other shapes are taken out of the biggest", run: () => s().combineSelected("cutOut"), off: combinable },
     { label: "Overlap", icon: Icons.Overlap, hint: "Keep the overlap: only where the shapes overlap is kept", run: () => s().combineSelected("overlap"), off: combinable },
     { label: "Apart", icon: Icons.Apart, hint: "Without the overlap: keep the shapes but take away where they overlap", run: () => s().combineSelected("apart"), off: combinable },
     { label: "Break apart", icon: Icons.BreakApart, hint: "Break apart: each separate piece of a shape (or each letter) becomes its own shape", run: () => s().breakApartSelected(), off: picked.some((it) => it.kind === "shape" || it.kind === "text") ? false : "Select a shape made of several pieces, or words" },
-    { label: "Corners", icon: Icons.Corners, hint: "Round or cut off the corners, by as much as you choose", run: win("corners"), off: areas ? false : none || "Select shapes with corners" },
+    { group: true, label: "Corners", icon: Icons.Corners, hint: "Round or cut off the corners, by as much as you choose", run: win("corners"), off: areas ? false : none || "Select shapes with corners" },
     { label: "Fill lines", icon: Icons.Hatch, hint: "Fill with lines: scored lines across the inside, spacing and angle as you choose", run: win("hatch"), off: areas ? false : none || "Select shapes with an inside" },
-    { label: "Grid", icon: Icons.GridCopies, hint: "Copies in a grid: rows and columns, with the gaps you choose", run: win("grid"), off: none },
+    { label: "Pattern", icon: Icons.Pattern, hint: "Fill with a pattern: rows of holes (round, honeycomb or square) or a living hinge so the sheet bends", run: win("pattern"), off: areas ? false : none || "Select a closed shape to fill" },
+    { group: true, label: "Grid", icon: Icons.GridCopies, hint: "Copies in a grid: rows and columns, with the gaps you choose", run: win("grid"), off: none },
     { label: "Circle", icon: Icons.RoundCopies, hint: "Copies round a circle: as many as you like, spaced evenly", run: win("round"), off: none },
     { label: "Along path", icon: Icons.AlongPath, hint: "Copies along a path: pick the shapes and the line to follow", run: win("path"), off: pathFor(picked) ? false : none || "Select the shapes to copy and a line or shape to follow" },
     { label: "Mirror", icon: Icons.MirrorCopy, hint: "Mirrored copy: a mirror image beside the selection, for symmetrical designs and pairs", run: win("mirror"), off: none },
-    { label: "Border", icon: Icons.Border, hint: "Border: a cut rectangle, rounded rectangle, circle or oval round the selection, as clear of it as you choose", run: win("border"), off: none },
-    { label: "Wrap", icon: Icons.Wrap, hint: "Wrap outline: one outline round everything selected, as a rubber band stretched round it would sit", run: () => s().hullSelected(), off: none },
+    { group: true, label: "Border", icon: Icons.Border, hint: "Border: a cut rectangle, rounded rectangle, circle or oval round the selection, as clear of it as you choose", run: win("border"), off: none },
   ];
   return (
     <div className="modify-bar" role="toolbar" aria-label="Modify">
       <span className="modify-title">Modify</span>
       {buttons.map((b) => (
-        <button key={b.label} type="button" className="modify-button" disabled={!!b.off} onClick={b.run} title={b.off ? `${b.hint}. ${b.off}.` : b.hint}>
-          <b.icon size={18} />
-          <span>{b.label}</span>
-        </button>
+        <Fragment key={b.label}>
+          {b.group && <span className="modify-divider" aria-hidden="true" />}
+          <button
+            type="button"
+            className="modify-button"
+            disabled={!!b.off}
+            onClick={b.run}
+            aria-label={b.off ? `${b.label} (${b.off})` : b.label}
+            data-tip={tipText(b.hint)}
+            data-tip-title={b.label}
+            data-tip-off={b.off || undefined}
+          >
+            <b.icon size={18} />
+            <span>{b.label}</span>
+          </button>
+        </Fragment>
       ))}
       <MoreMenu picked={picked} />
     </div>
@@ -138,6 +161,7 @@ function MoreMenu({ picked }: { picked: Item[] }) {
   const words = picked.length === 2 && picked.filter((it) => it.kind === "text").length === 1 && picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture");
   const photo = picked.length === 2 && picked.some((it) => it.kind === "picture") && picked.some((it) => it.kind !== "picture" && it.kind !== "line");
   const items: { label: string; hint: string; run: () => void; off: boolean }[] = [
+    { label: "Wrap an outline round them", hint: "One outline round everything selected, as a rubber band would sit", run: () => s().hullSelected(), off: !any },
     { label: "Hanging holes…", hint: "Holes near the edge for a ribbon, cord or screw", run: () => openModify("holes"), off: !any },
     { label: "Holding tabs…", hint: "Small uncut gaps so pieces stay in the sheet", run: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
     { label: "Warp and bend…", hint: "Bend into an arch, narrow the top, lean or wave", run: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },

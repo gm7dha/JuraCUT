@@ -590,6 +590,17 @@
   Mirror, Border (More: Hanging holes, Holding tabs). `mirroredItem` keeps rects (angle −a). The bar fits 1280 px with
   ~100 px spare (`.modify-title` hidden ≤ 1440 px, buttons 6 px padding). Tests: tests/modifyMore; smoke: Border, Mirror,
   Holding tabs from the bar.
+- v0.72: pure `src/model/pattern.ts` `patternFill(outlines, PatternSpec)` — holes (circles/hexagons flat to flat/squares)
+  staggered (squares in a plain grid), centred on the shape's box, kept where the middle is inside (even–odd) and
+  `edgeDistance` ≥ reach + margin; hinge = cut lines `gap` apart (upright, or across by swapping x/y), each line's inside
+  stretches (`stretchesAt`) shrunk by the margin, cuts `cut` long every `cut + bridge` anchored to the box's bottom,
+  odd rows half a step on; null past `MOST_PATTERN` → store `patternSelected` (a cut "Holes in …"/"Living hinge in …"
+  shape per closed item, `withNewInGroup`) → ModifyDialog "pattern" (MakeMore pattern*/hinge*), bar button Pattern.
+  `src/app/Tooltips.tsx` (mounted in App): any `data-tip` element (+ `data-tip-title`/`-key`/`-off`/`-side="right"`) gets a
+  styled tip after 350 ms — found by `elementFromPoint` on window pointermove, as disabled buttons send no events of
+  their own; the creation and Modify bars use it instead of `title`. BedView `StartCard` on an empty bed with the Select
+  tool (picking a tool hides it — the smoke test checks). Modify bar groups (`Btn.group` → `.modify-divider`); Wrap is in
+  More; the bar fits 1280 px with ~60 px spare. Tests: tests/pattern; smoke: start card, a Pattern of holes.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

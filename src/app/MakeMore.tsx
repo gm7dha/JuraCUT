@@ -85,9 +85,18 @@ export interface MakeMoreSettings {
   tabWidth: number;
   /** Copies in a grid: as many as fit on the bed. */
   fillBed: boolean;
+  /** Pattern fill: which (an index into PATTERN_KINDS) and its sizes. */
+  patternKind: number;
+  patternSize: number;
+  patternGap: number;
+  patternMargin: number;
+  hingeCut: number;
+  hingeBridge: number;
+  hingeGap: number;
+  hingeUpright: boolean;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false, patternKind: 0, patternSize: 5, patternGap: 2, patternMargin: 4, hingeCut: 15, hingeBridge: 3, hingeGap: 1.5, hingeUpright: true };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -139,6 +148,14 @@ export function makeMoreSettings(): MakeMoreSettings {
       tabCount: Math.round(clamp(v.tabCount, 1, 20, DEFAULTS.tabCount)),
       tabWidth: clamp(v.tabWidth, 0.1, 10, DEFAULTS.tabWidth),
       fillBed: v.fillBed === true,
+      patternKind: Math.round(clamp(v.patternKind, 0, 3, DEFAULTS.patternKind)),
+      patternSize: clamp(v.patternSize, 0.5, 200, DEFAULTS.patternSize),
+      patternGap: clamp(v.patternGap, 0.2, 200, DEFAULTS.patternGap),
+      patternMargin: clamp(v.patternMargin, 0, 200, DEFAULTS.patternMargin),
+      hingeCut: clamp(v.hingeCut, 1, 500, DEFAULTS.hingeCut),
+      hingeBridge: clamp(v.hingeBridge, 0.5, 100, DEFAULTS.hingeBridge),
+      hingeGap: clamp(v.hingeGap, 0.3, 50, DEFAULTS.hingeGap),
+      hingeUpright: v.hingeUpright !== false,
     };
   } catch {
     return DEFAULTS;

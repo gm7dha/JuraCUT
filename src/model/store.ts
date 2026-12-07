@@ -33,6 +33,7 @@ import { dashedOutlines, simplifiedOutlines, withoutSpecks } from "./lineTools";
 import { warpedOutlines, type WarpSettings } from "./warp";
 import { resizedSlots } from "./slots";
 import { twoPointItems } from "./twoPoint";
+import { patternFill, type PatternSpec } from "./pattern";
 import { borderAround, hangingHoles, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
@@ -129,6 +130,8 @@ export interface State {
   addTestCard(): void;
   /** One cut outline hugging all the selected shapes, as a rubber band stretched round them would (LightBurn's rubber-band outline). */
   hullSelected(): void;
+  /** Each selected closed shape filled with a pattern of holes or a living hinge (cut, grouped with it). */
+  patternSelected(spec: PatternSpec): void;
   /** A mirror image of the selection beside it (new shapes, selected). */
   mirrorCopySelected(side: Side, gap: number): void;
   /** A cut border round the selection, grouped with it. */
@@ -576,6 +579,29 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const r = done.result;
     get().commit({ ...doc, items: done.items });
     get().showToast(`Turned ${Math.round(r.angle * 10) / 10}°${scale ? `, ${Math.round(r.factor * 1000) / 10}% of the size` : ""}.`, "success");
+  },
+  patternSelected(spec) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id) && it.kind !== "picture" && it.kind !== "qr" && it.kind !== "line");
+    const ids = new Set(doc.items.map((it) => it.id));
+    const made: Item[] = [];
+    for (const it of picked) {
+      const pieces = patternFill(itemOutlines(it), spec);
+      if (pieces === null) {
+        get().showToast("That pattern is too fine for the shape: make the holes or gaps bigger.", "info");
+        return;
+      }
+      if (!pieces.length) continue;
+      const id = newId(ids);
+      ids.add(id);
+      made.push({ id, name: `${spec.kind === "hinge" ? "Living hinge" : "Holes"} in ${it.name}`, op: "cut", kind: "shape", outlines: pieces });
+    }
+    if (!made.length) {
+      get().showToast(picked.length ? "Nothing fits inside: try smaller holes or a smaller margin." : "Pick a closed shape to fill with a pattern.", "info");
+      return;
+    }
+    get().commit({ ...doc, items: withNewInGroup(doc.items, picked, made) });
   },
   mirrorCopySelected(side, gap) {
     const { history, selection } = get();

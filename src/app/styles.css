@@ -770,6 +770,7 @@ button:disabled {
 
 .bed-plate {
   fill: var(--bed);
+  filter: drop-shadow(0 2px 6px rgba(20, 32, 50, 0.12));
 }
 
 .bed-label {
@@ -2446,4 +2447,104 @@ kbd {
   margin: 6px 0 0;
   color: var(--ink-2);
   font-size: 11.5px;
+}
+
+/* Groups on the Modify bar. */
+.modify-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--line);
+}
+
+/* Quick tips for the tool bars (Tooltips.tsx). */
+.tool-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 280px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  animation: tip-in 0.12s ease-out;
+}
+.tool-tip-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.tool-tip kbd {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--panel) 45%, transparent);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.tool-tip-off {
+  margin-top: 4px;
+  opacity: 0.75;
+  font-style: italic;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* On an empty bed: the ways to start. */
+.start-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  width: min(460px, calc(100% - 80px));
+  padding: 18px 18px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.start-card h2 {
+  margin: 0 0 10px 4px;
+  font-size: 15px;
+}
+.start-ways {
+  display: grid;
+  gap: 4px;
+}
+.start-way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.start-way > svg {
+  flex: none;
+  color: var(--accent);
+}
+.start-way > span {
+  display: grid;
+}
+.start-way:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
