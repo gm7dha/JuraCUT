@@ -268,16 +268,25 @@
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
   Pushed together: newer JuraCADs send `pushed` {width, height, windows?} (the puzzle with its pieces' gaps closed, as on a
-  stand); `sizeFromSent(sent, shaped)` starts the window at that size (and shape) with `PUSHED_CLEARANCE` 0.2 a side, else
-  (older parcels, or a shape it couldn't push) the size as built with the usual 0.4. Tests: tests/puzzleBase.
+  stand); `sizeFromSent(sent, shaped, room)` starts the window at that size (and shape) with `room` a side (the "Room round the
+  puzzle" chosen last, localStorage `ROOM_KEY` "juracut.baseRoom" via `readRoom`, try/catch; `PUSHED_CLEARANCE` 0.2 at first;
+  `LEAST_ROOM` −0.3 (a press fit) … `MOST_ROOM` 2), else (older parcels, or a shape it couldn't push) the size as built with the
+  usual 0.4. The How-to says export WITH the kerf allowance (the window then comes out as drawn). Tests: tests/puzzleBase.
   Shaped window (the owner's wish: for puzzles that follow the coast): the parcel's `windows` (outside loops, box at 0, 0) →
   `PuzzleBaseSpec.windows` (missing = the rectangle; typing a width/height drops it, the "Window shaped to the puzzle" tick
   puts it back) → pure `src/model/baseWindow.ts` `shapedWindow(rings, clearance, notch)` on a distance grid (≤ 2.5M cells,
-  ≥ 0.05 mm): each ring filled on its own, grown by the clearance (+ half a cell's diagonal), closed by `BRIDGE`/2 (windows
-  nearer than 2 mm join, frame slivers in narrow inlets go), finger notches (radius NOTCH_R) at the window's leftmost and
-  rightmost points, traced (`traceField`, JuraCAD's footprint.ts) and simplified (`WINDOW_TOL` 0.05); holes = loose frame bits
+  ≥ 0.05 mm): each ring filled on its own; each sample's signed distance to the outline EXACT within the band the cut can reach
+  (its sides through 1 mm buckets; the grid's distance transforms only further off), window = clearance − distance > 0 (so
+  the cut sits exactly the room off the puzzle — it used to be grown on the grid + half a cell's diagonal and closed on the
+  grid: ~0.3 mm for 0.2, the owner's Arran base too loose); tongues of frame narrower than `TONGUE` 1 mm in inlets cut away
+  (closing by TONGUE/2 from the grid, taken a cell short so it never moves an ordinary edge); windows nearer than `BRIDGE` 2 mm
+  joined (closing by BRIDGE/2, kept only where it joins two windows — it used to fill every inlet narrower than 2 mm), finger
+  notches (radius NOTCH_R) at the window's leftmost and rightmost points, traced (`traceField`, JuraCAD's footprint.ts) and
+  simplified (`WINDOW_TOL` 0.02); a negative clearance works too; holes = loose frame bits
   (glued back). `windowShape(spec)` caches the last one; the board = the outline's box + room + margins + strip as before.
-  Tests: tests/baseWindow; the smoke test sends a coast-shaped parcel (island + islet = 2 windows).
+  Tests: tests/baseWindow, baseWindowFit (pushed outlines from JuraCAD — a 32 × 19 km Arran-like island and the real Isle of
+  Man, with and without a border of sea, tests/support/pushedOutlines.json.gz — the gap measured both ways: median 0.2); the
+  smoke test sends a coast-shaped parcel (island + islet = 2 windows).
 - Display stand (v0.61, the owner's wish: island slices and contour etches — boards finished 6 mm thick — shown leaning
   back, the stand as invisible as possible from the front): pure `src/library/displayStand.ts`, heading "Display stands"
   (last in `GROUP_ORDER`). JuraCUT-only, no JuraCAD twin (like the puzzle base: it engraves Coast & Contour's logo, built in

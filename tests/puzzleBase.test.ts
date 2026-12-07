@@ -3,7 +3,7 @@
  * lift it out), the engraving in a strip under it, a backing board; JuraCAD's parcel read (link/juraLink.ts).
  */
 import { describe, expect, it } from "vitest";
-import { boardSize, frameNote, NOTCH_R, puzzleBaseItems, puzzleBaseProblems, PUSHED_CLEARANCE, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
+import { boardSize, frameNote, LEAST_ROOM, MOST_ROOM, NOTCH_R, readRoom, puzzleBaseItems, puzzleBaseProblems, PUSHED_CLEARANCE, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
 import { itemBox, itemOutlines } from "../src/model/shapes";
 import { puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
 
@@ -133,5 +133,23 @@ describe("a window for the puzzle pushed together", () => {
     expect(sizeFromSent(old)).toEqual({ width: 100, height: 80, clearance: PUZZLE_BASE_DEFAULTS.clearance, windows: sq(100, 80) });
     const noShape = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78 } }))!;
     expect(sizeFromSent(noShape)).toEqual({ width: 100, height: 80, clearance: PUZZLE_BASE_DEFAULTS.clearance, windows: sq(100, 80) });
+  });
+  it("starts with the room chosen last (kept in the browser), 0.2 at first; a press fit below 0 is allowed", () => {
+    expect(readRoom(null)).toBe(PUSHED_CLEARANCE);
+    expect(readRoom("")).toBe(PUSHED_CLEARANCE);
+    expect(readRoom("nonsense")).toBe(PUSHED_CLEARANCE);
+    expect(readRoom("0.35")).toBe(0.35);
+    expect(readRoom("-0.1")).toBe(-0.1);
+    expect(readRoom("5")).toBe(PUSHED_CLEARANCE);
+    expect(readRoom("-1")).toBe(PUSHED_CLEARANCE);
+    const sent = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "", windows: sq(100, 80), pushed: { width: 99, height: 78, windows: sq(99, 78) } }))!;
+    expect(sizeFromSent(sent, true, 0.35).clearance).toBe(0.35);
+    // An older JuraCAD's size as built keeps its usual room.
+    const old = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "" }))!;
+    expect(sizeFromSent(old, true, 0.35).clearance).toBe(PUZZLE_BASE_DEFAULTS.clearance);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: LEAST_ROOM })).toEqual([]);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: MOST_ROOM })).toEqual([]);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: -0.5 }).length).toBe(1);
+    expect(puzzleBaseProblems({ ...SPEC, clearance: 2.5 }).length).toBe(1);
   });
 });
