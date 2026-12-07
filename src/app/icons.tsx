@@ -173,6 +173,13 @@ export const Icons = {
       <path d="M7 12l2 2M10 9l2 2M13 6l2 2" />
     </Svg>
   ),
+  TwoPoint: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx="5" cy="19" r="1.8" />
+      <path d="M6.5 17.5 19 5M6.5 18.5 19 14" />
+      <path d="M15 16.5a9 9 0 0 0 0-8" strokeDasharray="2 2" />
+    </Svg>
+  ),
   Lock: (p: IconProps) => (
     <Svg {...p}>
       <rect x="5" y="11" width="14" height="9" rx="1.5" />

@@ -58,9 +58,20 @@ export interface MakeMoreSettings {
   chamfer: boolean;
   /** The gap between rows of copies (mm); `gap` is between columns. */
   gapY: number;
+  /** Warp and bend: which (an index into WARP_MODES) and how much. */
+  warpMode: number;
+  warpBend: number;
+  warpTaper: number;
+  warpSkew: number;
+  waveHeight: number;
+  waves: number;
+  /** Resize slots and tabs: from this width to that, give or take. */
+  slotFrom: number;
+  slotTo: number;
+  slotTol: number;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5 };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1 };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -92,6 +103,15 @@ export function makeMoreSettings(): MakeMoreSettings {
       tidyGap: (TIDY_GAPS as readonly number[]).includes(v.tidyGap as number) ? (v.tidyGap as number) : DEFAULTS.tidyGap,
       chamfer: v.chamfer === true,
       gapY: clamp(v.gapY ?? v.gap, -1000, 1000, DEFAULTS.gapY),
+      warpMode: Math.round(clamp(v.warpMode, 0, 3, DEFAULTS.warpMode)),
+      warpBend: clamp(v.warpBend, -350, 350, DEFAULTS.warpBend),
+      warpTaper: clamp(v.warpTaper, 1, 500, DEFAULTS.warpTaper),
+      warpSkew: clamp(v.warpSkew, -75, 75, DEFAULTS.warpSkew),
+      waveHeight: clamp(v.waveHeight, -500, 500, DEFAULTS.waveHeight),
+      waves: clamp(v.waves, 0.25, 100, DEFAULTS.waves),
+      slotFrom: clamp(v.slotFrom, 0.1, 500, DEFAULTS.slotFrom),
+      slotTo: clamp(v.slotTo, 0.1, 500, DEFAULTS.slotTo),
+      slotTol: clamp(v.slotTol, 0, 5, DEFAULTS.slotTol),
     };
   } catch {
     return DEFAULTS;

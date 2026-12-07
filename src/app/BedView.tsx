@@ -24,6 +24,9 @@ import { anchorOf, canStretch, dragScale, handlePoint, resizedItems, type Handle
 import { addedNode, handlesOf, movedHandle, movedNode, nodesOf, pieceAt, type HandleRef, type NodeRef } from "../model/nodes";
 import { rotatedItemAbout } from "../model/shapes";
 import { polygonStyle } from "./polygonStyle";
+import { twoPointItems, twoPointMove } from "../model/twoPoint";
+
+const TWO_POINT_SCALE = "juracut.twoPointScale";
 import { BedMenu } from "./BedMenu";
 import { guideNear, guidesOf, withGuideAt, withoutGuide, type GuideAxis } from "../model/guides";
 import type { Pt } from "../geometry/segments";
@@ -113,6 +116,30 @@ export function BedView() {
   /** The last measurement, shown until the next click or tool change. */
   const [measured, setMeasured] = useState<[Pt, Pt] | null>(null);
   useEffect(() => setMeasured(null), [tool]);
+  /** Turn by two points: the pivot and the point on the shapes clicked so far, where the pointer would put it, and
+   *  whether it scales too (kept for next time). */
+  const [twoPts, setTwoPts] = useState<Pt[]>([]);
+  const [twoHover, setTwoHover] = useState<Pt | null>(null);
+  const [twoScale, setTwoScaleState] = useState(() => {
+    try {
+      return localStorage.getItem(TWO_POINT_SCALE) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setTwoScale = (on: boolean) => {
+    setTwoScaleState(on);
+    try {
+      localStorage.setItem(TWO_POINT_SCALE, on ? "1" : "0");
+    } catch {
+      /* kept for this visit only */
+    }
+  };
+  useEffect(() => {
+    setTwoPts([]);
+    setTwoHover(null);
+  }, [tool, selection]);
+  const twoLines = useMemo(() => (tool === "twoPoint" ? snapLines(doc.items, [], doc.bed, doc.guides) : null), [tool, doc.items, doc.bed, doc.guides]);
   /** What a resize or turn is doing, shown by the pointer ("120 × 40 mm", "30°"). */
   const [readout, setReadout] = useState("");
   const [hoverHandle, setHoverHandle] = useState<Handle | "turn" | null>(null);
@@ -423,6 +450,19 @@ export function BedView() {
       setGestureBoth({ kind: "measure", start: p, end: p });
       return;
     }
+    if (tool === "twoPoint") {
+      if (!selection.length) {
+        s.showToast("Select the shapes to turn first, then click the pivot.", "info");
+        return;
+      }
+      const pts = [...twoPts, p];
+      if (pts.length < 3) setTwoPts(pts);
+      else {
+        s.twoPointSelected(pts[0], pts[1], pts[2], twoScale);
+        setTwoPts([]);
+      }
+      return;
+    }
     setGestureBoth({ kind: "draw", tool, start: p, end: p });
   };
 
@@ -433,6 +473,10 @@ export function BedView() {
     setPointerMm(mm);
     const g = gestureRef.current;
     if (!g) {
+      if (tool === "twoPoint" && twoLines) {
+        linesRef.current = twoLines;
+        setTwoHover(snap(mm, e.shiftKey));
+      }
       if (tool === "select") setHoverHandle(handleAt([px, py]));
       const onRuler = px < RULER !== py < RULER ? (py < RULER ? "y" : "x") : null;
       setHoverGuide(onRuler ?? (tool === "select" ? (guideNear(guidesOf(doc), mm, GUIDE_PX / viewRef.current.scale)?.axis ?? null) : null));
@@ -796,6 +840,35 @@ export function BedView() {
               </g>
             );
           })()}
+          {tool === "twoPoint" &&
+            (() => {
+              const pts = twoHover && twoPts.length < 3 ? [...twoPts, twoHover] : twoPts;
+              if (!pts.length) return null;
+              const ghost =
+                twoPts.length === 2 && twoHover
+                  ? twoPointItems(
+                      doc.items.filter((it) => selection.includes(it.id)),
+                      selection,
+                      twoPts[0],
+                      twoPts[1],
+                      twoHover,
+                      twoScale,
+                    )
+                  : null;
+              return (
+                <g className="two-point">
+                  {ghost?.items.map((it) => (
+                    <path key={it.id} d={itemPathData(it)} className="draft" fill="none" stroke="var(--accent)" strokeWidth={1.5 * px} strokeDasharray={`${4 * px} ${3 * px}`} />
+                  ))}
+                  {pts.slice(1).map((q, i) => (
+                    <line key={i} x1={pts[0][0]} y1={pts[0][1]} x2={q[0]} y2={q[1]} strokeWidth={1.5 * px} strokeDasharray={i ? `${4 * px} ${3 * px}` : undefined} />
+                  ))}
+                  {pts.map((q, i) => (
+                    <circle key={i} cx={q[0]} cy={q[1]} r={(i ? 3 : 4.5) * px} strokeWidth={1.5 * px} />
+                  ))}
+                </g>
+              );
+            })()}
           {guides.point && <circle cx={guides.point[0]} cy={guides.point[1]} r={6 * px} className="snap-point" strokeWidth={1.5 * px} />}
           {guides.y !== null && <line x1={-1e4} y1={guides.y} x2={1e4} y2={guides.y} className="snap-guide" strokeWidth={px} strokeDasharray={`${4 * px} ${3 * px}`} />}
           {gesture?.kind === "box" && (
@@ -811,6 +884,24 @@ export function BedView() {
         </g>
         <Rulers view={view} width={host.current?.clientWidth ?? 0} height={host.current?.clientHeight ?? 0} pointer={pointerMm} />
       </svg>
+      {tool === "twoPoint" && (
+        <div className="two-point-panel" role="status">
+          <strong>Turn by 2 points</strong>
+          <ol>
+            {["Click the pivot — the point that stays put", "Click a point on the selected shapes", "Click where that point should go"].map((t, i) => (
+              <li key={i} className={!selection.length ? "" : i === twoPts.length ? "now" : i < twoPts.length ? "done" : ""}>
+                {t}
+              </li>
+            ))}
+          </ol>
+          {!selection.length && <p className="two-point-note">Select the shapes to turn first.</p>}
+          <label className="check-row">
+            <input type="checkbox" checked={twoScale} onChange={(e) => setTwoScale(e.target.checked)} />
+            <span>Also scale, so the point lands exactly there</span>
+          </label>
+          <p className="two-point-note">Snaps to corners and middles · Shift: no snapping · Esc: stop</p>
+        </div>
+      )}
       <div className="bed-readout" aria-live="off">
         {pointerMm ? `${pointerMm[0].toFixed(1)}, ${pointerMm[1].toFixed(1)} mm` : ""}
         {draft && gesture?.kind === "draw" && ` · ${draftSize(gesture)}`}
@@ -819,6 +910,13 @@ export function BedView() {
           const m = gesture?.kind === "measure" ? ([gesture.start, gesture.end] as [Pt, Pt]) : measured;
           return m ? ` · ${measureText(m[0], m[1])}` : "";
         })()}
+        {tool === "twoPoint" &&
+          twoPts.length === 2 &&
+          twoHover &&
+          (() => {
+            const r = twoPointMove(twoPts[0], twoPts[1], twoHover, twoScale);
+            return r ? ` · turn ${Math.round(r.angle * 10) / 10}°${twoScale ? `, ${Math.round(r.factor * 1000) / 10}%` : ""}` : "";
+          })()}
         <span className="bed-zoom"> {Math.round(view.scale * 100) / 100 >= 1 ? `${(view.scale).toFixed(1)} px/mm` : `${(view.scale * 100).toFixed(0)}%`}</span>
       </div>
       <ScrollBars

@@ -6,7 +6,18 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.69 — Tools in plain sight (LightBurn-style)
+## v0.70 — Turn by two points, warp and bend, resize slots
+
+- **Turn by 2 points** (new tool down the left, key A): click a pivot that stays put, then a point on the selected shapes,
+  then where that point should go — the shapes turn to line up, with a dashed preview as you move. Tick "Also scale" and
+  they grow or shrink too, so the point lands exactly there. Snaps to corners and middles, so a slanted edge can be lined
+  up with another in three clicks.
+- **Warp and bend** (Modify bar › More, right-click, or Find an action): bend the selection into an arch (words round a
+  badge), make it narrower at the top, lean it, or make it wavy — with a preview, adjustable by slider.
+- **Resize slots and tabs** (same places): for cutting a design in material of another thickness — every slot, notch,
+  finger and tab of the width you give is made the new width, staying centred where it was.
+
+## v0.69 — Tools in plain sight (LightBurn-style) · commit `b345f7b`
 
 - **Drawing tools down the left of the bed**, as in LightBurn: select, rectangle, circle, oval, polygon, line, words, QR code,
   trim, measure and the new barcode.

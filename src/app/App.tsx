@@ -222,6 +222,7 @@ function useShortcuts() {
           else if (k === "x") s.setTool("trim");
           else if (k === "q") s.setTool("qr");
           else if (k === "m") s.setTool("measure");
+          else if (k === "a") s.setTool("twoPoint");
           else if (k === "t") s.setTool("text");
           else if (k === "f") s.requestFit();
         }
