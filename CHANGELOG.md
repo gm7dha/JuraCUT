@@ -25,7 +25,7 @@ The point in the history for each version is the commit shown (see https://githu
 - More keys: **Alt + arrows** nudge 0.1 mm (Shift + Alt: 0.5 mm); **Ctrl+Shift+V** pastes exactly where the shapes were
   copied from; **Ctrl+]** / **Ctrl+[** bring to front / send to back. Help lists them all.
 
-## v0.62 — A snugger window in a puzzle base
+## v0.62 — A snugger window in a puzzle base · commit `c032167`
 
 - From JuraCAD, a puzzle base's window is now cut to the puzzle with its pieces pushed together (as they settle on a stand), with 0.2 mm room each side, so no gap is left at the top.
 
