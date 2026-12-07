@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.64 — Basic shapes, a grid to snap to, words into lines, one file per process
+## v0.65 — My shapes, duplicate again, several outlines, tidier traces
+
+- **My shapes**: keep shapes you use again and again — a logo, a hanging hole, a label — under a name. Select them and
+  choose **Save to My shapes** (under their settings, in the right-click menu or in Find an action). They're at the top
+  of the Library, with a small drawing of each: click one to put it on the bed, ✕ to delete it. Kept in this browser.
+- **Duplicate again**: duplicate a shape (Ctrl+D), move the copy where you want it, then duplicate again — each new copy
+  goes the same step on. A quick way to make an evenly spaced row.
+- **Several outlines at once**: Outline has a **How many** box; each outline goes the same distance further out (or in).
+- **Remove bits smaller than…**: takes the specks and crumbs out of traced pictures and imported drawings.
+- **Arrow keys move** (Settings): choose how far the arrow keys move what's selected, from 0.1 to 10 mm (ten times as far
+  with Shift).
+
+## v0.64 — Basic shapes, a grid to snap to, words into lines, one file per process · commit `d64b166`
 
 - **Basic shapes** — a new first section in the Library: a heart, an arrow, a speech bubble, a banner, a shield, a cloud
   and a gift tag (with its hole), each at the width and height you type. Also in Find an action ("add a heart").

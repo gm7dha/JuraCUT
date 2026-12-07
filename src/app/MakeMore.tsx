@@ -13,10 +13,14 @@ import { pathFor } from "../model/textPath";
 import { DEFAULT_HATCH, LEAST_SPACING } from "../model/hatch";
 import { canTidy, DEFAULT_TIDY_GAP, TIDY_GAPS } from "../model/tidy";
 import type { Item } from "../model/types";
+import { useMyShapes } from "./myShapesState";
+import { freeMyShapeName } from "../model/myShapes";
 
 const KEY = "juracut.makeMore";
 /** How far a simplified line may stray from the old one (mm). */
 export const SIMPLIFY_TOLS = [0.02, 0.05, 0.1, 0.25, 0.5, 1] as const;
+/** Remove bits smaller than (mm). */
+export const SPECK_SIZES = [0.25, 0.5, 1, 2, 5] as const;
 
 export interface MakeMoreSettings {
   distance: number;
@@ -46,9 +50,13 @@ export interface MakeMoreSettings {
   /** Dashes: how long each dash is and the gap between (mm). */
   dash: number;
   dashGap: number;
+  /** How many outlines Add outline makes, each `distance` further on. */
+  outlineCount: number;
+  /** Remove bits smaller than this (mm). */
+  speck: number;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2 };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1 };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -75,6 +83,8 @@ export function makeMoreSettings(): MakeMoreSettings {
       simplifySmooth: v.simplifySmooth === true,
       dash: clamp(v.dash, 0.2, 500, DEFAULTS.dash),
       dashGap: clamp(v.dashGap, 0.2, 500, DEFAULTS.dashGap),
+      outlineCount: Math.round(clamp(v.outlineCount, 1, 20, DEFAULTS.outlineCount)),
+      speck: (SPECK_SIZES as readonly number[]).includes(v.speck as number) ? (v.speck as number) : DEFAULTS.speck,
       tidyGap: (TIDY_GAPS as readonly number[]).includes(v.tidyGap as number) ? (v.tidyGap as number) : DEFAULTS.tidyGap,
     };
   } catch {
@@ -185,6 +195,40 @@ function NamedCopies({ cols, gap, table }: { cols: number; gap: number; table: b
   );
 }
 
+/** Save the selection to My shapes (in the Library), under a name. */
+function SaveToMyShapes({ items }: { items: readonly Item[] }) {
+  const list = useMyShapes((m) => m.list);
+  const [name, setName] = useState("");
+  const suggested = freeMyShapeName(list, items.length === 1 ? items[0].name : "My shape");
+  const save = () => {
+    const chosen = name.trim() || suggested;
+    const replacing = list.some((m) => m.name.toLowerCase() === chosen.toLowerCase());
+    const problem = useMyShapes.getState().save(chosen, items);
+    const st = useStore.getState();
+    if (problem) st.showToast(problem, "info");
+    else {
+      st.showToast(`${replacing ? "Replaced" : "Saved"} "${chosen}" in My shapes: it's at the top of the Library.`, "success");
+      setName("");
+    }
+  };
+  return (
+    <>
+      <div className="field-label" title="Keep these shapes to use again: they're at the top of the Library, kept in this browser">
+        Save to My shapes
+      </div>
+      <div className="tidy-row">
+        <label className="field">
+          <span className="field-label small">Name</span>
+          <input type="text" value={name} placeholder={suggested} maxLength={60} aria-label="Name to save it under" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
+        </label>
+        <button type="button" className="text-button make-button" onClick={save}>
+          Save
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function MakeMore({ items }: { items: readonly Item[] }) {
   const [s, setS] = useState(makeMoreSettings);
   const set = (patch: Partial<MakeMoreSettings>) => {
@@ -209,10 +253,11 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
       </div>
       <div className="field-row">
         <Num label={s.inside ? "Distance in" : "Distance out"} value={s.distance} unit="mm" min={0.1} max={100} onChange={(distance) => set({ distance })} />
-        <button type="button" className="text-button make-button" onClick={() => st().outlineSelected(s.distance, s.fill, s.inside)} title={s.inside ? "A new cut shape inside the selection, this far in from its edges" : "A new cut shape round the selection, this far out: a border round words, or a backing to glue them to"}>
-          Add outline
-        </button>
+        <Num label="How many" value={s.outlineCount} min={1} max={20} whole onChange={(outlineCount) => set({ outlineCount })} />
       </div>
+      <button type="button" className="text-button make-button wide" onClick={() => st().outlineSelected(s.distance, s.fill, s.inside, s.outlineCount)} title={s.inside ? "A new cut shape inside the selection, this far in from its edges (several: each further in)" : "A new cut shape round the selection, this far out: a border round words, or a backing to glue them to (several: each further out)"}>
+        {s.outlineCount > 1 ? `Add ${s.outlineCount} outlines` : "Add outline"}
+      </button>
       {!s.inside && (
         <label className="check-row">
           <input type="checkbox" checked={s.fill} onChange={(e) => set({ fill: e.target.checked })} />
@@ -386,6 +431,23 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
             <input type="checkbox" checked={s.simplifySmooth} onChange={(e) => set({ simplifySmooth: e.target.checked })} />
             Smooth curves (sharp corners stay sharp)
           </label>
+          {items.some((it) => it.kind === "shape") && (
+            <div className="tidy-row">
+              <label className="field">
+                <span className="field-label small">Remove bits smaller than</span>
+                <select value={s.speck} onChange={(e) => set({ speck: Number(e.target.value) })}>
+                  {SPECK_SIZES.map((g) => (
+                    <option key={g} value={g}>
+                      {g} mm
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="text-button make-button" onClick={() => st().removeSpecksSelected(s.speck)} title="Take out specks and crumbs: closed bits smaller than this across, and lines shorter than this (traced pictures often have them)">
+                Remove
+              </button>
+            </div>
+          )}
           <div className="field-label" title="A perforated fold or tear-off line when cut, a dotted line when scored">
             Dashed line
           </div>
@@ -398,6 +460,7 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
           </button>
         </>
       )}
+      <SaveToMyShapes items={items} />
       {items.some((it) => it.kind !== "shape" && it.kind !== "picture") && (
         <button type="button" className="text-button make-button wide" onClick={() => st().convertToLinesSelected()} title="Turn words (or a rectangle, circle, QR code…) into plain lines, so you can edit the points of each letter or reshape it">
           Convert to lines

@@ -15,9 +15,9 @@ export const useGrid = create<GridSettings & { setGrid(patch: Partial<GridSettin
   ...kept(),
   setGrid(patch) {
     set(patch);
-    const { show, snap, step } = get();
+    const { show, snap, step, nudge } = get();
     try {
-      localStorage.setItem(GRID_KEY, JSON.stringify({ show, snap, step }));
+      localStorage.setItem(GRID_KEY, JSON.stringify({ show, snap, step, nudge }));
     } catch {
       // Not kept; fine.
     }

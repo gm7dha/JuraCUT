@@ -9,11 +9,14 @@ export interface GridSettings {
   snap: boolean;
   /** Spacing in mm. */
   step: number;
+  /** How far an arrow key moves the selection (mm; ten times as far with Shift). */
+  nudge: number;
 }
 
 export const GRID_KEY = "juracut.grid";
 export const GRID_STEPS = [0.5, 1, 2, 5, 10, 20, 25, 50] as const;
-export const GRID_DEFAULTS: GridSettings = { show: true, snap: false, step: 10 };
+export const NUDGE_STEPS = [0.1, 0.25, 0.5, 1, 2, 5, 10] as const;
+export const GRID_DEFAULTS: GridSettings = { show: true, snap: false, step: 10, nudge: 1 };
 
 /** Settings from what was kept (anything odd falls back to the usual). */
 export function readGrid(text: string | null | undefined): GridSettings {
@@ -23,6 +26,7 @@ export function readGrid(text: string | null | undefined): GridSettings {
       show: v.show !== false,
       snap: v.snap === true,
       step: (GRID_STEPS as readonly number[]).includes(v.step as number) ? (v.step as number) : GRID_DEFAULTS.step,
+      nudge: (NUDGE_STEPS as readonly number[]).includes(v.nudge as number) ? (v.nudge as number) : GRID_DEFAULTS.nudge,
     };
   } catch {
     return { ...GRID_DEFAULTS };

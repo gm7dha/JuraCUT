@@ -521,6 +521,16 @@
   its `itemOutlines`; MakeMore, BedMenu, palette). sheet.ts `sheetsByProcess(sheet)` (engraving with photos / scoring /
   cutting, same `size`, empty ones left out) → Export's "One file per process" buttons ("<name> — 1 engraving.svg"…).
   Tests: tests/moreTools; smoke: a heart from the palette, words converted to lines.
+- v0.65: pure `src/model/myShapes.ts` (`MyShape` {name, items at the origin — `atOrigin`}, `readMyShapes` through
+  `parseDocument`, `withMyShape` — same name (any case) replaced in place, new first, ≤ `MOST_MY_SHAPES`, ≤ `MOST_MY_SHAPES_TEXT`
+  —, `withoutMyShape`, `freeMyShapeName`) + `src/app/myShapesState.ts` (zustand, localStorage `juracut.myShapes`) → Library's
+  "My shapes" section first (`MyShapesCards`, `ShapesThumb`; found by search), MakeMore `SaveToMyShapes`, BedMenu, palette
+  ("Add <name>"); store `addSavedShapes` (copies 10 mm in). Duplicate again: store's module `lastDuplicate` {from, to} +
+  transform.ts `repeatStep` (selection = the last copies, originals still there → their box step, else 10, −10). Store
+  `outlineSelected(…, count)` (≤ 20 rings at k·distance, one shape each, grouped). lineTools `withoutSpecks(outlines, size)`
+  (closed < size², open < size) → store `removeSpecksSelected` (shapes left empty go), MakeMore `SPECK_SIZES`. grid.ts
+  `nudge` (`NUDGE_STEPS`, default 1) → App's arrow keys, Settings. Tests: tests/batch3; smoke saves words to My shapes and
+  puts them back from the Library.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

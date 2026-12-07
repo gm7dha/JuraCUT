@@ -14,6 +14,8 @@ import { openFromFile, saveToFile } from "./fileActions";
 import { makeMoreSettings } from "./MakeMore";
 import { setThemeChoice } from "./theme";
 import { useGrid } from "./gridState";
+import { useMyShapes } from "./myShapesState";
+import { freeMyShapeName } from "../model/myShapes";
 import { BASIC_SHAPES } from "../library/basicShapes";
 import { defaultValues, makeDesign } from "../library/designs";
 
@@ -90,6 +92,21 @@ export function actionsNow(): Action[] {
     { id: "repeat", label: `Step and repeat (${more.cols} × ${more.rows})`, group: "Shapes", words: "array grid copies", run: () => s().repeatSelected(more.cols, more.rows, more.gap, more.gap), disabled: none },
     { id: "repeat-round", label: `Repeat round a circle (${more.count})`, group: "Shapes", words: "circular array rotate copies", run: () => s().repeatRoundSelected(more.count, more.radius, more.turn), disabled: none },
     { id: "to-lines", label: "Convert to lines (edit letters point by point)", group: "Shapes", words: "path outline text words letters vector curves", run: () => s().convertToLinesSelected(), disabled: picked.some((it) => it.kind !== "shape" && it.kind !== "picture") ? undefined : none ?? "Already plain lines" },
+    { id: "specks", label: `Remove bits smaller than ${more.speck} mm`, group: "Shapes", words: "specks crumbs dots tidy clean trace noise", run: () => s().removeSpecksSelected(more.speck), disabled: picked.some((it) => it.kind === "shape") ? undefined : none ?? "Only free shapes (traced or imported) have bits to remove" },
+    {
+      id: "save-mine",
+      label: "Save to My shapes",
+      group: "Shapes",
+      words: "keep library favourite reuse art",
+      run: () => {
+        const list = useMyShapes.getState().list;
+        const name = freeMyShapeName(list, picked.length === 1 ? picked[0].name : "My shape");
+        const problem = useMyShapes.getState().save(name, picked);
+        s().showToast(problem ?? `Saved "${name}" in My shapes, at the top of the Library.`, problem ? "info" : "success");
+      },
+      disabled: none,
+    },
+    ...useMyShapes.getState().list.map((m): Action => ({ id: `mine-${m.name}`, label: `Add ${m.name}`, group: "My shapes", words: "saved mine library", run: () => s().addSavedShapes(m.items) })),
     ...BASIC_SHAPES.map((d): Action => ({
       id: `add-${d.id}`,
       label: `Add a ${d.name.toLowerCase()}`,

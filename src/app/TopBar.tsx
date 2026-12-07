@@ -10,7 +10,7 @@ import { browserKind, installApp, installSteps, isInstalledApp, useCanInstall } 
 import { Modal } from "./Modal";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "./theme";
 import { useGrid } from "./gridState";
-import { GRID_STEPS } from "../model/grid";
+import { GRID_STEPS, NUDGE_STEPS } from "../model/grid";
 import { versionIsNew } from "./WhatsNewDialog";
 import { detectPlatform, shortcut } from "./platform";
 import { useMaterials } from "./materialsState";
@@ -253,6 +253,16 @@ function SettingsMenu() {
             <span>Spacing</span>
             <select value={grid.step} onChange={(e) => grid.setGrid({ step: Number(e.target.value) })}>
               {GRID_STEPS.map((g) => (
+                <option key={g} value={g}>
+                  {g} mm
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Arrow keys move</span>
+            <select value={grid.nudge} onChange={(e) => grid.setGrid({ nudge: Number(e.target.value) })} title="How far the arrow keys move what's selected (ten times as far with Shift)">
+              {NUDGE_STEPS.map((g) => (
                 <option key={g} value={g}>
                   {g} mm
                 </option>

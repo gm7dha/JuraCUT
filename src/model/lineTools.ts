@@ -105,3 +105,26 @@ export function dashedOutlines(outlines: readonly Outline[], dash: number, gap: 
   }
   return out.length > MOST_DASHES ? null : out;
 }
+
+/**
+ * Tiny bits taken out (v0.65, for traced pictures and imported drawings): closed outlines enclosing less than
+ * `size`² mm² and open lines shorter than `size` mm. The count says how many went.
+ */
+export function withoutSpecks(outlines: readonly Outline[], size: number): { outlines: Outline[]; removed: number } {
+  const keep = outlines.filter((o) => {
+    const pts = pathPoints(o.segments, o.closed, 0.02);
+    if (o.closed) {
+      let a = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const q = pts[(i + 1) % pts.length];
+        a += p[0] * q[1] - q[0] * p[1];
+      }
+      return Math.abs(a / 2) >= size * size;
+    }
+    let l = 0;
+    for (let i = 1; i < pts.length; i++) l += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return l >= size;
+  });
+  return { outlines: keep, removed: outlines.length - keep.length };
+}

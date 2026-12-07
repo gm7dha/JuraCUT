@@ -17,7 +17,7 @@ describe("the grid", () => {
   it("reads kept settings carefully", () => {
     expect(readGrid(null)).toEqual(GRID_DEFAULTS);
     expect(readGrid("not json")).toEqual(GRID_DEFAULTS);
-    expect(readGrid(JSON.stringify({ show: false, snap: true, step: 5 }))).toEqual({ show: false, snap: true, step: 5 });
+    expect(readGrid(JSON.stringify({ show: false, snap: true, step: 5 }))).toEqual({ show: false, snap: true, step: 5, nudge: 1 });
     expect(readGrid(JSON.stringify({ step: 7 })).step).toBe(GRID_DEFAULTS.step);
   });
 
