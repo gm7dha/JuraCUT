@@ -2272,3 +2272,26 @@ kbd {
 .my-shape-delete:focus-visible {
   opacity: 1;
 }
+
+/* The Offset window: settings beside a preview. */
+.offset-window {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.offset-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.offset-settings input[type="range"] {
+  width: 100%;
+}
+.offset-preview {
+  width: 100%;
+  height: 280px;
+  background: var(--app-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}

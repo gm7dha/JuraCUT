@@ -80,7 +80,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Join", act: () => s().combineSelected("join"), off: !combinable },
         { label: "Cut out of the biggest", act: () => s().combineSelected("cutOut"), off: !combinable },
         { label: "Keep the overlap", act: () => s().combineSelected("overlap"), off: !combinable },
-        { label: `Add an outline ${more.distance} mm ${more.inside ? "in" : "out"}`, act: () => s().outlineSelected(more.distance, more.fill, more.inside) },
+        { label: "Offset…", act: () => s().openDialog("offset"), off: !picked.some((it) => it.kind !== "picture") },
         ...(picked.length === 2 && picked.filter((it) => it.kind === "text").length === 1 && picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture")
           ? [{ label: "Put the words along the shape", act: () => s().putTextOnPath() }]
           : []),

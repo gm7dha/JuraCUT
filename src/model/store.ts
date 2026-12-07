@@ -9,7 +9,7 @@ import { create } from "zustand";
 import { arrangeOnBed, movePaths } from "../geometry/segments";
 import { newDocument, newId } from "./document";
 import { copiesOf } from "./clipboard";
-import { combinedRings, insetRings, outlineRings, ringsShape, type CombineHow } from "./combine";
+import { combinedRings, offsetRings, ringsShape, type CombineHow } from "./combine";
 import { alongPathItems, MOST_COPIES, repeatedItems, roundItems } from "./repeat";
 import { brokenApart } from "./breakApart";
 import { hasPlace, namedCopies, type NameEntry } from "./names";
@@ -32,7 +32,7 @@ import { repeatStep } from "./transform";
 import type { Item, JuraCUTDocument, Material, Op, Outline, PictureItem, TextItem } from "./types";
 
 export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure";
-export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | null;
+export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | null;
 
 export interface Toast {
   id: number;
@@ -373,43 +373,28 @@ export const useStore = create<State>((set, get) => ({
     const doc = history.present;
     const picked = doc.items.filter((it) => selection.includes(it.id));
     if (!picked.length || !(distance > 0)) return;
-    if (count > 1) {
-      // Several outlines, each `distance` further on (as LightBurn's offset with a count): one shape each, in a group.
-      const ids = new Set(doc.items.map((it) => it.id));
-      const group = newGroupId(doc.items);
-      const made: Item[] = [];
-      for (let k = 1; k <= Math.min(20, Math.round(count)); k++) {
-        const rings = inside ? insetRings(picked, distance * k) : outlineRings(picked, distance * k, fillGaps);
-        if (!rings.length) break;
-        const id = newId(ids);
-        ids.add(id);
-        made.push({ ...ringsShape(id, `${inside ? "Inside outline" : "Outline"} ${k}`, "cut", rings), group });
-      }
-      if (!made.length) {
-        get().showToast(inside ? `Nothing is left ${distance} mm inside: the shapes are too thin for that.` : "There's nothing to go round (photos have no outline).", "info");
-        return;
-      }
-      const at = doc.items.findIndex((it) => selection.includes(it.id));
-      const items = [...doc.items];
-      items.splice(inside ? at + 1 : at, 0, ...(inside ? made : [...made].reverse()));
-      get().commit({ ...doc, items });
-      set({ selection: made.map((m) => m.id), focusItem: null });
-      if (made.length < count) get().showToast(`Made ${made.length}: there was no room inside for more.`, "info");
-      return;
-    }
-    const rings = inside ? insetRings(picked, distance) : outlineRings(picked, distance, fillGaps);
-    if (!rings.length) {
+    const sets = offsetRings(picked, distance, inside, fillGaps, count);
+    if (!sets.length) {
       get().showToast(inside ? `Nothing is left ${distance} mm inside: the shapes are too thin for that.` : "There's nothing to go round (photos have no outline).", "info");
       return;
     }
-    const id = newId(doc.items.map((it) => it.id));
-    // Behind the shapes it goes round, cut.
+    // Several: one shape each, in a group (as LightBurn's offset with a count).
+    const ids = new Set(doc.items.map((it) => it.id));
+    const group = sets.length > 1 ? newGroupId(doc.items) : undefined;
+    const made: Item[] = sets.map((rings, k) => {
+      const id = newId(ids);
+      ids.add(id);
+      const name = `${inside ? "Inside outline" : "Outline"}${sets.length > 1 ? ` ${k + 1}` : ""}`;
+      const shape = ringsShape(id, name, "cut", rings);
+      return group ? { ...shape, group } : shape;
+    });
+    // An inside outline goes on top (it's within the shape); an outside one behind.
     const at = doc.items.findIndex((it) => selection.includes(it.id));
     const items = [...doc.items];
-    // An inside outline goes on top (it's within the shape); an outside one behind.
-    items.splice(inside ? at + 1 : at, 0, ringsShape(id, inside ? "Inside outline" : "Outline", "cut", rings));
+    items.splice(inside ? at + 1 : at, 0, ...(inside ? made : [...made].reverse()));
     get().commit({ ...doc, items });
-    set({ selection: [id], focusItem: null });
+    set({ selection: made.map((m) => m.id), focusItem: null });
+    if (made.length < count) get().showToast(`Made ${made.length}: there was no room inside for more.`, "info");
   },
   repeatSelected(cols, rows, gapX, gapY) {
     const { history, selection } = get();

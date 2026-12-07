@@ -6,13 +6,24 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.67 — A puzzle base that fits snugly
+## v0.68 — An Offset window, and offsets of detailed shapes
+
+- **Offset…** (right-click, the side panel or Find an action) replaces "Add an outline 3 mm out": one window where you
+  choose **Out** or **In**, any distance (type it or slide it), how many outlines, and whether gaps are filled — with a
+  preview of the new outlines in red before anything is added.
+- **Offsets of coastlines and other detailed shapes now work.** The Arran cut-out from JuraCAD said "there's nothing to go
+  round": a coastline has bays narrower than the offset, and the old way gave up on the whole shape. Such shapes are now
+  offset another way, exact to within 0.01 mm.
+- **Kerf on detailed shapes**: with the kerf allowance on, a coastline's outline could drop out of the exported file for
+  the same reason. It's now kept, moved by half the kerf like every other outline.
+
+## v0.67 — A puzzle base that fits snugly · commit `3ee2344`
 
 - Every puzzle base now starts with the fit you found on your Arran base: the window is cut 0.7 mm inside the puzzle's outline as JuraCAD makes it, which comes out right once printed and cut. For coast-shaped windows that's 1 mm smaller all round than before; rectangles too.
 - New **Room round the puzzle** setting (−1.5 to 2 mm), kept for next time: after a test cut, make it bigger if the puzzle is tight, or smaller (more minus) if it's loose.
 - Coast-shaped windows are now cut exactly to the coast and follow it in and out of its bays; only inlets too narrow to leave a strip of frame at least 1 mm wide are filled in.
 
-## v0.66 — A Save window every time
+## v0.66 — A Save window every time · commit `9200884`
 
 - **Save asks where and what to call it**, every time, as JuraPDF does. In Chrome and Edge the computer's own Save
   window opens at the file you last saved or opened, so saving over it is one click and saving a new copy is just a new
