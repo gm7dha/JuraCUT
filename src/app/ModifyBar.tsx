@@ -25,6 +25,7 @@ export const DRAW_TOOLS: { tool: Tool; label: string; key: string; icon: IconT; 
   { tool: "text", label: "Text", key: "T", icon: Icons.Text, hint: "Click where the words start, then type them in the panel" },
   { tool: "qr", label: "QR code", key: "Q", icon: Icons.Qr, hint: "Click where the code goes, then type the web address or words in the panel" },
   { tool: "trim", label: "Trim", key: "X", icon: Icons.Trim, hint: "Click a stretch of line between two places where it crosses others: it's taken away (with nothing crossing it, the whole line goes)" },
+  { tool: "knife", label: "Knife", key: "K", icon: Icons.Knife, hint: "Drag a straight line right across shapes: each one it crosses is cut in two along it, and every piece becomes a shape of its own" },
   { tool: "twoPoint", label: "Turn by 2 points", key: "A", icon: Icons.TwoPoint, hint: "Turns what's selected (and can scale it): click a pivot that stays put, then a point on the shapes, then where that point should go. Snaps to corners and middles, so a slanted edge can be lined up with another" },
   { tool: "measure", label: "Measure", key: "M", icon: Icons.Measure, hint: "Drag between two points to see how far apart they are, across, up and at what angle. Snaps to shapes' corners and middles" },
 ];
@@ -165,6 +166,7 @@ function MoreMenu({ picked }: { picked: Item[] }) {
     { label: "Split into tiles…", hint: "For a design bigger than the bed", run: () => openModify("tiles"), off: !any },
     { label: "Wrap an outline round them", hint: "One outline round everything selected, as a rubber band would sit", run: () => s().hullSelected(), off: !any },
     { label: "Hanging holes…", hint: "Holes near the edge for a ribbon, cord or screw", run: () => openModify("holes"), off: !any },
+    { label: "Inlay…", hint: "A piece to fit into the hole they cut, a little smaller", run: () => openModify("inlay"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
     { label: "Holding tabs…", hint: "Small uncut gaps so pieces stay in the sheet", run: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
     { label: "Warp and bend…", hint: "Bend into an arch, narrow the top, lean or wave", run: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
     { label: "Resize slots and tabs…", hint: "For material of another thickness", run: () => openModify("slots"), off: !picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture") },

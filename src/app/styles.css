@@ -1617,6 +1617,10 @@ kbd {
   position: fixed;
   z-index: 60;
   min-width: 220px;
+  /* A long menu scrolls rather than running off the bottom of the window. */
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -1814,6 +1818,13 @@ kbd {
 .measure line,
 .measure circle {
   stroke: var(--accent);
+  fill: var(--panel);
+  pointer-events: none;
+}
+/* The knife's stroke while it's being drawn: red, as a cut. */
+.knife-line line,
+.knife-line circle {
+  stroke: #e5484d;
   fill: var(--panel);
   pointer-events: none;
 }

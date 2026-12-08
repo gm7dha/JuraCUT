@@ -2,10 +2,12 @@
  * More Modify-bar tools (pure): a mirrored copy beside the selection, a border round it, hanging holes, and how many
  * copies fill the bed.
  */
+import { unionOfSets } from "../geometry/boolean";
 import { copiesOf } from "./clipboard";
+import { insetRings, itemRings, ringsShape } from "./combine";
 import { boxOfItems } from "./repeat";
 import { boxCentre, itemBox, makeCircle, makeEllipse, makeRect, mirroredItem, movedItem, rotatedItem } from "./shapes";
-import type { Item } from "./types";
+import type { Item, ShapeItem } from "./types";
 
 export type Side = "right" | "left" | "above" | "below";
 export const SIDES: Side[] = ["right", "left", "above", "below"];
@@ -85,4 +87,26 @@ export function fillCounts(box: [number, number, number, number], bed: [number, 
   const across = w + gapX > 0 ? Math.floor((bed[0] - box[0] + gapX) / (w + gapX) + 1e-9) : 1;
   const up = h + gapY > 0 ? Math.floor((bed[1] - box[1] + gapY) / (h + gapY) + 1e-9) : 1;
   return [Math.max(1, across), Math.max(1, up)];
+}
+
+/**
+ * An inlay: a piece to fit into the hole the picked shapes cut, made `gap` mm smaller all round (0 = exactly the same
+ * size; the laser's kerf then gives a snug fit), as one cut shape beside the selection, `apart` mm to its right.
+ * `flip` makes it a mirror image (for a veneer glued face down). Null when nothing is left (too thin for the gap) or
+ * nothing has an area.
+ */
+export function inlayPiece(picked: readonly Item[], gap: number, flip: boolean, apart: number, id: string): ShapeItem | null {
+  const shapes = picked.filter((it) => it.kind !== "picture");
+  const rings = gap > 0 ? insetRings(shapes, gap) : unionOfSets(shapes.map(itemRings).filter((r) => r.length));
+  if (!rings.length) return null;
+  const box = boxOfItems(shapes);
+  if (!box) return null;
+  const [x0, , x1] = box;
+  const w = x1 - x0;
+  // Moved right past the selection; mirrored about its own middle when asked.
+  const moved = rings.map((r) =>
+    (flip ? [...r].reverse() : r).map(([x, y]): [number, number] => [(flip ? x0 + x1 - x : x) + w + apart, y]),
+  );
+  const name = shapes.length === 1 ? `Inlay of ${shapes[0].name}` : "Inlay";
+  return ringsShape(id, name, "cut", moved);
 }

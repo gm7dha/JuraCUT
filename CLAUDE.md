@@ -609,6 +609,17 @@
   kinds tiles (`tileBed` = the bed less `TILE_MARGIN` 5 a side) and jigsaw; More menu, BedMenu, palette. ExportDialog
   `tooBig` (off the bed and too big either way round) → "Split into tiles…" (selects them, opens the window). BedView's
   readout `.bed-selected` (count and size). Tests: tests/tilesJigsaw; smoke: a jigsaw in a disc, a 900 mm sign in tiles.
+- v0.74: pure `src/model/knife.ts` — `knifeCrosses` (the stroke meets the outline), `knifePieces(item, a, b)` (closed
+  outlines: `itemRings` ∩ each side's half-plane — a big rectangle clipped by the line through a and b — then
+  `piecesOfOutlines`, so holes stay with their piece; open outlines cut at crossings; null when not divided),
+  `knifeCut(items, a, b, freshId)` (pieces "<name> piece k" in place, base fields kept; words/QR/photos, hidden and
+  locked left). Tool "knife" (K): BedView gesture "knife" (snapped like measure, `.knife-line` red dashed; a stroke
+  under 6 px isn't a cut) → store `knifeCut` (every crossed shape, never just the selection: after one cut the pieces
+  are selected). modifyMore `inlayPiece(picked, gap, flip, apart, id)` (`insetRings` by gap, else union of
+  `itemRings`; moved past the selection's box, mirrored about its middle when `flip`; one cut shape) → store
+  `inlaySelected` → ModifyDialog "inlay" (`inlayGap`, `inlayFlip`). BedMenu: shape tools in `shapeTools`, shown only
+  after "More shape tools (n)" (`keepOpen` entries don't close it); `.bed-menu` scrolls when taller than the window.
+  Tests: tests/knifeInlay; smoke: K, a cut plate, an inlay from More.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

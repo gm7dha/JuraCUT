@@ -13,11 +13,14 @@ import { pathFor } from "../model/textPath";
 import { useMyShapes } from "./myShapesState";
 import { freeMyShapeName } from "../model/myShapes";
 
-type Entry = { label: string; hint?: string; act: () => void; off?: boolean } | "line";
+/** `keepOpen`: clicking it doesn't close the menu (it shows more of it). */
+type Entry = { label: string; hint?: string; act: () => void; off?: boolean; keepOpen?: boolean } | "line";
 
 export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<[number, number]>([x, y]);
+  // The shape tools (all on the Modify bar too) are tucked away until asked for, so the menu stays short.
+  const [moreTools, setMoreTools] = useState(false);
   const selection = useStore((s) => s.selection);
   const items = useStore((s) => s.history.present.items);
   const hasGuides = useStore((s) => !!s.history.present.guides);
@@ -34,7 +37,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
     if (!el) return;
     const r = el.getBoundingClientRect();
     setAt([Math.max(4, Math.min(x, window.innerWidth - r.width - 4)), Math.max(4, Math.min(y, window.innerHeight - r.height - 4))]);
-  }, [x, y]);
+  }, [x, y, moreTools]);
 
   useEffect(() => {
     const away = (e: Event) => {
@@ -60,6 +63,26 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
       window.removeEventListener("blur", onClose);
     };
   }, [onClose]);
+
+  const shapeTools: Entry[] = [
+        { label: "Round or cut corners…", act: () => openModify("corners"), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
+        { label: "Fill with lines…", act: () => openModify("hatch"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
+        { label: "Tidy up lines…", act: () => openModify("tidy"), off: !picked.some(canTidy) },
+        { label: "Fill with a pattern…", act: () => openModify("pattern"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
+        { label: "Jigsaw cuts…", act: () => openModify("jigsaw"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
+        { label: "Split into tiles…", act: () => openModify("tiles") },
+        { label: "Mirrored copy…", act: () => openModify("mirror") },
+        { label: "Border…", act: () => openModify("border") },
+        { label: "Hanging holes…", act: () => openModify("holes") },
+        { label: "Inlay…", act: () => openModify("inlay"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
+        { label: "Holding tabs…", act: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
+        { label: "Warp and bend…", act: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
+        { label: "Resize slots and tabs…", act: () => openModify("slots"), off: !picked.some((it) => !["text", "qr", "picture"].includes(it.kind)) },
+        { label: "Copies in a grid…", act: () => openModify("grid") },
+        { label: "Copies round a circle…", act: () => openModify("round") },
+        { label: "Wrap an outline round them", act: () => s().hullSelected() },
+  ];
+  const shown = shapeTools.filter((t) => t !== "line" && !t.off);
 
   const entries: Entry[] = any
     ? [
@@ -87,18 +110,6 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         ...(picked.length === 2 && picked.some((it) => it.kind === "picture") && picked.some((it) => it.kind !== "picture" && it.kind !== "line")
           ? [{ label: "Engrave the photo only inside the shape", act: () => s().maskPictureWithShape() }]
           : []),
-        { label: "Round or cut corners…", act: () => openModify("corners"), off: !picked.some((it) => !["text", "qr", "picture", "circle", "ellipse"].includes(it.kind)) },
-        { label: "Fill with lines…", act: () => openModify("hatch"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
-        { label: "Tidy up lines…", act: () => openModify("tidy"), off: !picked.some(canTidy) },
-        { label: "Fill with a pattern…", act: () => openModify("pattern"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
-        { label: "Jigsaw cuts…", act: () => openModify("jigsaw"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
-        { label: "Split into tiles…", act: () => openModify("tiles") },
-        { label: "Mirrored copy…", act: () => openModify("mirror") },
-        { label: "Border…", act: () => openModify("border") },
-        { label: "Hanging holes…", act: () => openModify("holes") },
-        { label: "Holding tabs…", act: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
-        { label: "Warp and bend…", act: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },
-        { label: "Resize slots and tabs…", act: () => openModify("slots"), off: !picked.some((it) => !["text", "qr", "picture"].includes(it.kind)) },
         ...(pathFor(picked) ? [{ label: "Copies along the path…", act: () => openModify("path") }] : []),
         { label: "Break apart", act: () => s().breakApartSelected(), off: !picked.some((it) => it.kind === "shape" || it.kind === "text") },
         { label: "Convert to lines", act: () => s().convertToLinesSelected(), off: !picked.some((it) => it.kind !== "shape" && it.kind !== "picture") },
@@ -110,9 +121,11 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
             s().showToast(problem ?? `Saved "${name}" in My shapes, at the top of the Library.`, problem ? "info" : "success");
           },
         },
-        { label: "Copies in a grid…", act: () => openModify("grid") },
-        { label: "Copies round a circle…", act: () => openModify("round") },
-        { label: "Wrap an outline round them", act: () => s().hullSelected() },
+        ...(shown.length
+          ? moreTools
+            ? [{ label: "Fewer shape tools", hint: "▴", keepOpen: true, act: () => setMoreTools(false) } as Entry, ...shown]
+            : [{ label: `More shape tools (${shown.length})`, hint: "▾", keepOpen: true, act: () => setMoreTools(true) } as Entry]
+          : []),
         "line",
         { label: "Bring to front", act: () => s().orderSelected("front") },
         { label: "Send to back", act: () => s().orderSelected("back") },
@@ -147,7 +160,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
             role="menuitem"
             disabled={e.off}
             onClick={() => {
-              onClose();
+              if (!e.keepOpen) onClose();
               e.act();
             }}
           >
