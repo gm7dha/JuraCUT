@@ -666,6 +666,14 @@
   wholly on the sheet's box ÷ its area, whole %) — also under Export's "Lay it out as on …". ArrangeMenu "Pack onto an
   offcut" (`offcutReady`; `.menu-choice:disabled`), BedMenu, palette; SidePanel's "It's the material's outline (not cut)"
   tick sets `sheet` on closed shapes. Tests: tests/offcutPack; smoke: two plates onto an L-shaped offcut from Arrange.
+- v0.80: pure `src/model/hingeBend.ts` — `bendZone(t, r, angle)` = (r + t/2)·θ (the neutral line), `autoRowGap`
+  (min(0.6 t, zone / MIN_ROWS), ≥ 0.5, tenths), `bendHinge(outlines, BendSpec)` (the panel ∩ a strip zone + 2·margin
+  wide centred at `at` of the way across — slid back onto the panel —, then pattern.ts' hinge on it; `problem` when
+  the zone is wider than the panel; warnings from laserSet4's `BEND_RATIO`/`MIN_ROWS`, the same rules as the
+  living-hinge box) → store `bendSelected` ("Bend in <name>", `withNewInGroup`; the toast = zone, rows, gap +
+  warnings) → ModifyDialog "bend" (`bendThickness` 0 = the design's material, `bendRadius`, `bendAngle`, `bendAt` %,
+  `bendAutoGap`, `bendMargin`; shares hingeCut/hingeBridge/hingeGap/hingeUpright with Pattern). ModifyDialog: the
+  preview + its message in `.offset-shown` (sticky). Tests: tests/hingeBend; smoke: a panel bent from More.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

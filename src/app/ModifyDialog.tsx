@@ -21,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "stencil" | "fitWords";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "stencil" | "fitWords" | "bend";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -82,6 +82,41 @@ export const MODIFY: Record<ModifyKind, ModifyDef> = {
       { kind: "number", key: "jigsawSeed", label: "Puzzle number (try another for a different one)", min: 1, max: 9999, whole: true, slider: [1, 50, 1] },
     ],
     run: (s, m) => s.jigsawSelected({ pattern: JIGSAW_PATTERNS[m.jigsawPattern] ?? "classic", pieces: m.jigsawPieces, seed: m.jigsawSeed }),
+  },
+  bend: {
+    title: "Bend a panel",
+    intro: "Cuts a living hinge into just the strip of the selected panel that has to bend — sized from the sheet's thickness, how tight the bend is and how far it goes — so stiff plywood curves round a corner. You're told how much of the panel the bend takes, and warned if it's tighter than plywood usually likes.",
+    apply: "Add the bend",
+    fields: [
+      { kind: "number", key: "bendThickness", label: "Sheet thickness (0 = the material's)", unit: "mm", min: 0, max: 50, slider: [0, 12, 0.5] },
+      { kind: "number", key: "bendRadius", label: "Inside radius of the bend", unit: "mm", min: 0, max: 1000, slider: [2, 100, 1] },
+      { kind: "number", key: "bendAngle", label: "How far it bends", unit: "°", min: 1, max: 360, slider: [15, 360, 5] },
+      { kind: "number", key: "bendAt", label: "Bend's middle, across the panel", unit: "%", min: 0, max: 100, slider: [0, 100, 1] },
+      { kind: "choice", key: "hingeUpright", label: "The bend runs", options: [
+        { value: true, label: "Up and down (it bends left–right)" },
+        { value: false, label: "Across (it bends up–down)" },
+      ] },
+      { kind: "number", key: "hingeCut", label: "Each cut", unit: "mm", min: 1, max: 500, slider: [5, 60, 1] },
+      { kind: "number", key: "hingeBridge", label: "Bridge between cuts", unit: "mm", min: 0.5, max: 100, slider: [1, 10, 0.5] },
+      { kind: "choice", key: "bendAutoGap", label: "Rows of cuts", options: [
+        { value: true, label: "Spaced for the thickness" },
+        { value: false, label: "My own spacing" },
+      ] },
+      { kind: "number", key: "hingeGap", label: "Rows apart", unit: "mm", min: 0.3, max: 50, slider: [0.5, 5, 0.1], when: (m) => !m.bendAutoGap },
+      { kind: "number", key: "bendMargin", label: "Solid along the edges", unit: "mm", min: 0, max: 100, slider: [0, 20, 0.5] },
+    ],
+    run: (s, m) =>
+      s.bendSelected({
+        thickness: m.bendThickness > 0 ? m.bendThickness : s.history.present.material.thickness,
+        radius: m.bendRadius,
+        angle: m.bendAngle,
+        at: m.bendAt / 100,
+        upright: m.hingeUpright,
+        cut: m.hingeCut,
+        bridge: m.hingeBridge,
+        gap: m.bendAutoGap ? 0 : m.hingeGap,
+        margin: m.bendMargin,
+      }),
   },
   pattern: {
     title: "Fill with a pattern",
@@ -457,8 +492,8 @@ function ModifyWindow({ kind }: { kind: ModifyKind }) {
               </label>
             ),
           )}
-          {result?.message && result.made.length > 0 && <p className="dialog-hint">{result.message}</p>}
         </div>
+        <div className="offset-shown">
         <svg className="offset-preview" viewBox={view.box} aria-label="Preview">
           <g transform="scale(1 -1)">
             {loops(doc.items.filter((it) => selection.includes(it.id) && !(result?.made ?? []).some((n) => n.id === it.id))).map((l, i) => (
@@ -469,6 +504,8 @@ function ModifyWindow({ kind }: { kind: ModifyKind }) {
             )}
           </g>
         </svg>
+        {result?.message && result.made.length > 0 && <p className="dialog-hint preview-note">{result.message}</p>}
+        </div>
       </div>
       {nothing && <p className="dialog-hint attention">{nothing}</p>}
     </Modal>
