@@ -91,6 +91,8 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Fill with lines…", act: () => openModify("hatch"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
         { label: "Tidy up lines…", act: () => openModify("tidy"), off: !picked.some(canTidy) },
         { label: "Fill with a pattern…", act: () => openModify("pattern"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
+        { label: "Jigsaw cuts…", act: () => openModify("jigsaw"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
+        { label: "Split into tiles…", act: () => openModify("tiles") },
         { label: "Mirrored copy…", act: () => openModify("mirror") },
         { label: "Border…", act: () => openModify("border") },
         { label: "Hanging holes…", act: () => openModify("holes") },

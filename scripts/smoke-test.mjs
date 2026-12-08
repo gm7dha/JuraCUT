@@ -1460,6 +1460,31 @@ try {
     expect(holesMade && holesMade[0] > 20 && holesMade[1], `round holes in the plate, grouped with it (${JSON.stringify(holesMade)})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Jigsaw cuts inside a circle, and a long sign split into bed-sized tiles, both from the More menu.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-jig", name: "Disc", op: "cut", kind: "circle", cx: 80, cy: 80, r: 50 }], { select: true }));
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Jigsaw cuts')");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Jigsaw cuts'] .primary-button")].find((x) => x.textContent === "Add the cuts");
+      return b && !b.disabled;
+    });
+    await page.click(".modal[aria-label='Jigsaw cuts'] button:has-text('Add the cuts')");
+    const jig = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.name === "Jigsaw cuts in Disc"));
+    expect(jig && jig.outlines.length >= 4, `jigsaw cuts inside the disc (${jig && jig.outlines.length})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-long", name: "Long sign", op: "cut", kind: "rect", x: 10, y: 10, w: 900, h: 100, radius: 0, angle: 0 }], { select: true }));
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Split into tiles')");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Split into tiles'] .primary-button")].find((x) => x.textContent === "Split it");
+      return b && !b.disabled;
+    });
+    await page.click(".modal[aria-label='Split into tiles'] button:has-text('Split it')");
+    const tiles = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Long sign")).map((i) => i.name));
+    expect(tiles.length === 2 && tiles[0].includes("tile 1"), `the long sign in two tiles (${tiles})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // A heart from the palette, then words turned into lines.
     await page.keyboard.press("Control+k");
     await page.fill(".palette-input", "add a heart");

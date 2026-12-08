@@ -6,7 +6,15 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.72 — Patterns, quick tips and a friendlier start
+## v0.73 — Jigsaws in any shape, tiles for big designs
+
+- **Jigsaw cuts** (More menu, right-click or Find an action): turn any closed shape into a jigsaw — a heart, a circle,
+  a traced outline. Classic or small knobs, wavy or straight, how many pieces, and a puzzle number to try another.
+- **Split into tiles** (same places): a design bigger than the bed is cut into tiles that fit, each laid a little apart
+  and grouped, to cut one at a time and fit back together. Export for laser offers it when something won't fit.
+- The bottom-right corner now shows what's selected and its size (for example "2 selected · 120.0 × 70.0 mm").
+
+## v0.72 — Patterns, quick tips and a friendlier start · commit `0bd4592`
 
 - **Pattern** (new on the Modify bar): fills a shape with holes to cut — round, honeycomb or square, in neat staggered
   rows, kept clear of the edge (speaker grilles, lanterns, lighter panels) — or with a **living hinge** so stiff sheet

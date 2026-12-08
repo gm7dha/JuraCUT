@@ -161,6 +161,8 @@ function MoreMenu({ picked }: { picked: Item[] }) {
   const words = picked.length === 2 && picked.filter((it) => it.kind === "text").length === 1 && picked.some((it) => it.kind !== "text" && it.kind !== "qr" && it.kind !== "picture");
   const photo = picked.length === 2 && picked.some((it) => it.kind === "picture") && picked.some((it) => it.kind !== "picture" && it.kind !== "line");
   const items: { label: string; hint: string; run: () => void; off: boolean }[] = [
+    { label: "Jigsaw cuts…", hint: "Turn any closed shape into a jigsaw", run: () => openModify("jigsaw"), off: !picked.some((it) => !["picture", "qr", "line"].includes(it.kind)) },
+    { label: "Split into tiles…", hint: "For a design bigger than the bed", run: () => openModify("tiles"), off: !any },
     { label: "Wrap an outline round them", hint: "One outline round everything selected, as a rubber band would sit", run: () => s().hullSelected(), off: !any },
     { label: "Hanging holes…", hint: "Holes near the edge for a ribbon, cord or screw", run: () => openModify("holes"), off: !any },
     { label: "Holding tabs…", hint: "Small uncut gaps so pieces stay in the sheet", run: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },

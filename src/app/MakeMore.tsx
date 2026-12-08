@@ -94,9 +94,18 @@ export interface MakeMoreSettings {
   hingeBridge: number;
   hingeGap: number;
   hingeUpright: boolean;
+  /** Split into tiles: the bed's size (less a margin) or these. */
+  tileBed: boolean;
+  tileW: number;
+  tileH: number;
+  tileGap: number;
+  /** Jigsaw cuts: which pattern (an index into JIGSAW_PATTERNS), pieces along the longer side, which puzzle. */
+  jigsawPattern: number;
+  jigsawPieces: number;
+  jigsawSeed: number;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false, patternKind: 0, patternSize: 5, patternGap: 2, patternMargin: 4, hingeCut: 15, hingeBridge: 3, hingeGap: 1.5, hingeUpright: true };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false, patternKind: 0, patternSize: 5, patternGap: 2, patternMargin: 4, hingeCut: 15, hingeBridge: 3, hingeGap: 1.5, hingeUpright: true, tileBed: true, tileW: 290, tileH: 290, tileGap: 10, jigsawPattern: 0, jigsawPieces: 5, jigsawSeed: 1 };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -156,6 +165,13 @@ export function makeMoreSettings(): MakeMoreSettings {
       hingeBridge: clamp(v.hingeBridge, 0.5, 100, DEFAULTS.hingeBridge),
       hingeGap: clamp(v.hingeGap, 0.3, 50, DEFAULTS.hingeGap),
       hingeUpright: v.hingeUpright !== false,
+      tileBed: v.tileBed !== false,
+      tileW: clamp(v.tileW, 10, 5000, DEFAULTS.tileW),
+      tileH: clamp(v.tileH, 10, 5000, DEFAULTS.tileH),
+      tileGap: clamp(v.tileGap, 0, 500, DEFAULTS.tileGap),
+      jigsawPattern: Math.round(clamp(v.jigsawPattern, 0, 3, DEFAULTS.jigsawPattern)),
+      jigsawPieces: Math.round(clamp(v.jigsawPieces, 2, 40, DEFAULTS.jigsawPieces)),
+      jigsawSeed: Math.round(clamp(v.jigsawSeed, 1, 9999, DEFAULTS.jigsawSeed)),
     };
   } catch {
     return DEFAULTS;

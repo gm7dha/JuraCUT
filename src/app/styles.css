@@ -2548,3 +2548,19 @@ kbd {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
+
+/* The selection's size in the corner readout. */
+.bed-selected {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Export: the offer to split a design bigger than the bed. */
+.tiles-hint {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}

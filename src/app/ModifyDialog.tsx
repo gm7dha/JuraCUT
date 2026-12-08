@@ -21,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -45,7 +45,44 @@ const warpIs = (mode: WarpMode) => (m: MakeMoreSettings) => WARP_MODES[m.warpMod
 const holesPattern = (m: MakeMoreSettings) => PATTERN_KINDS[m.patternKind] !== "hinge";
 const hingePattern = (m: MakeMoreSettings) => PATTERN_KINDS[m.patternKind] === "hinge";
 
+/** Tiles the bed's size, 5 mm in from each side so each lies well on it. */
+const TILE_MARGIN = 5;
+const JIGSAW_PATTERNS = ["classic", "small", "wavy", "straight"] as const;
+
 export const MODIFY: Record<ModifyKind, ModifyDef> = {
+  tiles: {
+    title: "Split into tiles",
+    intro: "For a design bigger than the bed: it's cut into tiles that fit, each laid a little apart and grouped, so you can cut them one at a time and fit them back together. Words become outlines.",
+    apply: "Split it",
+    fields: [
+      { kind: "check", key: "tileBed", label: "Tiles as big as the bed" },
+      { kind: "number", key: "tileW", label: "Tile width", unit: "mm", min: 10, max: 5000, when: (m) => !m.tileBed },
+      { kind: "number", key: "tileH", label: "Tile height", unit: "mm", min: 10, max: 5000, when: (m) => !m.tileBed },
+      { kind: "number", key: "tileGap", label: "Laid apart by", unit: "mm", min: 0, max: 500, slider: [0, 40, 1] },
+    ],
+    run: (s, m) => {
+      const [bw, bh] = s.history.present.bed;
+      const w = m.tileBed ? bw - 2 * TILE_MARGIN : m.tileW;
+      const h = m.tileBed ? bh - 2 * TILE_MARGIN : m.tileH;
+      s.tilesSelected(w, h, m.tileGap);
+    },
+  },
+  jigsaw: {
+    title: "Jigsaw cuts",
+    intro: "Turns any closed shape into a jigsaw: a heart, a circle, a traced outline or a photo's frame. The cuts are added inside it and grouped with it.",
+    apply: "Add the cuts",
+    fields: [
+      { kind: "choice", key: "jigsawPattern", label: "Pieces", options: [
+        { value: 0, label: "Classic knobs" },
+        { value: 1, label: "Small knobs" },
+        { value: 2, label: "Wavy" },
+        { value: 3, label: "Straight" },
+      ] },
+      { kind: "number", key: "jigsawPieces", label: "Pieces along the longer side", min: 2, max: 40, whole: true, slider: [2, 20, 1] },
+      { kind: "number", key: "jigsawSeed", label: "Puzzle number (try another for a different one)", min: 1, max: 9999, whole: true, slider: [1, 50, 1] },
+    ],
+    run: (s, m) => s.jigsawSelected({ pattern: JIGSAW_PATTERNS[m.jigsawPattern] ?? "classic", pieces: m.jigsawPieces, seed: m.jigsawSeed }),
+  },
   pattern: {
     title: "Fill with a pattern",
     intro: "The inside of each selected shape filled with a pattern to cut: rows of holes (a speaker grille, a lantern, a lighter panel) or a living hinge, so stiff sheet bends.",
