@@ -5,6 +5,9 @@
 import { describe, expect, it } from "vitest";
 import { boardSize, frameNote, NOTCH_R, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
 import { itemBox, itemOutlines } from "../src/model/shapes";
+import { CARD_DETAILS, cardDetailsFor, sameWords } from "../src/model/cardDetails";
+import { BRAND_ISLANDS, detailsCaps, LEAST_DETAILS_CAPS, usesCardLine } from "../src/model/puzzleBase";
+import { readFileSync } from "node:fs";
 import { puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
 
 const SPEC: PuzzleBaseSpec = { ...PUZZLE_BASE_DEFAULTS, width: 168.5, height: 246, name: "Scotland", details: "56°49' N  4°12' W · Highest point 1,345 m · Scale 1:2,800,000" };
@@ -78,6 +81,52 @@ describe("a base for a printed puzzle", () => {
     const nameArt = branded.find((it) => it.name.endsWith("— name"))!;
     expect(itemOutlines(nameArt).length).toBe(4);
     expect(puzzleBaseItems({ ...SPEC, engrave: false }, art, ids()).some((it) => it.op === "engrave")).toBe(false);
+  });
+
+  it("engraves the island card's own details line when the details are the card's words", () => {
+    // Every isle with artwork has a card line, and the base asks for Scotland's too.
+    for (const id of BRAND_ISLANDS) expect(cardDetailsFor(id), id).toBeTruthy();
+    expect(Object.keys(CARD_DETAILS).sort()).toEqual([...BRAND_ISLANDS].sort());
+    expect(cardDetailsFor("jura")).toBe("55.9° N  ·  5.9° W   ·   BEINN AN ÒIR 785 m");
+    expect(cardDetailsFor("nowhere")).toBeNull();
+    expect(cardDetailsFor("toString")).toBeNull();
+    expect(sameWords("55.9° N · 5.9° W · Beinn an Òir 785 m", CARD_DETAILS.jura)).toBe(true);
+    // The real artwork: the card's lettering, its capitals DETAILS_CAPS tall, centred, inside the strip.
+    const jura = JSON.parse(readFileSync("public/brand/jura.json", "utf8"));
+    const art = { logo: jura.logo, name: jura.name, info: { ...jura.info, text: CARD_DETAILS.jura } };
+    const spec = { ...SPEC, name: "Jura", details: CARD_DETAILS.jura };
+    expect(usesCardLine(spec, art)).toBe(true);
+    const items = puzzleBaseItems(spec, art, ids());
+    const details = items.find((it) => it.name === "Jura — details")!;
+    expect(details.kind).toBe("shape");
+    expect(details.op).toBe("engrave");
+    const [W] = boardSize(spec);
+    const box = itemBox(details)!;
+    expect(Math.abs((box[0] + box[2]) / 2 - W / 2)).toBeLessThan(0.01);
+    // 61.3 mm of card lettering at 1.62 mm capitals → 2.6 mm capitals on a wide base (~98 mm); made smaller to fit
+    // between the logo and the north arrow on a narrow one, never under LEAST_DETAILS_CAPS.
+    const wide = { ...spec, width: 260 };
+    expect(detailsCaps(wide, art)).toBe(2.6);
+    const wb = itemBox(puzzleBaseItems(wide, art, ids()).find((it) => it.name === "Jura — details")!)!;
+    expect(wb[2] - wb[0]).toBeGreaterThan(95);
+    expect(wb[2] - wb[0]).toBeLessThan(100);
+    const [Wn] = boardSize(spec);
+    const room = Wn - 2 * spec.margin - 2 * (6 * 1.3 + 4) - 60;
+    expect(box[2] - box[0]).toBeLessThan(room + 0.01);
+    expect(detailsCaps(spec, art)).toBeGreaterThan(LEAST_DETAILS_CAPS);
+    expect(detailsCaps(spec, art)).toBeLessThan(2.6);
+    expect(box[3]).toBeLessThan(SPEC.margin + STRIP);
+    expect(wordsFit(spec, true, art)).toEqual([]);
+    // Typed other words: those, as text in bold capitals' font.
+    const typed = puzzleBaseItems({ ...spec, details: "My own words" }, art, ids()).find((it) => it.name === "Jura — details")!;
+    expect(typed.kind === "text" && typed.text).toBe("My own words");
+  });
+
+  it("has a card line for every isle JuraCAD lists that has artwork, with the artwork in public/brand", () => {
+    for (const id of BRAND_ISLANDS) {
+      const a = JSON.parse(readFileSync(`public/brand/${id}.json`, "utf8"));
+      expect(a.info.loops.length, id).toBeGreaterThan(20);
+    }
   });
 
   it("says when the frame doesn't match the puzzle's sea", () => {

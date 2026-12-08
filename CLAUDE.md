@@ -267,6 +267,14 @@
   laser-library design (no JuraCAD twin): it belongs beside the printed puzzle and uses Coast & Contour's artwork. Its card is in
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
+  Details = the island card's line (the owner's wish): pure `src/model/cardDetails.ts` `CARD_DETAILS` (by island id — the
+  same as JuraCAD's list ids and public/brand's names; 14 isles, Scotland included in `BRAND_ISLANDS`) with the cards'
+  separators; the window starts with it whatever JuraCAD sent (`cardDetailsFor`), and while the details are those words
+  (`usesCardLine`, `sameWords`: spacing/case aside) the strip engraves the card's own `info` lettering (`BaseArt.info` +
+  its text; `placeLine`: baseline and capitals from its first figure, so accents/commas don't shift it), else the words in
+  poppins-bold; "Use the island card's line" puts them back. `detailsCaps`: DETAILS_CAPS, shrunk down to
+  `LEAST_DETAILS_CAPS` 1.8 to fit between logo and arrow (`wordsRoom`); wordsFit warns only past that. Other areas get
+  JuraCAD's line in the card's format (its baseDetails.ts: named highest summit). Tests: tests/puzzleBase; smoke (Scotland).
   Pushed together: newer JuraCADs send `pushed` {width, height, windows?} (the puzzle with its pieces' gaps closed, as on a
   stand) worked out at JuraCAD's "Base fit gap" (`PuzzleBaseInfo.baseFit`, 0.13 mm at first: the room the window needs is
   in the outline); `sizeFromSent(sent, shaped)` takes that size (and shape), else (older parcels, or a shape it couldn't

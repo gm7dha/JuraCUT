@@ -6,6 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.76 — The puzzle base's details match the island cards
+
+- The base's engraved details are now the island card's own line — the named highest summit and its height, in the card's lettering — for all 14 isles with cards, Scotland included.
+- Typed details are engraved in bold capitals like the card's; "Use the island card's line" puts the card's back.
+- A long details line shrinks a little to fit between the logo and the north arrow.
+
 ## v0.75 — Puzzle base: window cut exactly to JuraCAD's outline
 
 - "Room round the puzzle" is gone. A base sent from JuraCAD is cut exactly to the outline it sends, which JuraCAD now works out with its "Base fit gap" (0.13 mm at first). Change that in JuraCAD to make the window tighter or looser.
