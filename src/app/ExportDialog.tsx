@@ -12,6 +12,7 @@ import { withoutShared } from "../laser/shared";
 import { sendToJuraCAD } from "./juraLinkApp";
 import { makeSheet, offBed, sheetsByProcess } from "../laser/sheet";
 import { itemBox } from "../model/shapes";
+import { openModify } from "./ModifyDialog";
 import { useDocument, useSelection, useStore } from "../model/store";
 import { downloadFile, safeFileName } from "./download";
 import { Icons } from "./icons";
@@ -67,6 +68,16 @@ export function ExportDialog() {
   const imagesOf = (r: (RenderedPicture | null)[]) => sheet.pictures.flatMap((p, i) => (r[i] ? [{ box: p.box, href: r[i]!.url }] : []));
   const preview = useMemo(() => laserSvg(sheet, { preview: true, title: doc.name, images: imagesOf(small) }), [sheet, doc.name, small]);
   const outside = sheetBox ? [] : offBed(doc).filter((it) => items.includes(it));
+  // Shapes too big for the bed whichever way round: offered Split into tiles.
+  const tooBig = sheetBox
+    ? []
+    : outside.filter((it) => {
+        const b = itemBox(it);
+        if (!b) return false;
+        const [w, h] = [b[2] - b[0], b[3] - b[1]];
+        const [bw, bh] = doc.bed;
+        return (w > bw || h > bh) && (h > bw || w > bh);
+      });
   const photos = sheet.pictures.length;
   const photosReady = !photos || !!full;
   const empty = sheet.paths.length === 0 && !photos;
@@ -185,6 +196,26 @@ export function ExportDialog() {
             <p className="dialog-hint attention">
               <Icons.Warning size={16} /> {outside.length === 1 ? `"${outside[0].name}" lies` : `${outside.length} shapes lie`} outside the bed. Move {outside.length === 1 ? "it" : "them"} back on, or use Arrange.
             </p>
+          )}
+          {tooBig.length > 0 && (
+            <div className="dialog-hint tiles-hint">
+              <span>
+                {tooBig.length === 1 ? "It's" : "Some are"} bigger than the bed. Cut {tooBig.length === 1 ? "it" : "them"} in bed-sized tiles to fit back
+                together:
+              </span>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  const st = useStore.getState();
+                  st.select(tooBig.map((it) => it.id));
+                  st.openDialog(null);
+                  openModify("tiles");
+                }}
+              >
+                Split into tiles…
+              </button>
+            </div>
           )}
         </div>
       </div>

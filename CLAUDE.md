@@ -601,6 +601,14 @@
   their own; the creation and Modify bars use it instead of `title`. BedView `StartCard` on an empty bed with the Select
   tool (picking a tool hides it — the smoke test checks). Modify bar groups (`Btn.group` → `.modify-divider`); Wrap is in
   More; the bar fits 1280 px with ~60 px spare. Tests: tests/pattern; smoke: start card, a Pattern of holes.
+- v0.73: pure `src/model/tilesJigsaw.ts` — `splitIntoTiles(picked, w, h, gap, freshId, groupId)` (tiles from the
+  selection's bottom-left; closed outlines `booleanRings` ∩ the tile, open lines clipped Liang–Barsky; tile (c, r) moved
+  gap·(c, r); a group per tile unless it has one piece; pictures skipped; ≤ `MOST_TILES`) → store `tilesSelected` (the
+  originals replaced, the tiles selected); `jigsawInside(outlines, JigsawSpec)` (relief.ts `patternLines` over the shape's
+  box, clipped with `RingIndex`/`clipToRings`, 0.3 mm overrun) → store `jigsawSelected` (`withNewInGroup`). ModifyDialog
+  kinds tiles (`tileBed` = the bed less `TILE_MARGIN` 5 a side) and jigsaw; More menu, BedMenu, palette. ExportDialog
+  `tooBig` (off the bed and too big either way round) → "Split into tiles…" (selects them, opens the window). BedView's
+  readout `.bed-selected` (count and size). Tests: tests/tilesJigsaw; smoke: a jigsaw in a disc, a 900 mm sign in tiles.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

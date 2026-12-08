@@ -920,6 +920,13 @@ export function BedView() {
             const r = twoPointMove(twoPts[0], twoPts[1], twoHover, twoScale);
             return r ? ` · turn ${Math.round(r.angle * 10) / 10}°${twoScale ? `, ${Math.round(r.factor * 1000) / 10}%` : ""}` : "";
           })()}
+        {selection.length > 0 &&
+          (() => {
+            const b = selectionBox(doc.items, selection);
+            if (!b) return null;
+            const n = selection.length;
+            return <span className="bed-selected">{`${n} selected · ${(b[2] - b[0]).toFixed(1)} × ${(b[3] - b[1]).toFixed(1)} mm`}</span>;
+          })()}
         <span className="bed-zoom"> {Math.round(view.scale * 100) / 100 >= 1 ? `${(view.scale).toFixed(1)} px/mm` : `${(view.scale * 100).toFixed(0)}%`}</span>
       </div>
       <ScrollBars

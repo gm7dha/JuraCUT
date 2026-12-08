@@ -34,6 +34,7 @@ import { warpedOutlines, type WarpSettings } from "./warp";
 import { resizedSlots } from "./slots";
 import { twoPointItems } from "./twoPoint";
 import { patternFill, type PatternSpec } from "./pattern";
+import { jigsawInside, MOST_TILES, splitIntoTiles, type JigsawSpec } from "./tilesJigsaw";
 import { borderAround, hangingHoles, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
@@ -130,6 +131,10 @@ export interface State {
   addTestCard(): void;
   /** One cut outline hugging all the selected shapes, as a rubber band stretched round them would (LightBurn's rubber-band outline). */
   hullSelected(): void;
+  /** The selection cut into tiles `w` × `h` (each tile grouped, laid `gap` apart), for designs bigger than the bed. */
+  tilesSelected(w: number, h: number, gap: number): void;
+  /** Jigsaw cuts inside each selected closed shape (cut lines, grouped with it). */
+  jigsawSelected(spec: JigsawSpec): void;
   /** Each selected closed shape filled with a pattern of holes or a living hinge (cut, grouped with it). */
   patternSelected(spec: PatternSpec): void;
   /** A mirror image of the selection beside it (new shapes, selected). */
@@ -579,6 +584,58 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const r = done.result;
     get().commit({ ...doc, items: done.items });
     get().showToast(`Turned ${Math.round(r.angle * 10) / 10}°${scale ? `, ${Math.round(r.factor * 1000) / 10}% of the size` : ""}.`, "success");
+  },
+  tilesSelected(w, h, gap) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id) && !it.locked);
+    const ids = new Set(doc.items.map((it) => it.id));
+    const groups = new Set(doc.items.map((it) => it.group).filter(Boolean));
+    const freshId = () => {
+      const id = newId(ids);
+      ids.add(id);
+      return id;
+    };
+    const groupId = () => {
+      for (let k = 1; ; k++)
+        if (!groups.has(`g${k}`)) {
+          groups.add(`g${k}`);
+          return `g${k}`;
+        }
+    };
+    const r = splitIntoTiles(picked, w, h, gap, freshId, groupId);
+    if (!r) {
+      get().showToast(picked.length ? `That would make more than ${MOST_TILES} tiles: make the tiles bigger.` : "Pick the shapes to split into tiles.", "info");
+      return;
+    }
+    if (r.across * r.up === 1) {
+      get().showToast("It already fits in one tile that size: nothing to split.", "info");
+      return;
+    }
+    const gone = new Set(picked.filter((it) => it.kind !== "picture").map((it) => it.id));
+    const items = [...doc.items.filter((it) => !gone.has(it.id)), ...r.items];
+    get().commit({ ...doc, items: tidyGroups(items) });
+    set({ selection: r.items.map((it) => it.id), focusItem: null });
+    get().showToast(`Split into ${r.across * r.up} tiles (${r.across} across, ${r.up} up)${r.skipped ? `; ${r.skipped} photo${r.skipped === 1 ? "" : "s"} left as ${r.skipped === 1 ? "it was" : "they were"}` : ""}.`, "success");
+  },
+  jigsawSelected(spec) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id) && it.kind !== "picture" && it.kind !== "qr" && it.kind !== "line");
+    const ids = new Set(doc.items.map((it) => it.id));
+    const made: Item[] = [];
+    for (const it of picked) {
+      const r = jigsawInside(itemOutlines(it), spec);
+      if (!r || !r.lines.length) continue;
+      const id = newId(ids);
+      ids.add(id);
+      made.push({ id, name: `Jigsaw cuts in ${it.name}`, op: "cut", kind: "shape", outlines: r.lines });
+    }
+    if (!made.length) {
+      get().showToast("Pick a closed shape big enough for at least two pieces.", "info");
+      return;
+    }
+    get().commit({ ...doc, items: withNewInGroup(doc.items, picked, made) });
   },
   patternSelected(spec) {
     const { history, selection } = get();
