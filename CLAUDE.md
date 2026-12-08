@@ -268,7 +268,7 @@
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
   Pushed together: newer JuraCADs send `pushed` {width, height, windows?} (the puzzle with its pieces' gaps closed, as on a
-  stand) worked out at JuraCAD's "Base fit gap" (`PuzzleBaseInfo.baseFit`, 0.02 mm at first: the room the window needs is
+  stand) worked out at JuraCAD's "Base fit gap" (`PuzzleBaseInfo.baseFit`, 0.13 mm at first: the room the window needs is
   in the outline); `sizeFromSent(sent, shaped)` takes that size (and shape), else (older parcels, or a shape it couldn't
   push) the size as built. The window is cut EXACTLY to it — no "Room round the puzzle" any more (the owner's decision,
   after v0.67's −0.7 room made Jura's base too tight; `USUAL_ROOM`/`juracut.baseRoom` gone): the room is changed in JuraCAD.
