@@ -154,6 +154,8 @@ function parseItem(v: unknown, taken: Set<string>): Item | null {
         align: it.align === "centre" || it.align === "right" ? it.align : "left",
         angle: num(it.angle),
         ...(it.weld === true ? { weld: true } : {}),
+        ...(num(it.letterSpacing) ? { letterSpacing: Math.min(Math.max(num(it.letterSpacing), -50), 500) } : {}),
+        ...(num(it.lineSpacing) && num(it.lineSpacing) !== 1 ? { lineSpacing: Math.min(Math.max(num(it.lineSpacing), 0.3), 5) } : {}),
         ...(() => {
           const path = parseOutline(it.path);
           return path && path.segments.length ? { path, ...(num(it.pathAt) ? { pathAt: num(it.pathAt) } : {}), ...(it.pathFlip === true ? { pathFlip: true } : {}) } : {};

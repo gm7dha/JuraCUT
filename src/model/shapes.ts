@@ -2,7 +2,7 @@
  * Shapes as outlines, and the pure edits on them: where a shape is, moving it,
  * turning it, and whether a click lands on it. Nothing here touches React.
  */
-import { FONTS, textOutline, type AlongPath } from "../geometry/text";
+import { FONTS, textOutline, type AlongPath, type TextSpacing } from "../geometry/text";
 import { movePaths, pathPoints, pathsBox, segmentPoints, type Affine, type LaserPath, type Pt, type Segment } from "../geometry/segments";
 import type { CircleItem, EllipseItem, Item, LineItem, Outline, PictureItem, PolygonItem, QrItem, RectItem, ShapeItem, TextItem } from "./types";
 import { qrLoops } from "../geometry/qr";
@@ -80,7 +80,7 @@ export function itemOutlines(item: Item): Outline[] {
     case "line":
       return [{ closed: false, segments: [{ kind: "line", from: [item.x1, item.y1], to: [item.x2, item.y2] }] }];
     case "text": {
-      const loops = item.weld ? weldedText(item) : textOutline(FONTS[item.font], item.text, Math.max(item.size, 0.1), item.align, item.curve ?? 0, alongOf(item)).loops;
+      const loops = item.weld ? weldedText(item) : textOutline(FONTS[item.font], item.text, Math.max(item.size, 0.1), item.align, item.curve ?? 0, alongOf(item), spacingOf(item)).loops;
       const outlines = loops.map((segments): Outline => ({ segments, closed: true }));
       // Along a path, the letters are already on the bed.
       if (item.path) return outlines;
@@ -101,6 +101,11 @@ export function itemOutlines(item: Item): Outline[] {
   }
 }
 
+/** The words' own letter and line spacing, as the text maths wants it. */
+export function spacingOf(t: TextItem): TextSpacing {
+  return { letters: t.letterSpacing ?? 0, lines: t.lineSpacing ?? 1 };
+}
+
 /** The path words run along, as the text maths wants it (undefined for words on a straight line or a circle). */
 function alongOf(t: TextItem): AlongPath | undefined {
   if (!t.path) return undefined;
@@ -115,7 +120,7 @@ const weldedOnPaths = new WeakMap<Outline, Map<string, Segment[][]>>();
  * for each set of words, font, size, lining up and curve.
  */
 function weldedText(t: TextItem): Segment[][] {
-  const key = `${t.font}|${t.size}|${t.align}|${t.curve ?? 0}|${t.pathAt ?? 0}|${t.pathFlip ?? false}|${t.text}`;
+  const key = `${t.font}|${t.size}|${t.align}|${t.curve ?? 0}|${t.letterSpacing ?? 0}|${t.lineSpacing ?? 1}|${t.pathAt ?? 0}|${t.pathFlip ?? false}|${t.text}`;
   // Words on a path are kept with their path (a moved path is a new one).
   let cache = welded;
   if (t.path) {
@@ -124,7 +129,7 @@ function weldedText(t: TextItem): Segment[][] {
   }
   const kept = cache.get(key);
   if (kept) return kept;
-  const { loops, letterLoops } = textOutline(FONTS[t.font], t.text, Math.max(t.size, 0.1), t.align, t.curve ?? 0, alongOf(t));
+  const { loops, letterLoops } = textOutline(FONTS[t.font], t.text, Math.max(t.size, 0.1), t.align, t.curve ?? 0, alongOf(t), spacingOf(t));
   // Each letter's own outlines are filled even–odd; letters are then joined together.
   const sets: Pt[][][] = [];
   let k = 0;

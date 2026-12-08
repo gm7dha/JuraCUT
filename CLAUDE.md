@@ -631,6 +631,16 @@
   `inlaySelected` → ModifyDialog "inlay" (`inlayGap`, `inlayFlip`). BedMenu: shape tools in `shapeTools`, shown only
   after "More shape tools (n)" (`keepOpen` entries don't close it); `.bed-menu` scrolls when taller than the window.
   Tests: tests/knifeInlay; smoke: K, a cut plate, an inlay from More.
+- v0.77: `TextItem.letterSpacing` (mm extra between letters, may be < 0) / `lineSpacing` (× the font's line height;
+  missing = 1) → `textOutline(…, along, spacing: TextSpacing)` (7th argument: each advance + letters, line width counts
+  it, line height × lines; nothing passed = exactly as before) via shapes.ts `spacingOf` (weldedText's key has them);
+  document.ts reads them (−50…500, 0.3…5), resize scales letterSpacing; SidePanel's TextFields boxes. transform.ts
+  `similarItems(items, ids)` (kind, op, box sides either way round to 0.05, area to 1%, words, loop count; groups not
+  widened; locked/hidden/sheets out) → store `selectSimilar` (BedMenu, palette). Pure `src/model/stencilBridges.ts`
+  `stencilled(item, width, two)` (the Library stencil's `planBridges` + `stencilCuts` on any item's closed outlines →
+  a shape "<name> (stencil)", null when no middles) → store `stencilSelected` → ModifyDialog "stencil"
+  (`stencilBridge`, `stencilTwo`), More menu, BedMenu, palette. Tests: tests/textStencil; smoke: an O bridged from More,
+  letter spacing typed in the panel.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

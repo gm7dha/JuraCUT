@@ -21,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "stencil";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -146,6 +146,19 @@ export const MODIFY: Record<ModifyKind, ModifyDef> = {
       { kind: "number", key: "borderRadius", label: "Corners", unit: "mm", min: 0, max: 500, slider: [0, 30, 0.5], when: (m) => m.borderShape === 1 },
     ],
     run: (s, m) => s.borderSelected(BORDER_SHAPES[m.borderShape] ?? "rounded", m.borderMargin, m.borderRadius),
+  },
+  stencil: {
+    title: "Stencil bridges",
+    intro: "Adds thin strips across the letters so the middles of letters like O, A and B — the bits of sheet inside them — stay joined to the sheet when the letters are cut out. Works on words and on any shape with holes.",
+    apply: "Add the bridges",
+    fields: [
+      { kind: "number", key: "stencilBridge", label: "Bridge width", unit: "mm", min: 0.5, max: 20, slider: [0.5, 6, 0.1] },
+      { kind: "choice", key: "stencilTwo", label: "Bridges to each middle", options: [
+        { value: false, label: "One" },
+        { value: true, label: "Two, on opposite sides (steadier)" },
+      ] },
+    ],
+    run: (s, m) => s.stencilSelected(m.stencilBridge, m.stencilTwo),
   },
   inlay: {
     title: "Inlay",

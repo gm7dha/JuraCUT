@@ -105,9 +105,11 @@ export interface MakeMoreSettings {
   jigsawSeed: number;
   inlayGap: number;
   inlayFlip: boolean;
+  stencilBridge: number;
+  stencilTwo: boolean;
 }
 
-const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false, patternKind: 0, patternSize: 5, patternGap: 2, patternMargin: 4, hingeCut: 15, hingeBridge: 3, hingeGap: 1.5, hingeUpright: true, tileBed: true, tileW: 290, tileH: 290, tileGap: 10, jigsawPattern: 0, jigsawPieces: 5, jigsawSeed: 1, inlayGap: 0.1, inlayFlip: false };
+const DEFAULTS: MakeMoreSettings = { distance: 3, fill: true, inside: false, round: false, count: 8, radius: 40, turn: true, cols: 3, rows: 2, gap: 5, tidyGap: DEFAULT_TIDY_GAP, cornerRadius: 3, hatchSpacing: DEFAULT_HATCH.spacing, hatchAngle: DEFAULT_HATCH.angle, hatchCross: false, pathCount: 8, pathTurn: true, simplifyTol: 0.1, simplifySmooth: false, dash: 5, dashGap: 2, outlineCount: 1, speck: 1, chamfer: false, gapY: 5, warpMode: 0, warpBend: 90, warpTaper: 60, warpSkew: 15, waveHeight: 3, waves: 2, slotFrom: 3, slotTo: 4, slotTol: 0.1, mirrorSide: 0, mirrorGap: 0, borderShape: 1, borderMargin: 5, borderRadius: 5, holePlace: 0, holeSize: 4, holeFrom: 3, tabCount: 2, tabWidth: 0.6, fillBed: false, patternKind: 0, patternSize: 5, patternGap: 2, patternMargin: 4, hingeCut: 15, hingeBridge: 3, hingeGap: 1.5, hingeUpright: true, tileBed: true, tileW: 290, tileH: 290, tileGap: 10, jigsawPattern: 0, jigsawPieces: 5, jigsawSeed: 1, inlayGap: 0.1, inlayFlip: false, stencilBridge: 2, stencilTwo: false };
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 
 export function makeMoreSettings(): MakeMoreSettings {
@@ -176,6 +178,8 @@ export function makeMoreSettings(): MakeMoreSettings {
       jigsawSeed: Math.round(clamp(v.jigsawSeed, 1, 9999, DEFAULTS.jigsawSeed)),
       inlayGap: clamp(v.inlayGap, 0, 2, DEFAULTS.inlayGap),
       inlayFlip: v.inlayFlip === true,
+      stencilBridge: clamp(v.stencilBridge, 0.5, 20, DEFAULTS.stencilBridge),
+      stencilTwo: v.stencilTwo === true,
     };
   } catch {
     return DEFAULTS;
