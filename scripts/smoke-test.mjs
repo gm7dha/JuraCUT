@@ -1546,6 +1546,21 @@ try {
     expect(packed.every(Boolean), `both plates on the offcut, which is now the material (${packed})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Bend a panel from the More menu: a living hinge in just the bend's strip.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-bend", name: "Side", op: "cut", kind: "rect", x: 20, y: 20, w: 200, h: 60, radius: 0, angle: 0 }], { select: true }));
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Bend a panel')");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Bend a panel'] .primary-button")].find((x) => x.textContent === "Add the bend");
+      return b && !b.disabled;
+    });
+    const bendNote = await page.locator(".modal[aria-label='Bend a panel']").innerText();
+    expect(/takes [\d.]+ mm of the panel/.test(bendNote), "the Bend window says how much of the panel the bend takes");
+    await page.locator(".modal[aria-label='Bend a panel'] button:has-text('Add the bend')").click();
+    const bendCuts = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name === "Bend in Side").length);
+    expect(bendCuts === 1, `a bend's hinge cuts were added (${bendCuts})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // Fill with a pattern: round holes in a plate, grouped with it.
     await store(() => window.juracutStore.getState().addItems([{ id: "smoke-pat", name: "Grille", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 40, radius: 0, angle: 0 }], { select: true }));
     await page.click(".modify-bar button:has-text('Pattern')");

@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.79 — Pack pieces onto an offcut
+## v0.80 — Bend a panel
+
+- **Bend a panel** (More menu, right-click or Find an action): pick a panel and say how thick the sheet is (or use the
+  material's), the inside radius of the bend and how far it bends (90° for a box's corner). A living hinge is cut into
+  just the strip that has to bend — as wide as the curve through the middle of the sheet — with its rows spaced for
+  the thickness. The window says how much of the panel the bend takes, and warns when the bend is tighter than
+  plywood usually likes (an inside radius under 3 × the thickness) or has too few rows to curve smoothly.
+- In every Modify window, the preview and what it says now stay in sight while you scroll through the settings.
+
+## v0.79 — Pack pieces onto an offcut · commit `a6c5628`
 
 - **Pack onto an offcut** (the Arrange menu, right-click or Find an action): draw round a leftover piece of material
   (or trace a photo of it), pick it together with the pieces you want, and they're fitted onto it by their real

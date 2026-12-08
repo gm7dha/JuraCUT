@@ -39,6 +39,7 @@ import { knifeCut } from "./knife";
 import { materialUse } from "./measure";
 import { stencilled } from "./stencilBridges";
 import { wordsFittedInto } from "./fitText";
+import { bendHinge, type BendSpec } from "./hingeBend";
 import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
@@ -141,6 +142,8 @@ export interface State {
   jigsawSelected(spec: JigsawSpec): void;
   /** Each selected closed shape filled with a pattern of holes or a living hinge (cut, grouped with it). */
   patternSelected(spec: PatternSpec): void;
+  /** A living hinge sized for a bend (thickness, radius, angle) across each selected panel, grouped with it. */
+  bendSelected(spec: BendSpec): void;
   /** A mirror image of the selection beside it (new shapes, selected). */
   mirrorCopySelected(side: Side, gap: number): void;
   /** A cut border round the selection, grouped with it. */
@@ -655,6 +658,37 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
       return;
     }
     get().commit({ ...doc, items: withNewInGroup(doc.items, picked, made) });
+  },
+  bendSelected(spec) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id) && it.kind !== "picture" && it.kind !== "qr" && it.kind !== "line" && it.kind !== "text");
+    if (!picked.length) {
+      get().showToast("Pick the panel to bend — a rectangle, say.", "info");
+      return;
+    }
+    const ids = new Set(doc.items.map((it) => it.id));
+    const made: Item[] = [];
+    let said = "";
+    for (const it of picked) {
+      const r = bendHinge(itemOutlines(it), spec);
+      if (!r.cuts) {
+        said = r.problem ?? said;
+        continue;
+      }
+      if (!r.cuts.length) continue;
+      const id = newId(ids);
+      ids.add(id);
+      made.push(makeShape(id, `Bend in ${it.name}`, r.cuts));
+      if (!said) said = [`The bend takes ${Math.round(r.zone * 10) / 10} mm of the panel: ${r.rows} rows of cuts ${r.gap} mm apart.`, ...r.warnings].join(" ");
+    }
+    if (!made.length) {
+      get().showToast(said || "There's no room in that shape for a bend.", "info");
+      return;
+    }
+    get().commit({ ...doc, items: withNewInGroup(doc.items, picked, made) });
+    set({ selection: made.map((m) => m.id), focusItem: null });
+    get().showToast(said, said.includes("tight") || said.includes("Only") || said.includes("stiff") ? "info" : "success");
   },
   patternSelected(spec) {
     const { history, selection } = get();
