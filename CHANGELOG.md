@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.78 — Fit words into a shape, move stencil bridges by hand
+## v0.79 — Pack pieces onto an offcut
+
+- **Pack onto an offcut** (the Arrange menu, right-click or Find an action): draw round a leftover piece of material
+  (or trace a photo of it), pick it together with the pieces you want, and they're fitted onto it by their real
+  shapes — turned if you allow it, kept clear of its edges and of any holes in it (a knot, a part already cut out).
+  The offcut's outline becomes the material's outline (drawn dashed, never cut), and you're told how much of it the
+  pieces use. Anything that won't fit is put just beside it.
+- **"It's the material's outline (not cut)"** — a new tick in a shape's settings, to mark any outline as your material
+  by hand (or unmark it).
+- **How much material is used**: when Export lays a file out on a sheet or offcut, it now says what share of it the
+  pieces take.
+
+## v0.78 — Fit words into a shape, move stencil bridges by hand · commit `1e43c39`
 
 - **Fit words inside a shape** (More menu, right-click or Find an action): pick some words and a shape — a plaque, a
   tag, a heart — and the words are made as big as will fit inside it, in its roomiest part, as far from the edges as

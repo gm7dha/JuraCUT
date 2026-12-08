@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { itemOutlines } from "../model/shapes";
 import { useStore } from "../model/store";
 import { Icons } from "./icons";
 
@@ -44,9 +45,15 @@ export function ArrangeMenu({ disabled }: { disabled: boolean }) {
       window.removeEventListener("keydown", esc);
     };
   }, [open]);
-  const run = (how: "rows" | "pack") => {
+  // Packing onto an offcut needs the offcut's outline and something else picked.
+  const offcutReady = useStore((s) => {
+    const picked = s.history.present.items.filter((it) => s.selection.includes(it.id));
+    return picked.length >= 2 && picked.some((it) => it.kind !== "text" && it.kind !== "line" && it.kind !== "qr" && it.kind !== "picture" && itemOutlines(it).some((o) => o.closed));
+  });
+  const run = (how: "rows" | "pack" | "offcut") => {
     const s = useStore.getState();
     if (how === "rows") s.arrangeAll(gap);
+    else if (how === "offcut") s.packIntoSelected(gap, turns);
     else s.packAll(gap, turns);
     setOpen(false);
   };
@@ -72,6 +79,10 @@ export function ArrangeMenu({ disabled }: { disabled: boolean }) {
           <button type="button" className="menu-choice" onClick={() => run("pack")}>
             <strong>Pack tightly</strong>
             <span className="muted small">Fit pieces together by their real shapes — into each other's corners and big holes — to use less material.</span>
+          </button>
+          <button type="button" className="menu-choice" disabled={!offcutReady} onClick={() => run("offcut")}>
+            <strong>Pack onto an offcut</strong>
+            <span className="muted small">{offcutReady ? "Fit the picked pieces onto the biggest picked shape — a leftover piece of material you've drawn round or traced." : "Draw round a leftover piece of material (or trace a photo of it), then pick it and the pieces to fit on it."}</span>
           </button>
           <button type="button" className="menu-choice" onClick={() => run("rows")}>
             <strong>In rows</strong>

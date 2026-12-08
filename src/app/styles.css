@@ -1473,9 +1473,17 @@ kbd {
   line-height: 1.35;
 }
 
-.menu-choice:hover {
+.menu-choice:hover:not(:disabled) {
   background: var(--accent-soft);
   border-color: var(--accent-line);
+}
+
+.menu-choice:disabled {
+  cursor: default;
+}
+
+.menu-choice:disabled strong {
+  color: var(--ink-3);
 }
 
 /* Settings menu */

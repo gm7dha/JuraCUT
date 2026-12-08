@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { FILE_LAYERS, layerCounts, LASER_LAYERS } from "../geometry/segments";
-import { lengthText, pathLength } from "../model/measure";
+import { lengthText, materialUse, pathLength } from "../model/measure";
 import { colourKey, laserDxf, laserSvg } from "../laser/files";
 import { CutOrder } from "./CutOrder";
 import { withoutShared } from "../laser/shared";
@@ -155,6 +155,11 @@ export function ExportDialog() {
               Lay it out as on {onSheet.name.replace(/^.*— /, "")}
             </label>
           )}
+          {onSheet &&
+            (() => {
+              const use = materialUse(items, onSheet);
+              return use !== null && use > 0 ? <p className="small muted">The pieces use about {use}% of {onSheet.name.replace(/^.*— /, "") || "the sheet"}.</p> : null;
+            })()}
           {!onSheet && allSheets > 1 && (
             <p className="small muted">This design is laid out on {allSheets} sheets of material. For one file per sheet, click a piece on a sheet (the whole sheet is picked) and export Selected.</p>
           )}

@@ -1527,6 +1527,25 @@ try {
     expect(spacing === 2, `letter spacing typed in the panel (${spacing})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Pack two plates onto an L-shaped offcut from the Arrange menu: it becomes the material's outline.
+    await store(() => window.juracutStore.getState().addItems([
+      { id: "smoke-off", name: "Offcut", op: "cut", kind: "shape", outlines: [{ closed: true, segments: [[0, 0], [100, 0], [100, 40], [40, 40], [40, 100], [0, 100]].map((p, i, a) => ({ kind: "line", from: [p[0] + 300, p[1] + 150], to: [a[(i + 1) % a.length][0] + 300, a[(i + 1) % a.length][1] + 150] })) }] },
+      { id: "smoke-pa", name: "Plate A", op: "cut", kind: "rect", x: 20, y: 20, w: 30, h: 30, radius: 0, angle: 0 },
+      { id: "smoke-pb", name: "Plate B", op: "cut", kind: "rect", x: 60, y: 20, w: 30, h: 30, radius: 0, angle: 0 },
+    ], { select: true }));
+    await page.click(".arrange-button");
+    await page.click(".arrange-menu button:has-text('Pack onto an offcut')");
+    const packed = await store(() => {
+      const items = window.juracutStore.getState().history.present.items;
+      const inL = (x, y) => x >= 300 && x <= 400 && y >= 150 && y <= 250 && !(x > 340 && y > 190);
+      return [items.find((i) => i.id === "smoke-off").sheet === true, ...["smoke-pa", "smoke-pb"].map((id) => {
+        const r = items.find((i) => i.id === id);
+        return inL(r.x, r.y) && inL(r.x + r.w, r.y + r.h) && inL(r.x + r.w, r.y) && inL(r.x, r.y + r.h);
+      })];
+    });
+    expect(packed.every(Boolean), `both plates on the offcut, which is now the material (${packed})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // Fill with a pattern: round holes in a plate, grouped with it.
     await store(() => window.juracutStore.getState().addItems([{ id: "smoke-pat", name: "Grille", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 40, radius: 0, angle: 0 }], { select: true }));
     await page.click(".modify-bar button:has-text('Pattern')");
