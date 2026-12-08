@@ -140,6 +140,7 @@ export function scaledItem(item: Item, sx: number, sy: number, about: Pt): Item 
         y: a[1],
         size: Math.max(MIN_SIZE, item.size * sx),
         ...(item.curve ? { curve: item.curve * sx } : {}),
+        ...(item.letterSpacing ? { letterSpacing: item.letterSpacing * sx } : {}),
         ...(item.path ? { path: scaledOutlines([item.path], sx, sx, about)[0], pathAt: (item.pathAt ?? 0) * sx } : {}),
       };
     }

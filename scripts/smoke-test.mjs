@@ -1471,6 +1471,29 @@ try {
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Stencil bridges on an O from the More menu, then letter spacing typed in the panel.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-o", name: "Oh", op: "cut", kind: "text", text: "O", x: 20, y: 20, size: 30, font: "inter-bold", align: "left", angle: 0 }], { select: true }));
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Stencil bridges')");
+    const stencilWindow = page.locator(".modal[aria-label='Stencil bridges']");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Stencil bridges'] .primary-button")].find((x) => x.textContent === "Add the bridges");
+      return b && !b.disabled;
+    });
+    await stencilWindow.locator("button:has-text('Add the bridges')").click();
+    const bridged = await store(() => {
+      const it = window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-o");
+      return it.kind === "shape" ? it.outlines.filter((o) => o.closed).length : -1;
+    });
+    expect(bridged === 1, `the O's middle is held by a bridge: one outline (${bridged})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().select(["smoke-o"]));
+    await page.locator(".properties .field:has-text('Letter spacing') input").first().fill("2");
+    await page.locator(".properties .field:has-text('Letter spacing') input").first().press("Enter");
+    const spacing = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-o").letterSpacing);
+    expect(spacing === 2, `letter spacing typed in the panel (${spacing})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // Fill with a pattern: round holes in a plate, grouped with it.
     await store(() => window.juracutStore.getState().addItems([{ id: "smoke-pat", name: "Grille", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 40, radius: 0, angle: 0 }], { select: true }));
     await page.click(".modify-bar button:has-text('Pattern')");

@@ -141,6 +141,10 @@ export interface TextItem extends ItemBase {
   pathFlip?: boolean;
   /** Letters joined into one shape where they touch or overlap (script fonts), so they engrave and cut as one. */
   weld?: boolean;
+  /** Extra room between letters (mm; below 0 closes them up). Missing = the font's own. */
+  letterSpacing?: number;
+  /** Room between lines, as a multiple of the font's own (missing = 1). */
+  lineSpacing?: number;
 }
 
 /** Any outlines (brought in from an SVG or DXF, or converted from another shape), already on the bed. */

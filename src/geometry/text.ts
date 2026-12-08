@@ -177,6 +177,12 @@ function pathWalker(path: AlongPath): (s: number) => [Pt, number] {
   };
 }
 
+/** Extra room between letters (mm, may be less than 0 to close them up) and lines (a multiple of the usual). */
+export interface TextSpacing {
+  letters?: number;
+  lines?: number;
+}
+
 /** The smallest radius words may be bent round (mm). */
 export const MIN_CURVE = 1;
 
@@ -190,17 +196,19 @@ export const MIN_CURVE = 1;
  * middle (as on the bottom of a badge). Each letter is turned as a whole, so its curves stay exact; distances along
  * the baseline are kept.
  */
-export function textOutline(font: OutlineFont, text: string, capHeight: number, align: TextAlign = "left", curve = 0, along?: AlongPath): TextOutline {
+export function textOutline(font: OutlineFont, text: string, capHeight: number, align: TextAlign = "left", curve = 0, along?: AlongPath, spacing: TextSpacing = {}): TextOutline {
   const R = Math.abs(curve) < MIN_CURVE ? 0 : curve;
   const walk = along ? pathWalker(along) : null;
   const scale = capHeight / (font.capHeight || font.unitsPerEm * 0.7);
-  const lineHeight = (font.ascender - font.descender) * scale;
+  const extra = spacing.letters ?? 0;
+  const lineHeight = (font.ascender - font.descender) * scale * (spacing.lines ?? 1);
   const loops: Segment[][] = [];
   const letterLoops: number[] = [];
   const missing = new Set<string>();
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   lines.forEach((line, row) => {
-    const width = lineAdvance(font, line) * scale;
+    const count = Array.from(line).length;
+    const width = lineAdvance(font, line) * scale + extra * Math.max(0, count - 1);
     let x = align === "left" ? 0 : align === "centre" ? -width / 2 : -width;
     const y = -row * lineHeight;
     for (const ch of Array.from(line)) {
@@ -234,7 +242,7 @@ export function textOutline(font: OutlineFont, text: string, capHeight: number, 
         }
         if (loops.length > before) letterLoops.push(loops.length - before);
       }
-      x += glyph.a * scale;
+      x += glyph.a * scale + extra;
     }
   });
   return { loops, letterLoops, box: pathsBox(loops.map((segments) => ({ layer: "engrave", segments, closed: true }))), missing: [...missing] };

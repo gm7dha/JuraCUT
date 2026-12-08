@@ -28,7 +28,7 @@ import { NO_GUIDES, withGuides } from "./guides";
 import { hatchLines, type HatchOptions } from "./hatch";
 import { canTidy, tidyOutlines, tidyText, type TidyReport } from "./tidy";
 import { editable, type NodeRef } from "./nodes";
-import { flippedUpDown, invertedSelection, openShapes, sameSize, scaledSelection, sizedSelection } from "./transform";
+import { flippedUpDown, invertedSelection, similarItems, openShapes, sameSize, scaledSelection, sizedSelection } from "./transform";
 import { dashedOutlines, simplifiedOutlines, withoutSpecks } from "./lineTools";
 import { warpedOutlines, type WarpSettings } from "./warp";
 import { resizedSlots } from "./slots";
@@ -36,6 +36,7 @@ import { twoPointItems } from "./twoPoint";
 import { patternFill, type PatternSpec } from "./pattern";
 import { jigsawInside, MOST_TILES, splitIntoTiles, type JigsawSpec } from "./tilesJigsaw";
 import { knifeCut } from "./knife";
+import { stencilled } from "./stencilBridges";
 import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
@@ -144,6 +145,8 @@ export interface State {
   borderSelected(shape: BorderShape, margin: number, radius: number): void;
   /** The knife: every shape the stroke a–b crosses split along it (locked and hidden ones left alone). */
   knifeCut(a: [number, number], b: [number, number]): void;
+  /** Bridges across the selected words' or shapes' strokes so their middles stay in the sheet (a stencil). */
+  stencilSelected(width: number, two: boolean): void;
   /** A piece to fit into the hole the selection cuts, `gap` mm smaller all round, beside it. */
   inlaySelected(gap: number, flip: boolean): void;
   /** Hanging holes cut in the selection, grouped with it. */
@@ -205,6 +208,8 @@ export interface State {
   invertSelection(): void;
   /** Select every shape with a line that doesn't close up. */
   selectOpenShapes(): void;
+  /** Every shape that looks like the selected ones (same kind, op, size and area). */
+  selectSimilar(): void;
   arrangeAll(gap?: number): void;
   /** Fit pieces together by their real shapes (and into each other's holes), turning them if `turns`. */
   packAll(gap?: number, turns?: boolean): void;
@@ -699,6 +704,28 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     set({ selection: done.made, focusItem: null });
     get().showToast(`Cut ${done.cut.length === 1 ? "1 shape" : `${done.cut.length} shapes`} into ${done.made.length} pieces.`, "success");
   },
+  stencilSelected(width, two) {
+    const { history, selection } = get();
+    const doc = history.present;
+    let middles = 0;
+    let bridges = 0;
+    let unheld = 0;
+    const items = doc.items.map((it) => {
+      if (!selection.includes(it.id)) return it;
+      const r = stencilled(it, width, two);
+      middles += r.middles;
+      bridges += r.bridges;
+      unheld += r.unheld;
+      return r.item ?? it;
+    });
+    if (!middles) {
+      get().showToast("Nothing needs a bridge: no letter or shape here has a middle that would fall out.", "info");
+      return;
+    }
+    get().commit({ ...doc, items });
+    const said = `${middles} ${middles === 1 ? "middle is" : "middles are"} held by ${bridges} ${bridges === 1 ? "bridge" : "bridges"}.`;
+    get().showToast(unheld ? `${said} ${unheld} couldn't be held: try wider bridges.` : said, unheld ? "info" : "success");
+  },
   inlaySelected(gap, flip) {
     const { history, selection } = get();
     const doc = history.present;
@@ -1107,6 +1134,13 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const { history, selection } = get();
     const ids = invertedSelection(history.present.items, selection);
     set({ selection: ids.length ? ids : EMPTY });
+  },
+  selectSimilar() {
+    const { history, selection } = get();
+    if (!selection.length) return;
+    const ids = similarItems(history.present.items, selection);
+    set({ selection: ids.length ? ids : EMPTY });
+    get().showToast(ids.length > selection.length ? `${ids.length} shapes like ${selection.length === 1 ? "this one" : "these"} are selected.` : "No other shapes look like this.", "info");
   },
   selectOpenShapes() {
     const ids = openShapes(get().history.present.items);

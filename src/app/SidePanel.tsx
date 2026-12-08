@@ -456,6 +456,10 @@ function TextFields({ item, focus }: { item: Extract<Item, { kind: "text" }>; fo
         </label>
         <NumberBox label="Angle" value={item.angle} unit="°" onCommit={(angle) => change({ angle })} />
       </div>
+      <div className="field-row">
+        <NumberBox label="Letter spacing" value={item.letterSpacing ?? 0} unit="mm" min={-50} onCommit={(v) => change({ letterSpacing: Math.min(500, v) || undefined })} />
+        <NumberBox label="Line spacing" value={Math.round((item.lineSpacing ?? 1) * 100)} unit="%" min={30} onCommit={(v) => change({ lineSpacing: Math.min(500, Math.max(30, v)) / 100 === 1 ? undefined : Math.min(500, Math.max(30, v)) / 100 })} />
+      </div>
       {item.path ? (
         <>
           <div className="field-label">Along a path</div>

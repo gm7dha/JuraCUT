@@ -5,7 +5,8 @@
  */
 import { boxOf, keyPiece, piecesOf, withGroups } from "./arrange";
 import { resizedItems } from "./resize";
-import { itemOutlines, transformedItem } from "./shapes";
+import { itemArea } from "./measure";
+import { itemBox, itemOutlines, transformedItem } from "./shapes";
 import type { Affine } from "../geometry/segments";
 import type { Item } from "./types";
 
@@ -89,6 +90,40 @@ export function invertedSelection(items: readonly Item[], ids: readonly string[]
 /** Shapes with a line that doesn't close up (a cut there won't free a piece; often a drawing that needs tidying). */
 export function openShapes(items: readonly Item[]): string[] {
   return items.filter((it) => pickable(it) && it.kind !== "picture" && it.kind !== "text" && it.kind !== "qr" && itemOutlines(it).some((o) => !o.closed)).map((it) => it.id);
+}
+
+/** What makes shapes look alike: kind, laser op, size (either way round, to 0.05 mm), area (to 1%) and, for words, the words. */
+function likeness(it: Item) {
+  const b = itemBox(it);
+  const w = b ? b[2] - b[0] : 0;
+  const h = b ? b[3] - b[1] : 0;
+  return {
+    kind: it.kind,
+    op: it.op,
+    sides: [Math.min(w, h), Math.max(w, h)],
+    area: it.kind === "picture" || it.kind === "line" ? 0 : Math.abs(itemArea(it)),
+    words: it.kind === "text" || it.kind === "qr" ? it.text : "",
+    loops: it.kind === "shape" ? it.outlines.length : 0,
+  };
+}
+
+/**
+ * Every shape that looks like one of the picked ones (the same kind, laser op, size either way round and area): all the
+ * 5 mm holes, say, from one of them. Groups aren't widened — the matches are picked on their own. Locked and hidden
+ * shapes are left out.
+ */
+export function similarItems(items: readonly Item[], ids: readonly string[]): string[] {
+  const wanted = items.filter((it) => ids.includes(it.id)).map(likeness);
+  if (!wanted.length) return [];
+  const same = (a: ReturnType<typeof likeness>, b: ReturnType<typeof likeness>) =>
+    a.kind === b.kind &&
+    a.op === b.op &&
+    a.words === b.words &&
+    a.loops === b.loops &&
+    Math.abs(a.sides[0] - b.sides[0]) <= 0.05 &&
+    Math.abs(a.sides[1] - b.sides[1]) <= 0.05 &&
+    Math.abs(a.area - b.area) <= 0.01 * Math.max(a.area, b.area) + 1e-6;
+  return items.filter((it) => (pickable(it) || ids.includes(it.id)) && wanted.some((w) => same(w, likeness(it)))).map((it) => it.id);
 }
 
 /**

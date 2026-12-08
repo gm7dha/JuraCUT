@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.76 — The puzzle base's details match the island cards
+## v0.77 — Letter spacing, stencil bridges on anything, select shapes like this
+
+- **Letter spacing and line spacing** for words (in the panel, under Lines and Angle): spread letters apart for a sign,
+  or close them up; put lines further apart or nearer. Kept in your files, and scaled with the words when you resize them.
+- **Stencil bridges** (More menu, right-click or Find an action): pick any words or shapes with holes and add the thin
+  strips that keep the middles of letters like O, A and B joined to the sheet — before, only the Library's stencil
+  did this. One bridge to each middle, or two on opposite sides; you choose how wide.
+- **Select shapes like this** (right-click or Find an action): click one shape — a 5 mm hole, say — and every shape of
+  the same kind, size and laser setting is picked too, ready to change them all at once.
+
+## v0.76 — The puzzle base's details match the island cards · commit `ac8c9d3`
 
 - The base's engraved details are now the island card's own line — the named highest summit and its height, in the card's lettering — for all 14 isles with cards, Scotland included.
 - Typed details are engraved in bold capitals like the card's; "Use the island card's line" puts the card's back.
