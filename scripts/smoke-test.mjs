@@ -1443,6 +1443,29 @@ try {
     expect(tabbed === 3, `three holding tabs (${tabbed})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // The knife: a line dragged across a plate cuts it in two; then an inlay for one half from the More menu.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-knife", name: "Plate", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 30, radius: 0, angle: 0 }], { select: false }));
+    await store(() => window.juracutStore.getState().requestFit());
+    await page.waitForTimeout(200);
+    await page.keyboard.press("k");
+    expect(await store(() => window.juracutStore.getState().tool === "knife"), "K picks the knife");
+    await drag([40, 10], [40, 60]);
+    const halves = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Plate piece")).length);
+    expect(halves === 2, `the knife cut the plate in two (${halves})`);
+    await page.keyboard.press("v");
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Inlay')");
+    const inlayWindow = page.locator(".modal[aria-label='Inlay']");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Inlay'] .primary-button")].find((x) => x.textContent === "Make the inlay");
+      return b && !b.disabled;
+    });
+    await inlayWindow.locator("button:has-text('Make the inlay')").click();
+    const inlays = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name === "Inlay").length);
+    expect(inlays === 1, `an inlay beside the two pieces (${inlays})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // Fill with a pattern: round holes in a plate, grouped with it.
     await store(() => window.juracutStore.getState().addItems([{ id: "smoke-pat", name: "Grille", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 40, radius: 0, angle: 0 }], { select: true }));
     await page.click(".modify-bar button:has-text('Pattern')");

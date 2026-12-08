@@ -35,11 +35,12 @@ import { resizedSlots } from "./slots";
 import { twoPointItems } from "./twoPoint";
 import { patternFill, type PatternSpec } from "./pattern";
 import { jigsawInside, MOST_TILES, splitIntoTiles, type JigsawSpec } from "./tilesJigsaw";
-import { borderAround, hangingHoles, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
+import { knifeCut } from "./knife";
+import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
 
-export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure" | "twoPoint";
+export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure" | "twoPoint" | "knife";
 export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | "barcode" | null;
 
 export interface Toast {
@@ -141,6 +142,10 @@ export interface State {
   mirrorCopySelected(side: Side, gap: number): void;
   /** A cut border round the selection, grouped with it. */
   borderSelected(shape: BorderShape, margin: number, radius: number): void;
+  /** The knife: every shape the stroke a–b crosses split along it (locked and hidden ones left alone). */
+  knifeCut(a: [number, number], b: [number, number]): void;
+  /** A piece to fit into the hole the selection cuts, `gap` mm smaller all round, beside it. */
+  inlaySelected(gap: number, flip: boolean): void;
   /** Hanging holes cut in the selection, grouped with it. */
   holesSelected(place: HolePlace, diameter: number, from: number): void;
   /** Holding tabs on every selected cut outline (0 = none). */
@@ -676,6 +681,35 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const border = borderAround(picked, shape, margin, radius, newId(doc.items.map((it) => it.id)));
     if (!border) return;
     get().commit({ ...doc, items: withNewInGroup(doc.items, picked, [border]) });
+  },
+  knifeCut(a, b) {
+    const doc = get().history.present;
+    const ids = new Set(doc.items.map((it) => it.id));
+    const fresh = () => {
+      const id = newId(ids);
+      ids.add(id);
+      return id;
+    };
+    const done = knifeCut(doc.items, a, b, fresh);
+    if (!done.cut.length) {
+      get().showToast("Draw the line right across a shape to cut it in two (words, QR codes and photos aren't cut).", "info");
+      return;
+    }
+    get().commit({ ...doc, items: tidyGroups(done.items) });
+    set({ selection: done.made, focusItem: null });
+    get().showToast(`Cut ${done.cut.length === 1 ? "1 shape" : `${done.cut.length} shapes`} into ${done.made.length} pieces.`, "success");
+  },
+  inlaySelected(gap, flip) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const piece = inlayPiece(picked, gap, flip, 10, newId(doc.items.map((it) => it.id)));
+    if (!piece) {
+      get().showToast(picked.some((it) => it.kind !== "picture") ? `Nothing is left ${gap} mm smaller: the shapes are too thin for that gap.` : "Pick a shape with an area to make an inlay for.", "info");
+      return;
+    }
+    get().commit({ ...doc, items: [...doc.items, piece] });
+    set({ selection: [piece.id], focusItem: null });
   },
   holesSelected(place, diameter, from) {
     const { history, selection } = get();

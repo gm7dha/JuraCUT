@@ -21,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -146,6 +146,19 @@ export const MODIFY: Record<ModifyKind, ModifyDef> = {
       { kind: "number", key: "borderRadius", label: "Corners", unit: "mm", min: 0, max: 500, slider: [0, 30, 0.5], when: (m) => m.borderShape === 1 },
     ],
     run: (s, m) => s.borderSelected(BORDER_SHAPES[m.borderShape] ?? "rounded", m.borderMargin, m.borderRadius),
+  },
+  inlay: {
+    title: "Inlay",
+    intro: "A piece to fit into the hole the selected shapes cut — cut it from a different wood or acrylic and press it in. It's made a little smaller all round so it goes in; the laser's own cut width already takes some off, so try a test piece first.",
+    apply: "Make the inlay",
+    fields: [
+      { kind: "number", key: "inlayGap", label: "Smaller all round by", unit: "mm", min: 0, max: 2, slider: [0, 0.5, 0.01] },
+      { kind: "choice", key: "inlayFlip", label: "Which way round", options: [
+        { value: false, label: "As it is" },
+        { value: true, label: "Mirrored (glued face down)" },
+      ] },
+    ],
+    run: (s, m) => s.inlaySelected(m.inlayGap, m.inlayFlip),
   },
   holes: {
     title: "Hanging holes",

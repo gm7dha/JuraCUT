@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.73 — Jigsaws in any shape, tiles for big designs
+## v0.74 — A knife, inlays and a shorter right-click menu
+
+- **Knife** (K, on the tools down the left): drag a straight line right across shapes and each one it crosses is cut
+  in two along it — every piece becomes a shape of its own, holes kept with their piece. Open lines are cut where they
+  cross it. Words, QR codes, photos and locked shapes are left alone. When the pieces are cut out, the line they
+  share is cut only once.
+- **Inlay** (More menu, right-click or Find an action): makes a piece to fit into the hole the selected shapes cut, a
+  little smaller all round (you choose by how much, 0.1 mm to start), placed beside them. It can be mirrored, for a
+  veneer glued face down.
+- The right-click menu is shorter: the shape tools that are also on the Modify bar are tucked under "More shape
+  tools", one click away. A menu taller than the window now scrolls instead of running off the bottom.
+
+## v0.73 — Jigsaws in any shape, tiles for big designs · commit `b3154cf`
 
 - **Jigsaw cuts** (More menu, right-click or Find an action): turn any closed shape into a jigsaw — a heart, a circle,
   a traced outline. Classic or small knobs, wavy or straight, how many pieces, and a puzzle number to try another.

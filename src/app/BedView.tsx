@@ -67,6 +67,7 @@ type Gesture =
   | { kind: "turn"; centre: Pt; from: number; ids: string[] }
   | { kind: "node"; node: NodeRef }
   | { kind: "measure"; start: Pt; end: Pt }
+  | { kind: "knife"; start: Pt; end: Pt }
   | { kind: "handle"; handle: HandleRef }
   | { kind: "move"; start: Pt; moved: boolean; box: [number, number, number, number] | null }
   | { kind: "box"; start: Pt; end: Pt }
@@ -452,6 +453,10 @@ export function BedView() {
       setGestureBoth({ kind: "measure", start: p, end: p });
       return;
     }
+    if (tool === "knife") {
+      setGestureBoth({ kind: "knife", start: p, end: p });
+      return;
+    }
     if (tool === "twoPoint") {
       if (!selection.length) {
         s.showToast("Select the shapes to turn first, then click the pivot.", "info");
@@ -580,6 +585,7 @@ export function BedView() {
         setGestureBoth({ ...g, end: snap(mm, e.shiftKey) });
         break;
       case "measure":
+      case "knife":
         setGestureBoth({ ...g, end: snap(mm, e.shiftKey) });
         break;
     }
@@ -612,6 +618,10 @@ export function BedView() {
       case "measure":
         // It stays on show until the next click.
         setMeasured([g.start, g.end]);
+        break;
+      case "knife":
+        // A click (or a tiny drag) isn't a cut.
+        if (Math.hypot(g.end[0] - g.start[0], g.end[1] - g.start[1]) * viewRef.current.scale > 6) s.knifeCut(g.start, g.end);
         break;
       case "move":
       case "resize":
@@ -842,6 +852,12 @@ export function BedView() {
               </g>
             );
           })()}
+          {gesture?.kind === "knife" && (
+            <g className="knife-line">
+              <line x1={gesture.start[0]} y1={gesture.start[1]} x2={gesture.end[0]} y2={gesture.end[1]} strokeWidth={1.5 * px} strokeDasharray={`${5 * px} ${3 * px}`} />
+              <circle cx={gesture.start[0]} cy={gesture.start[1]} r={3 * px} strokeWidth={1.5 * px} />
+            </g>
+          )}
           {tool === "twoPoint" &&
             (() => {
               const pts = twoHover && twoPts.length < 3 ? [...twoPts, twoHover] : twoPts;

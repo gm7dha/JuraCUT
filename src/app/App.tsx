@@ -222,6 +222,7 @@ function useShortcuts() {
           else if (k === "p") s.setTool("polygon");
           else if (k === "e") s.setTool("ellipse");
           else if (k === "x") s.setTool("trim");
+          else if (k === "k") s.setTool("knife");
           else if (k === "q") s.setTool("qr");
           else if (k === "m") s.setTool("measure");
           else if (k === "a") s.setTool("twoPoint");

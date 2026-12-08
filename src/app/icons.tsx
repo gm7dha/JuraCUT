@@ -229,6 +229,12 @@ export const Icons = {
       <path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2" />
     </Svg>
   ),
+  Knife: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 20 15.5 8.5l3 3L8 20H4Z" />
+      <path d="m15.5 8.5 3-3a2.1 2.1 0 0 1 3 3l-3 3" />
+    </Svg>
+  ),
   Trim: (p: IconProps) => (
     <Svg {...p}>
       <circle cx="6" cy="6" r="3" />
