@@ -20,7 +20,7 @@ import type { Item, Outline } from "./types";
 export interface PuzzleBaseSpec {
   /**
    * The puzzle's size (mm): the window is cut exactly this size. From JuraCAD, the puzzle pushed together as if printed with
-   * its "base fit gap" (0.02 mm at first) — the room the window needs is in that, so there's no room to set here.
+   * its "base fit gap" (0.13 mm at first) — the room the window needs is in that, so there's no room to set here.
    */
   width: number;
   height: number;
