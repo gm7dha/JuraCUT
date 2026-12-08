@@ -641,6 +641,21 @@
   a shape "<name> (stencil)", null when no middles) → store `stencilSelected` → ModifyDialog "stencil"
   (`stencilBridge`, `stencilTwo`), More menu, BedMenu, palette. Tests: tests/textStencil; smoke: an O bridged from More,
   letter spacing typed in the panel.
+- v0.78: pure `src/model/fitText.ts` `wordsFittedInto(words, shape, margin)` (the shape's closed outlines flattened;
+  centres tried = its box middle and the grid point furthest from its edges; per centre a binary search on the scale of
+  the words' box — `boxFits`: samples along its sides inside (pattern.ts' now-exported `inside`) and ≥ margin from every
+  edge (`edgeDistance`), no outline point within it — then `scaledItem` about the anchor + moved to the centre) → store
+  `fitWordsSelected` (every picked words item into the biggest picked shape) → ModifyDialog "fitWords" (`fitMargin`),
+  More, BedMenu, palette. Movable bridges: `ShapeItem.stencil` (`StencilRecord` {from, bridges: `StencilBridge` {box, dir},
+  sig}; document.ts `parseStencil`, anything odd = dropped); `stencilSig` fingerprints the outlines (count, pieces, size,
+  offset from `from`) so any change but a move (movedItem shifts from + bridges) makes `liveStencil` null — no handles,
+  a plain shape. stencilBridges.ts: `stencilOutlines(from, bridges)` (stencilCuts only reads box/dir), `bridgeAt`,
+  `bridgeMoved`, `bridgeRemoved`, `looseMiddles` (each bridge's two ends looked up with `stencilAt`; middles held through
+  bridges to the sheet or held middles); `stencilled` starts again from `from` on a live stencil. BedView: `bridgeItem`
+  (one picked live stencil, not editing points) → `.bridge-handles` rects; a Select press within `BRIDGE_PX` before guides
+  and shapes → gesture "bridge" (0.1 mm steps, Shift free, one undo step; a toast when middles come loose); double-click
+  = bridgeRemoved; grab cursor (`overBridge`). Tests: tests/fitBridges; smoke: an O's bridge dragged and double-clicked
+  away, words fitted into a plaque from More.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

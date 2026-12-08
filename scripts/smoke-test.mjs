@@ -1487,6 +1487,39 @@ try {
     });
     expect(bridged === 1, `the O's middle is held by a bridge: one outline (${bridged})`);
     await store(() => window.juracutStore.getState().undo());
+    // Bridges, again: then drag the bridge along the letter (it's re-cut) and double-click it away.
+    await store(() => window.juracutStore.getState().select(["smoke-o"]));
+    await store(() => window.juracutStore.getState().stencilSelected(2, false));
+    await store(() => window.juracutStore.getState().requestFit("selection"));
+    await page.waitForTimeout(300);
+    const bridgeBox = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-o").stencil.bridges[0]);
+    const bm = [(bridgeBox.box[0] + bridgeBox.box[2]) / 2, (bridgeBox.box[1] + bridgeBox.box[3]) / 2];
+    const along = bridgeBox.dir === "up" || bridgeBox.dir === "down" ? [3, 0] : [0, 3];
+    expect((await page.locator(".bridge-handles rect").count()) === 1, "the stencil's bridge shows as a handle");
+    await drag(bm, [bm[0] + along[0], bm[1] + along[1]]);
+    const slid = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-o").stencil.bridges[0].box);
+    expect(Math.abs(slid[0] - bridgeBox.box[0] - along[0]) < 0.2 && Math.abs(slid[1] - bridgeBox.box[1] - along[1]) < 0.2, `the bridge was dragged ${along} mm (${slid} from ${bridgeBox.box})`);
+    const bm2 = await bedPoint([bm[0] + along[0], bm[1] + along[1]]);
+    await page.mouse.dblclick(bm2[0], bm2[1]);
+    const left = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-o").stencil.bridges.length);
+    expect(left === 0, `a double-click takes the bridge away (${left} left)`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
+    // Fit words into a plaque from the More menu.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-plaque", name: "Plaque", op: "cut", kind: "rect", x: 300, y: 20, w: 120, h: 50, radius: 5, angle: 0 }], { select: false }));
+    await store(() => window.juracutStore.getState().select(["smoke-o", "smoke-plaque"]));
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Fit words inside')");
+    await page.waitForFunction(() => {
+      const b = [...document.querySelectorAll(".modal[aria-label='Fit words inside a shape'] .primary-button")].find((x) => x.textContent === "Fit them");
+      return b && !b.disabled;
+    });
+    await page.locator(".modal[aria-label='Fit words inside a shape'] button:has-text('Fit them')").click();
+    const fitted = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-o"));
+    expect(fitted.x > 300 && fitted.size > 30, `the words moved into the plaque and grew (${fitted.x}, ${fitted.size})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().select(["smoke-o"]));
     await page.locator(".properties .field:has-text('Letter spacing') input").first().fill("2");
     await page.locator(".properties .field:has-text('Letter spacing') input").first().press("Enter");

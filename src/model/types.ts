@@ -151,6 +151,25 @@ export interface TextItem extends ItemBase {
 export interface ShapeItem extends ItemBase {
   kind: "shape";
   outlines: Outline[];
+  /** A stencil made by Stencil bridges: what it was made from and where its bridges are, so they can be moved. */
+  stencil?: StencilRecord;
+}
+
+/** A bridge of a stencil: an upright strip [x0, y0, x1, y1] (mm), running up/down or left/right. */
+export interface StencilBridge {
+  box: [number, number, number, number];
+  dir: "up" | "down" | "left" | "right";
+}
+
+/**
+ * The outlines a stencil was cut from and its bridges. `sig` fingerprints the stencil's own outlines (how many, their
+ * size and where they sit from `from`), so a shape changed any other way (turned, offset, its points edited) is seen
+ * no longer to match and is treated as a plain shape.
+ */
+export interface StencilRecord {
+  from: Outline[];
+  bridges: StencilBridge[];
+  sig: string;
 }
 
 /**

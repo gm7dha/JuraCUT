@@ -21,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "stencil";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "stencil" | "fitWords";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -147,9 +147,16 @@ export const MODIFY: Record<ModifyKind, ModifyDef> = {
     ],
     run: (s, m) => s.borderSelected(BORDER_SHAPES[m.borderShape] ?? "rounded", m.borderMargin, m.borderRadius),
   },
+  fitWords: {
+    title: "Fit words inside a shape",
+    intro: "Makes the selected words as big as will fit inside the selected shape — a plaque, a tag, a heart — and puts them in its roomiest part, clear of its edges and holes.",
+    apply: "Fit them",
+    fields: [{ kind: "number", key: "fitMargin", label: "Clear of the edges by", unit: "mm", min: 0, max: 100, slider: [0, 30, 0.5] }],
+    run: (s, m) => s.fitWordsSelected(m.fitMargin),
+  },
   stencil: {
     title: "Stencil bridges",
-    intro: "Adds thin strips across the letters so the middles of letters like O, A and B — the bits of sheet inside them — stay joined to the sheet when the letters are cut out. Works on words and on any shape with holes.",
+    intro: "Adds thin strips across the letters so the middles of letters like O, A and B — the bits of sheet inside them — stay joined to the sheet when the letters are cut out. Works on words and on any shape with holes. Afterwards, with the stencil picked, drag a bridge to move it, or double-click it to take it away.",
     apply: "Add the bridges",
     fields: [
       { kind: "number", key: "stencilBridge", label: "Bridge width", unit: "mm", min: 0.5, max: 20, slider: [0.5, 6, 0.1] },

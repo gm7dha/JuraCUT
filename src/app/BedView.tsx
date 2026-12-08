@@ -7,6 +7,7 @@
  * scales, so paths are written in millimetres as they are (files.ts
  * `svgPathData(path, null)`).
  */
+import { bridgeAt, bridgeMoved, bridgeRemoved, liveStencil, looseMiddles } from "../model/stencilBridges";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 
 import { svgPathData } from "../laser/files";
@@ -45,6 +46,8 @@ interface View {
 
 /** How far from an outline a click still counts, in screen pixels. */
 const REACH_PX = 6;
+/** How near (screen px) a press must be to grab a stencil bridge. */
+const BRIDGE_PX = 4;
 /** How close (screen pixels) a point or edge must come to another shape's edge to snap to it. */
 const SNAP_PX = 8;
 /** The rulers' width in pixels. */
@@ -68,6 +71,7 @@ type Gesture =
   | { kind: "node"; node: NodeRef }
   | { kind: "measure"; start: Pt; end: Pt }
   | { kind: "knife"; start: Pt; end: Pt }
+  | { kind: "bridge"; id: string; k: number; start: Pt; moved: boolean }
   | { kind: "handle"; handle: HandleRef }
   | { kind: "move"; start: Pt; moved: boolean; box: [number, number, number, number] | null }
   | { kind: "box"; start: Pt; end: Pt }
@@ -92,6 +96,13 @@ export function BedView() {
     // Only while it's made of straight lines and curves the point tools know (Undo or Round corners may change that).
     return it && it.kind === "shape" && it.outlines.every((o) => o.segments.every((s) => s.kind === "line" || s.kind === "bezier")) ? it : null;
   })();
+  // A stencil picked on its own: its bridges can be dragged (and double-clicked away).
+  const bridgeItem = (() => {
+    if (selection.length !== 1 || editing) return null;
+    const it = doc.items.find((i) => i.id === selection[0]);
+    return it && !it.locked && liveStencil(it) ? it : null;
+  })();
+  const [overBridge, setOverBridge] = useState(false);
   const fitRequest = useStore((s) => s.fitRequest);
   const theme = useStore((s) => s.theme);
   const host = useRef<HTMLDivElement>(null);
@@ -388,6 +399,15 @@ export function BedView() {
         } else setGestureBoth({ kind: "resize", handle: h, box, ids, stretch: canStretch(doc.items.filter((it) => ids.includes(it.id))) });
         return;
       }
+      // A bridge of a picked stencil: drag it somewhere else.
+      if (bridgeItem) {
+        const k = bridgeAt(bridgeItem, mm, BRIDGE_PX / viewRef.current.scale);
+        if (k >= 0) {
+          s.dragStart();
+          setGestureBoth({ kind: "bridge", id: bridgeItem.id, k, start: mm, moved: false });
+          return;
+        }
+      }
       // A guide line: picked up to move it (or drop it back on a ruler to remove it).
       const onGuide = guideNear(guidesOf(doc), mm, GUIDE_PX / viewRef.current.scale);
       if (onGuide) {
@@ -485,6 +505,7 @@ export function BedView() {
         setTwoHover(snap(mm, e.shiftKey));
       }
       if (tool === "select") setHoverHandle(handleAt([px, py]));
+      setOverBridge(!!bridgeItem && tool === "select" && bridgeAt(bridgeItem, mm, BRIDGE_PX / viewRef.current.scale) >= 0);
       const onRuler = px < RULER !== py < RULER ? (py < RULER ? "y" : "x") : null;
       setHoverGuide(onRuler ?? (tool === "select" ? (guideNear(guidesOf(doc), mm, GUIDE_PX / viewRef.current.scale)?.axis ?? null) : null));
       return;
@@ -508,6 +529,15 @@ export function BedView() {
         }));
         const n = (v: number) => Math.round(v * 100) / 100;
         setReadout(`${n(to[0])}, ${n(to[1])} mm`);
+        break;
+      }
+      case "bridge": {
+        const raw: Pt = [mm[0] - g.start[0], mm[1] - g.start[1]];
+        if (!g.moved && Math.hypot(raw[0], raw[1]) * viewRef.current.scale < 3) break;
+        g.moved = true;
+        // Tenths of a millimetre (Shift: anywhere).
+        const d: Pt = e.shiftKey ? raw : [Math.round(raw[0] * 10) / 10, Math.round(raw[1] * 10) / 10];
+        s.dragUpdate((base) => ({ ...base, items: base.items.map((it) => (it.id === g.id ? bridgeMoved(it, g.k, d[0], d[1]) : it)) }));
         break;
       }
       case "resize": {
@@ -623,6 +653,13 @@ export function BedView() {
         // A click (or a tiny drag) isn't a cut.
         if (Math.hypot(g.end[0] - g.start[0], g.end[1] - g.start[1]) * viewRef.current.scale > 6) s.knifeCut(g.start, g.end);
         break;
+      case "bridge": {
+        s.dragEnd();
+        const it = useStore.getState().history.present.items.find((i) => i.id === g.id);
+        const loose = it ? looseMiddles(it) : 0;
+        if (g.moved && loose) s.showToast(`${loose === 1 ? "A middle isn't" : `${loose} middles aren't`} held by any bridge now — ${loose === 1 ? "it" : "they"} would fall out. Move the bridge back across the letter, or Undo.`, "info");
+        break;
+      }
       case "move":
       case "resize":
       case "turn":
@@ -664,8 +701,10 @@ export function BedView() {
       ? "grabbing"
       : gesture?.kind === "resize"
         ? HANDLE_CURSOR[gesture.handle]
-        : gesture?.kind === "turn"
+        : gesture?.kind === "turn" || gesture?.kind === "bridge"
           ? "grabbing"
+          : !gesture && overBridge && bridgeItem
+            ? "grab"
           : gesture?.kind === "guide" || (!gesture && hoverGuide)
             ? (gesture?.kind === "guide" ? gesture.axis : hoverGuide) === "x"
               ? "ew-resize"
@@ -738,6 +777,17 @@ export function BedView() {
               s.pickNode({ outline: on.outline, index: on.index + 1 });
             }
             return;
+          }
+          // A bridge of a picked stencil: take it away.
+          if (bridgeItem) {
+            const k = bridgeAt(bridgeItem, mm, BRIDGE_PX / view.scale);
+            if (k >= 0) {
+              const after = bridgeRemoved(bridgeItem, k);
+              s.updateItem(bridgeItem.id, () => after);
+              const loose = looseMiddles(after);
+              s.showToast(loose ? `Bridge taken away: ${loose === 1 ? "a middle" : `${loose} middles`} would now fall out.` : "Bridge taken away.", "info");
+              return;
+            }
           }
           const hit = itemAt(pickable, mm, REACH_PX / view.scale);
           if (!hit) return;
@@ -852,6 +902,13 @@ export function BedView() {
               </g>
             );
           })()}
+          {bridgeItem && tool === "select" && (
+            <g className="bridge-handles">
+              {liveStencil(bridgeItem)!.bridges.map((b, k) => (
+                <rect key={k} x={b.box[0]} y={b.box[1]} width={b.box[2] - b.box[0]} height={b.box[3] - b.box[1]} strokeWidth={1.5 * px} />
+              ))}
+            </g>
+          )}
           {gesture?.kind === "knife" && (
             <g className="knife-line">
               <line x1={gesture.start[0]} y1={gesture.start[1]} x2={gesture.end[0]} y2={gesture.end[1]} strokeWidth={1.5 * px} strokeDasharray={`${5 * px} ${3 * px}`} />
