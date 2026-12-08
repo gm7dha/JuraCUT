@@ -175,6 +175,12 @@ function ItemProperties({ item }: { item: Item }) {
         <NameBox item={item} />
       </h3>
       {item.kind === "picture" ? <PictureFields item={item} /> : <OpPicker value={item.op} onChange={(op) => change({ op })} />}
+      {item.kind !== "picture" && item.kind !== "text" && item.kind !== "qr" && item.kind !== "line" && (
+        <label className="check-row" title="An outline of your material (a sheet, or a leftover offcut): drawn dashed and never cut, so you can lay pieces out on it">
+          <input type="checkbox" checked={!!item.sheet} onChange={(e) => change({ sheet: e.target.checked || undefined })} />
+          It's the material's outline (not cut)
+        </label>
+      )}
       {item.kind === "text" && <TextFields item={item} focus={focusItem === item.id} />}
       <div className="field-label">Position (bottom-left corner)</div>
       <div className="field-row">

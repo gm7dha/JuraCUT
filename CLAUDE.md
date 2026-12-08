@@ -656,6 +656,16 @@
   and shapes → gesture "bridge" (0.1 mm steps, Shift free, one undo step; a toast when middles come loose); double-click
   = bridgeRemoved; grab cursor (`overBridge`). Tests: tests/fitBridges; smoke: an O's bridge dragged and double-clicked
   away, words fitted into a plaque from More.
+- v0.79: pack.ts `PackOptions.region` (closed loops, even–odd): the bed becomes the region's box, moved there
+  (`origin`; `margin` ignored), and `Bed.blockAllBut` takes every cell not wholly inside it first (`regionGrid.free`:
+  middle inside — crossings per row cached, binary search — and no edge through the square, edges bucketed by 1 mm rows,
+  Liang–Barsky); pieces' grown masks keep half the gap from its edges and holes. Store `packIntoSelected(gap, turns)`:
+  the biggest picked closed shape is the offcut (a sheet one too, so it can be packed again), the rest `bedPieces`d and
+  packed (cell 0.5), what doesn't fit in a row right of it, the offcut set `sheet: true`; the toast says the share used.
+  measure.ts `piecesArea` (cut closed loops of non-sheet items together, even–odd) and `materialUse(items, sheet)` (pieces
+  wholly on the sheet's box ÷ its area, whole %) — also under Export's "Lay it out as on …". ArrangeMenu "Pack onto an
+  offcut" (`offcutReady`; `.menu-choice:disabled`), BedMenu, palette; SidePanel's "It's the material's outline (not cut)"
+  tick sets `sheet` on closed shapes. Tests: tests/offcutPack; smoke: two plates onto an L-shaped offcut from Arrange.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

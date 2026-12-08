@@ -36,6 +36,7 @@ import { twoPointItems } from "./twoPoint";
 import { patternFill, type PatternSpec } from "./pattern";
 import { jigsawInside, MOST_TILES, splitIntoTiles, type JigsawSpec } from "./tilesJigsaw";
 import { knifeCut } from "./knife";
+import { materialUse } from "./measure";
 import { stencilled } from "./stencilBridges";
 import { wordsFittedInto } from "./fitText";
 import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
@@ -216,6 +217,11 @@ export interface State {
   arrangeAll(gap?: number): void;
   /** Fit pieces together by their real shapes (and into each other's holes), turning them if `turns`. */
   packAll(gap?: number, turns?: boolean): void;
+  /**
+   * The picked shapes packed into the biggest picked closed shape — an offcut of material — which becomes a material
+   * outline (drawn dashed, never cut).
+   */
+  packIntoSelected(gap: number, turns: boolean): void;
   groupSelected(): void;
   ungroupSelected(): void;
   alignSelected(to: AlignTo): void;
@@ -1270,6 +1276,60 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     get().commit({ ...doc, items: doc.items.map((it) => moved.get(it.id) ?? it) });
     const n = result.left.length;
     if (n) get().showToast(`${n} ${n === 1 ? "piece doesn't" : "pieces don't"} fit on the bed with the others, so ${n === 1 ? "it's" : "they're"} placed beside it.`, "info");
+  },
+  packIntoSelected(gap, turns) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const closed = picked.filter((it) => it.kind !== "text" && it.kind !== "line" && it.kind !== "qr" && it.kind !== "picture" && itemOutlines(it).some((o) => o.closed));
+    const area = (it: Item) => {
+      const b = itemBox(it);
+      return b ? (b[2] - b[0]) * (b[3] - b[1]) : 0;
+    };
+    const offcut = closed.length ? closed.reduce((a, b) => (area(b) > area(a) ? b : a)) : null;
+    const others = picked.filter((it) => it !== offcut && !it.sheet);
+    if (!offcut || !others.length) {
+      get().showToast("Pick the offcut's outline and the shapes to fit on it.", "info");
+      return;
+    }
+    const pieces = bedPieces(others);
+    const result = packPieces(
+      [...pieces].map(([id, members]) => ({ id, outlines: members.flatMap((m) => itemOutlines(m)) })),
+      doc.bed,
+      { gap, turns, cell: 0.5, region: itemOutlines(offcut) },
+    );
+    const moved = new Map<string, Item>();
+    for (const place of result.places) {
+      const members = pieces.get(place.id)!;
+      const centre = boxCentre(unionBox(members));
+      const turned = place.turns ? members.map((m) => rotatedItemAbout(m, 90 * place.turns, centre)) : members;
+      const b = unionBox(turned);
+      for (const m of turned) moved.set(m.id, movedItem(m, place.x - b[0], place.y - b[1]));
+    }
+    // What didn't fit stays in a row just right of the offcut.
+    const ob = itemBox(offcut)!;
+    let x = ob[2] + 10;
+    for (const id of result.left) {
+      const members = pieces.get(id)!;
+      const b = unionBox(members);
+      for (const m of members) moved.set(m.id, movedItem(m, x - b[0], ob[1] - b[1]));
+      x += b[2] - b[0] + gap;
+    }
+    // The offcut is the material, not something to cut.
+    const sheet = { ...offcut, sheet: true };
+    moved.set(offcut.id, sheet);
+    const items = doc.items.map((it) => moved.get(it.id) ?? it);
+    get().commit({ ...doc, items });
+    const fit = result.places.length;
+    const n = result.left.length;
+    const use = materialUse(items, sheet);
+    const used = use ? ` They use about ${use}% of it.` : "";
+    get().showToast(
+      n
+        ? `${fit} ${fit === 1 ? "piece fits" : "pieces fit"} on the offcut; ${n} ${n === 1 ? "doesn't, so it's" : "don't, so they're"} beside it.${used} Its outline is now marked as material, so it won't be cut.`
+        : `${fit === 1 ? "The piece fits" : `All ${fit} pieces fit`} on the offcut.${used} Its outline is now marked as material, so it won't be cut.`,
+      n ? "info" : "success",
+    );
   },
   reorder(id, to) {
     const doc = get().history.present;

@@ -38,6 +38,11 @@ export interface PackOptions {
   turns?: boolean;
   /** Space kept clear round the bed's edges (mm). */
   margin?: number;
+  /**
+   * Pack into this outline (an offcut, say) instead of the whole bed: closed loops, even–odd, so holes in it (a knot,
+   * a part already cut out) stay clear. Pieces keep half the gap from its edges. `bed` is then ignored.
+   */
+  region?: { segments: Segment[]; closed: boolean }[];
 }
 
 export interface PackResult {
@@ -188,6 +193,18 @@ class Bed {
     }
     return next;
   }
+  /** Cells taken before packing (outside an offcut); `free(gx, gy)` says which may be used. */
+  blockAllBut(free: (gx: number, gy: number) => boolean) {
+    for (let gy = 0; gy < this.rows; gy++) {
+      let last = -1;
+      for (let gx = 0; gx < this.cols; gx++) {
+        const i = gy * this.cols + gx;
+        if (!free(gx, gy)) this.taken[i] = 1;
+        if (this.taken[i]) last = gx;
+        this.lastTaken[i] = last;
+      }
+    }
+  }
   place(m: Mask, gx: number, gy: number) {
     for (let r = 0; r < m.h; r++) {
       const runs = m.rows[r];
@@ -209,12 +226,18 @@ class Bed {
 export function packPieces(pieces: PackPiece[], bed: [number, number], opts: PackOptions = {}): PackResult {
   const cell = Math.max(0.25, opts.cell ?? 1);
   const gap = Math.max(0, opts.gap ?? 5);
-  const margin = Math.max(0, opts.margin ?? 0);
+  // Into an offcut: its box is the bed, moved to where the offcut is.
+  const region = opts.region ? regionGrid(opts.region) : null;
+  if (region) bed = [region.box[2] - region.box[0], region.box[3] - region.box[1]];
+  const origin: Pt = region ? [region.box[0], region.box[1]] : [0, 0];
+  const margin = region ? 0 : Math.max(0, opts.margin ?? 0);
   // Each piece grows by half the gap (rounded up), so two neighbours are at least the gap apart.
   const grow = Math.ceil(gap / 2 / cell);
   const cols = Math.floor((bed[0] - 2 * margin) / cell) + 2 * grow;
   const rows = Math.floor((bed[1] - 2 * margin) / cell) + 2 * grow;
   const grid = new Bed(Math.max(1, cols), Math.max(1, rows));
+  // A cell may be used only when it lies wholly inside the offcut (its middle inside, no edge through it).
+  if (region) grid.blockAllBut((gx, gy) => region.free(origin[0] + (gx - grow) * cell, origin[1] + (gy - grow) * cell, cell));
   // Biggest box first.
   const sized = pieces
     .map((p) => ({ p, masks: [0, 1, 2, 3].slice(0, opts.turns === false ? 1 : 4).map((t) => rasterize(p, t, cell, grow)) }))
@@ -245,7 +268,81 @@ export function packPieces(pieces: PackPiece[], bed: [number, number], opts: Pac
     const { t, gx, gy } = best as { t: number; gx: number; gy: number; top: number };
     grid.place(masks[t], gx, gy);
     // The mask's (0, 0) is the box's corner less the growth; the bed grid's (0, 0) is the margin less the growth.
-    places.push({ id: p.id, turns: t, x: margin + gx * cell, y: margin + gy * cell });
+    places.push({ id: p.id, turns: t, x: origin[0] + margin + gx * cell, y: origin[1] + margin + gy * cell });
   }
   return { places, left };
+}
+
+/**
+ * An offcut's outline ready for packing: its box, and `free(x, y, size)` — whether the square with bottom-left (x, y)
+ * lies wholly inside it (its middle inside, even–odd, and no edge passing through it).
+ */
+function regionGrid(outlines: { segments: Segment[]; closed: boolean }[]) {
+  const rings = outlines.filter((o) => o.closed).map((o) => pathPoints(o.segments, true, 0.05) as Pt[]).filter((r) => r.length >= 3);
+  let box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of rings) for (const [x, y] of r) box = [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)];
+  if (!rings.length) box = [0, 0, 0, 0];
+  const edges: [Pt, Pt][] = rings.flatMap((r) => r.map((p, i): [Pt, Pt] => [p, r[(i + 1) % r.length]]));
+  // Where each level line crosses the outline, sorted (worked out once per row of squares).
+  const crossingsAt = new Map<number, number[]>();
+  const inside = (x: number, y: number) => {
+    let xs = crossingsAt.get(y);
+    if (!xs) {
+      xs = [];
+      for (const [a, b] of edges) if (a[1] > y !== b[1] > y) xs.push(((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]);
+      xs.sort((p, q) => p - q);
+      if (crossingsAt.size > 4096) crossingsAt.clear();
+      crossingsAt.set(y, xs);
+    }
+    // Inside when an odd number of crossings lie to the right.
+    let lo = 0;
+    let hi = xs.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (xs[mid] <= x) lo = mid + 1;
+      else hi = mid;
+    }
+    return (xs.length - lo) % 2 === 1;
+  };
+  // Does the segment a–b touch the square [x0, x0 + s] × [y0, y0 + s]? (Liang–Barsky clipping.)
+  const touches = (a: Pt, b: Pt, x0: number, y0: number, s: number) => {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const sides: [number, number][] = [
+      [-dx, a[0] - x0],
+      [dx, x0 + s - a[0]],
+      [-dy, a[1] - y0],
+      [dy, y0 + s - a[1]],
+    ];
+    for (const [p, q] of sides) {
+      if (p === 0) {
+        if (q < 0) return false;
+      } else {
+        const t = q / p;
+        if (p < 0) t0 = Math.max(t0, t);
+        else t1 = Math.min(t1, t);
+        if (t0 > t1) return false;
+      }
+    }
+    return true;
+  };
+  // Edges by the rows of 1 mm they cross, so each square looks only at nearby ones.
+  const byRow = new Map<number, [Pt, Pt][]>();
+  for (const e of edges) {
+    const lo = Math.floor(Math.min(e[0][1], e[1][1]));
+    const hi = Math.floor(Math.max(e[0][1], e[1][1]));
+    for (let r = lo; r <= hi; r++) {
+      const list = byRow.get(r) ?? [];
+      list.push(e);
+      byRow.set(r, list);
+    }
+  }
+  const free = (x: number, y: number, s: number) => {
+    if (!inside(x + s / 2, y + s / 2)) return false;
+    for (let r = Math.floor(y); r <= Math.floor(y + s); r++) for (const [a, b] of byRow.get(r) ?? []) if (touches(a, b, x, y, s)) return false;
+    return true;
+  };
+  return { box, free };
 }
