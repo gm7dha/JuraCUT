@@ -2600,3 +2600,54 @@ kbd {
   gap: 6px;
   justify-items: start;
 }
+
+/* Export's "Before you cut" checklist. */
+.preflight {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  background: var(--subtle);
+}
+.preflight-title {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.preflight-ok {
+  margin: 0;
+  color: var(--ok-ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.preflight-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.preflight-list li {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.35;
+}
+.preflight-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.preflight-list li.warn > span:first-child {
+  color: var(--warn);
+}
+.preflight-list li.warn > span:first-child svg {
+  vertical-align: -2px;
+}
+.preflight-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}

@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.80 — Bend a panel
+## v0.81 — Before you cut: a checklist in Export
+
+- The Export window now has a **Before you cut** checklist of the things that most often spoil a laser job:
+  - cut lines that don't quite meet, or lines drawn twice — **Tidy them up** fixes them there and then;
+  - details narrower than the beam can cut cleanly (allowing for the kerf);
+  - pieces under 5 mm across that may drop through the honeycomb bed;
+  - cut-out words whose letter middles will drop out — **Add bridges…** opens Stencil bridges for them;
+  - hidden shapes that won't be in the file.
+  Every item has **Show it**, which picks those shapes on the bed. When nothing's wrong, it says so.
+
+## v0.80 — Bend a panel · commit `0b02e44`
 
 - **Bend a panel** (More menu, right-click or Find an action): pick a panel and say how thick the sheet is (or use the
   material's), the inside radius of the bend and how far it bends (90° for a box's corner). A living hinge is cut into

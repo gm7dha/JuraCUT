@@ -674,6 +674,14 @@
   warnings) → ModifyDialog "bend" (`bendThickness` 0 = the design's material, `bendRadius`, `bendAngle`, `bendAt` %,
   `bendAutoGap`, `bendMargin`; shares hingeCut/hingeBridge/hingeGap/hingeUpright with Pattern). ModifyDialog: the
   preview + its message in `.offset-shown` (sticky). Tests: tests/hingeBend; smoke: a panel bent from More.
+- v0.81: pure `src/model/preflight.ts` `preflight(items, kerf)` → `Check[]` {id gaps|small|tiny|middles|hidden, level
+  warn|note, text, ids, fix tidy|stencil|show}: gaps = tidy.ts' report (joins, doubles at DEFAULT_TIDY_GAP) on cut
+  shapes; small = a closed cut loop's narrower side < max(`LEAST_DETAIL` 0.5, 2 × kerf); tiny = pieces (even depth)
+  whose longer side < `SMALL_PIECE` 5; middles = cut words with odd-depth loops; hidden = hidden, non-sheet items;
+  pictures/sheets left out; shapes over `MOST_PIECES` segments skipped. ExportDialog `.preflight` ("Before you cut")
+  under the colour key: Tidy them up (select → tidySelected → the old selection back; the window stays), Add bridges…
+  (select → closes → openModify("stencil")), Show it/them (select, close, fit). Tests: tests/preflight; smoke: a gappy
+  square tidied from the checklist.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

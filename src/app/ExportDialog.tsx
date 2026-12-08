@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { FILE_LAYERS, layerCounts, LASER_LAYERS } from "../geometry/segments";
 import { lengthText, materialUse, pathLength } from "../model/measure";
+import { preflight } from "../model/preflight";
+import { DEFAULT_TIDY_GAP } from "../model/tidy";
 import { colourKey, laserDxf, laserSvg } from "../laser/files";
 import { CutOrder } from "./CutOrder";
 import { withoutShared } from "../laser/shared";
@@ -68,6 +70,8 @@ export function ExportDialog() {
   const imagesOf = (r: (RenderedPicture | null)[]) => sheet.pictures.flatMap((p, i) => (r[i] ? [{ box: p.box, href: r[i]!.url }] : []));
   const preview = useMemo(() => laserSvg(sheet, { preview: true, title: doc.name, images: imagesOf(small) }), [sheet, doc.name, small]);
   const outside = sheetBox ? [] : offBed(doc).filter((it) => items.includes(it));
+  // Before you cut: the usual things that spoil a job.
+  const checks = useMemo(() => preflight(items, useKerf ? kerf : 0), [items, useKerf, kerf]);
   // Shapes too big for the bed whichever way round: offered Split into tiles.
   const tooBig = sheetBox
     ? []
@@ -196,6 +200,67 @@ export function ExportDialog() {
                 </div>
               ) : null;
             })}
+          </div>
+          <div className="preflight" aria-label="Before you cut">
+            <div className="preflight-title">Before you cut</div>
+            {checks.length === 0 ? (
+              <p className="preflight-ok small">
+                <Icons.Check size={14} /> Nothing looks wrong: lines join up, nothing's too small, nothing's hidden.
+              </p>
+            ) : (
+              <ul className="preflight-list">
+                {checks.map((c) => (
+                  <li key={c.id} className={c.level === "warn" ? "warn" : ""}>
+                    <span className="small">
+                      {c.level === "warn" && <Icons.Warning size={14} />} {c.text}
+                    </span>
+                    <span className="preflight-actions">
+                      {c.fix === "tidy" && (
+                        <button
+                          type="button"
+                          className="text-button small-button"
+                          onClick={() => {
+                            const st = useStore.getState();
+                            const before = st.selection;
+                            st.select(c.ids);
+                            st.tidySelected(DEFAULT_TIDY_GAP);
+                            st.select(before);
+                          }}
+                        >
+                          Tidy them up
+                        </button>
+                      )}
+                      {c.fix === "stencil" && (
+                        <button
+                          type="button"
+                          className="text-button small-button"
+                          onClick={() => {
+                            const st = useStore.getState();
+                            st.select(c.ids);
+                            st.openDialog(null);
+                            openModify("stencil");
+                          }}
+                        >
+                          Add bridges…
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="text-button small-button"
+                        onClick={() => {
+                          const st = useStore.getState();
+                          st.select(c.ids);
+                          st.openDialog(null);
+                          st.requestFit("selection");
+                        }}
+                      >
+                        Show {c.ids.length === 1 ? "it" : "them"}
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           {outside.length > 0 && (
             <p className="dialog-hint attention">

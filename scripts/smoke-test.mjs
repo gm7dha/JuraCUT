@@ -1561,6 +1561,19 @@ try {
     expect(bendCuts === 1, `a bend's hinge cuts were added (${bendCuts})`);
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Export's "Before you cut" checklist: a square whose lines don't quite meet, tidied from the checklist.
+    await store(() => window.juracutStore.getState().addItems([{ id: "smoke-gap", name: "Traced square", op: "cut", kind: "shape", outlines: [{ closed: false, segments: [[[0, 0], [40, 0]], [[40, 0], [40, 40]], [[40, 40], [0, 40]], [[0, 40], [0, 0.1]]].map(([from, to]) => ({ kind: "line", from: [from[0] + 20, from[1] + 20], to: [to[0] + 20, to[1] + 20] })) }] }], { select: true }));
+    await store(() => window.juracutStore.getState().openDialog("export"));
+    await page.waitForSelector(".preflight");
+    const gapCheck = await page.locator(".preflight").innerText();
+    expect(/don't quite meet/.test(gapCheck), `the checklist spots the gap (${gapCheck})`);
+    await page.click(".preflight button:has-text('Tidy them up')");
+    await page.waitForFunction(() => !/don't quite meet/.test(document.querySelector(".preflight")?.textContent ?? ""));
+    const closedNow = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.id === "smoke-gap").outlines.every((o) => o.closed));
+    expect(closedNow, "Tidy them up closed the square");
+    await page.keyboard.press("Escape");
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // Fill with a pattern: round holes in a plate, grouped with it.
     await store(() => window.juracutStore.getState().addItems([{ id: "smoke-pat", name: "Grille", op: "cut", kind: "rect", x: 20, y: 20, w: 60, h: 40, radius: 0, angle: 0 }], { select: true }));
     await page.click(".modify-bar button:has-text('Pattern')");
