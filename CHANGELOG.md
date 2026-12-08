@@ -6,6 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.75 — Puzzle base: window cut exactly to JuraCAD's outline
+
+- "Room round the puzzle" is gone. A base sent from JuraCAD is cut exactly to the outline it sends, which JuraCAD now works out with its "Base fit gap" (0.13 mm at first). Change that in JuraCAD to make the window tighter or looser.
+- Opened from the Library, the boxes are "Puzzle width" and "Puzzle height": the window is cut exactly that size.
+- Strips of frame thinner than 2 mm poking into inlets (was 1 mm) are cut away, together with any bit of frame they held, so narrow sea lochs such as Loch Tarbert are left open rather than leaving a fragile strip.
+
 ## v0.74 — A knife, inlays and a shorter right-click menu
 
 - **Knife** (K, on the tools down the left): drag a straight line right across shapes and each one it crosses is cut

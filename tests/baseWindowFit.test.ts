@@ -12,7 +12,7 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { Pt } from "../src/geometry/segments";
 import { shapedWindow, TONGUE } from "../src/model/baseWindow";
-import { USUAL_ROOM } from "../src/model/puzzleBase";
+import { puzzleBaseItems, PUZZLE_BASE_DEFAULTS } from "../src/model/puzzleBase";
 import { shapedWindow as windowV062 } from "./support/windowV062";
 
 const CASES = JSON.parse(gunzipSync(readFileSync("tests/support/pushedOutlines.json.gz")).toString("utf8")) as [string, Pt[][]][];
@@ -58,14 +58,15 @@ describe("a shaped window round a real puzzle pushed together", () => {
       expect(Math.min(...gap)).toBeGreaterThan(0.15);
       expect(quantile(gap, 0.5)).toBeGreaterThan(0.19);
       expect(quantile(gap, 0.5)).toBeLessThan(0.21);
-      expect(quantile(gap, 0.9)).toBeLessThan(0.26);
-      // Wider only in inlets too narrow for a tongue of frame (2 × 0.2 + TONGUE across).
-      expect(gap.filter((g) => g > 0.5).length / gap.length).toBeLessThan(0.03);
+      expect(quantile(gap, 0.75)).toBeLessThan(0.24);
+      // Wider only in inlets too narrow for a tongue of frame (2 × 0.2 + TONGUE across): a few per cent of the Isle of
+      // Man's rocky coast (its many 1–2 mm coves are left open since TONGUE became 2 mm).
+      expect(gap.filter((g) => g > 0.5).length / gap.length).toBeLessThan(0.06);
       // From the cut back to the puzzle: the cut never strays far from it.
       const back = along(w.loops).map((p) => signedTo(p, rings));
       expect(quantile(back, 0.5)).toBeGreaterThan(0.19);
       expect(quantile(back, 0.5)).toBeLessThan(0.21);
-      expect(quantile(back, 0.99)).toBeLessThan(0.35);
+      expect(quantile(back, 0.99)).toBeLessThan(0.5);
       // The gap's area over the coast's length is its mean width.
       const area = (ls: Pt[][]) => ls.reduce((s, r) => s + r.reduce((t, p, i) => t + p[0] * r[(i + 1) % r.length][1] - r[(i + 1) % r.length][0] * p[1], 0) / 2, 0);
       const length = rings.reduce((s, r) => s + r.reduce((t, p, i) => t + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0), 0);
@@ -73,16 +74,18 @@ describe("a shaped window round a real puzzle pushed together", () => {
     });
 
   for (const [name, rings] of CASES)
-    it(`${name}: the usual room cuts the window 1 mm a side inside v0.62's (the owner's perfect fit)`, () => {
-      // The owner offset v0.62's window (room 0.2) 1 mm inward on the real Arran base, and it fitted perfectly.
+    it(`${name}: a base's window is cut exactly to the outline sent (no room added), 0.3 mm a side inside v0.62's`, () => {
+      // JuraCAD now sends the puzzle as if printed with its "base fit gap" (0.02 mm at first): the room is in the outline.
       const before = windowV062(rings, 0.2, 0)!.loops;
-      const now = shapedWindow(rings, USUAL_ROOM, 0)!.loops;
+      const now = shapedWindow(rings, 0, 0)!.loops;
       const inside = along(now).map((p) => -signedTo(p, before));
-      expect(quantile(inside, 0.1)).toBeGreaterThan(0.9);
-      expect(quantile(inside, 0.5)).toBeGreaterThan(0.97);
-      expect(quantile(inside, 0.5)).toBeLessThan(1.07);
+      expect(quantile(inside, 0.5)).toBeGreaterThan(0.27);
+      expect(quantile(inside, 0.5)).toBeLessThan(0.35);
       const gap = along(rings).map((p) => -signedTo(p, now));
-      expect(quantile(gap, 0.5)).toBeCloseTo(USUAL_ROOM, 1);
+      expect(Math.abs(quantile(gap, 0.5))).toBeLessThan(0.01);
+      // The base itself (puzzleBaseItems) cuts the same window.
+      const items = puzzleBaseItems({ ...PUZZLE_BASE_DEFAULTS, windows: rings, notches: false, engrave: false, backing: 0 }, null, ((n) => () => `i${n++}`)(0));
+      expect(items.find((it) => it.name?.includes("window"))).toBeTruthy();
     });
 
   it("a press fit: a room below 0 cuts the window that much inside the puzzle", () => {
@@ -107,13 +110,31 @@ describe("a shaped window round a real puzzle pushed together", () => {
       [20 - slot / 2, 20],
       [0, 20],
     ];
-    // 2.2 mm: a 1.8 mm tongue — kept (it used to be cut away with every strip under 2 mm). The cut follows the slot's sides.
-    const kept = shapedWindow([block(2.2)], 0.2, 0)!;
-    expect(signedTo([20, 15], kept.loops)).toBeGreaterThan(0.85);
-    expect(Math.abs(signedTo([20 - 1.1, 15], kept.loops) + 0.2)).toBeLessThan(0.03);
-    // 1.2 mm: a 0.8 mm tongue would snap off — the window takes the slot.
-    const gone = shapedWindow([block(1.2)], 0.2, 0)!;
+    // 2.6 mm: a 2.2 mm tongue — kept. The cut follows the slot's sides.
+    const kept = shapedWindow([block(2.6)], 0.2, 0)!;
+    expect(signedTo([20, 15], kept.loops)).toBeGreaterThan(1.05);
+    expect(Math.abs(signedTo([20 - 1.3, 15], kept.loops) + 0.2)).toBeLessThan(0.03);
+    // 2.2 mm: a 1.8 mm tongue would snap off in 3 mm board — the window takes the slot.
+    const gone = shapedWindow([block(2.2)], 0.2, 0)!;
     expect(signedTo([20, 15], gone.loops)).toBeLessThan(0);
-    expect(TONGUE).toBe(1);
+    expect(TONGUE).toBe(2);
+  });
+
+  it("a bay with a narrow mouth and a wide bulb (Loch Tarbert): the frame it would hold goes with the tongue, not loose", () => {
+    // A 60 × 30 block with a channel 1.7 mm wide 12 mm in from the top, ending in a round bay 8 mm across.
+    const ring: Pt[] = [[0, 0], [60, 0], [60, 30], [30.85, 30], [30.85, 18 + Math.sqrt(16 - 0.85 ** 2)]];
+    // Round the bay (centre 30, 18, r 4) from its right side at the channel, clockwise, to the left side.
+    const a0 = Math.atan2(Math.sqrt(16 - 0.85 ** 2), 0.85);
+    for (let k = 1; k < 64; k++) {
+      const a = a0 - (k / 64) * (2 * Math.PI - 2 * (Math.PI / 2 - a0));
+      ring.push([30 + 4 * Math.cos(a), 18 + 4 * Math.sin(a)]);
+    }
+    ring.push([29.15, 18 + Math.sqrt(16 - 0.85 ** 2)], [29.15, 30], [0, 30]);
+    const w = shapedWindow([ring], 0, 0)!;
+    expect(w.windows).toBe(1);
+    expect(w.loose).toBe(0);
+    // The bay's middle and the channel are window, not frame.
+    expect(signedTo([30, 18], w.loops)).toBeLessThan(0);
+    expect(signedTo([30, 26], w.loops)).toBeLessThan(0);
   });
 });
