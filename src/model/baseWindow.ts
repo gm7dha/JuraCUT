@@ -5,8 +5,9 @@
  *  - each sample's signed distance to the outline, EXACT near the outline (to its sides, through a bucket grid; the grid's
  *    own distance transform only further off), so the cut sits the room off the puzzle, not the room plus the grid's step;
  *  - the window = within the clearance of the puzzle (a negative clearance cuts into it, for a press fit);
- *  - strips of frame poking into an inlet narrower than `TONGUE` are cut away with the window (they'd snap off), but an
- *    inlet wider than that keeps its tongue of frame: the window follows the coast in and out;
+ *  - strips of frame poking into an inlet narrower than `TONGUE` are cut away with the window (they'd snap off), and a
+ *    wider bit of frame such a strip held (a bay's bulb beyond a narrow mouth) goes with it rather than coming out loose;
+ *    an inlet wider than that keeps its tongue of frame: the window follows the coast in and out;
  *  - separate windows nearer each other than `BRIDGE` are joined (a strip of board between them narrower than that is cut away);
  *  - a half-round finger notch at the window's leftmost and rightmost points, nearest the frame's sides;
  *  - traced (marching squares) and simplified to `WINDOW_TOL`.
@@ -18,9 +19,10 @@ import { distanceTransform } from "../terrain/islandLand";
 export const BRIDGE = 2;
 /**
  * The narrowest tongue of frame kept poking into an inlet of the coast (mm): narrower ones are cut away with the window,
- * wider ones stay, so the window follows the coast in and out of its bays.
+ * wider ones stay, so the window follows the coast in and out of its bays. 2 mm, as BRIDGE: thinner strips of 3 mm board
+ * snap (Jura's Loch Tarbert, ~1.7 mm across on the owner's puzzle, is left open).
  */
-export const TONGUE = 1;
+export const TONGUE = 2;
 /** How far (mm) the cut line may stray from the grown outline: a tenth of a 0.2 mm beam. */
 export const WINDOW_TOL = 0.02;
 /** The most grid cells used (the finest cell is 0.05 mm). */
@@ -277,10 +279,32 @@ export function shapedWindow(rings: readonly Pt[][], clearance: number, notch: n
     for (let c = 0; c < N; c++) out[c] = Math.sqrt(d[c]) * cell - r - cell;
     return out;
   };
-  // Tongues of frame narrower than `tongue` are cut away.
+  // The frame joined to the board's outside (f ≤ 0, reached from the grid's edge, side by side).
+  const outerFrame = (): Uint8Array => {
+    const seen = new Uint8Array(N);
+    const stack: number[] = [];
+    for (let i = 0; i < w; i++) for (const j of [0, h - 1]) stack.push(j * w + i);
+    for (let j = 0; j < h; j++) for (const i of [0, w - 1]) stack.push(j * w + i);
+    while (stack.length) {
+      const c = stack.pop()!;
+      if (seen[c] || f[c] > 0) continue;
+      seen[c] = 1;
+      const [i, j] = [c % w, (c - (c % w)) / w];
+      if (i > 0) stack.push(c - 1);
+      if (i < w - 1) stack.push(c + 1);
+      if (j > 0) stack.push(c - w);
+      if (j < h - 1) stack.push(c + w);
+    }
+    return seen;
+  };
+  // Tongues of frame narrower than `tongue` are cut away — and whatever of the frame only they held (a bay's bulb beyond
+  // its narrow mouth) with them, so it doesn't come out loose. Bits that were loose already (in a lagoon) stay.
   if (rt > 0) {
+    const before = outerFrame();
     const ct = closed(rt);
     for (let c = 0; c < N; c++) if (ct[c] > f[c]) f[c] = ct[c];
+    const after = outerFrame();
+    for (let c = 0; c < N; c++) if (before[c] && !after[c] && f[c] <= 0) f[c] = cell;
   }
   // Windows nearer each other than `bridge`: the strip of board between them is cut away — only where the closing joins two
   // windows, never just to fill an inlet of one.

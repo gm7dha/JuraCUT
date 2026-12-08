@@ -160,8 +160,8 @@ describe("the base with a shaped window", () => {
     expect(b[2]).toBeLessThan(W - 2);
     expect(b[1]).toBeGreaterThan(STRIP);
     expect(b[3]).toBeLessThan(H - 2);
-    // The board is the outline's box plus the room, the margins and the strip, as for a rectangle.
-    expect(W).toBeCloseTo(spec.width + 2 * spec.clearance + 2 * spec.margin, 6);
+    // The board is the outline's box plus the margins and the strip, as for a rectangle (no room: the window is exact).
+    expect(W).toBeCloseTo(spec.width + 2 * spec.margin, 6);
   });
 
   it("is the rectangle again without an outline", () => {

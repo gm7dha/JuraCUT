@@ -1,8 +1,8 @@
 /**
  * A base for a printed puzzle (pure; the owner's wish, for JuraCAD's Island puzzle): two laser-cut boards the finished
  * puzzle sits in. A laser can't cut a pocket part-way through, so the "recess" is a FRAME board with the puzzle's
- * rectangle cut right through it (the puzzle's size + `clearance` each side, with a finger notch half-way up each side so
- * the puzzle can be lifted out), glued onto a BACKING board of the same outside size (or none, when it goes on something
+ * rectangle cut right through it (exactly the puzzle's size, with a finger notch half-way up each side so the puzzle can
+ * be lifted out), glued onto a BACKING board of the same outside size (or none, when it goes on something
  * else). The puzzle drops through the frame onto the backing; printed with its sea's top as high as the frame is thick
  * (JuraCAD's "Sit in a base"), the sea is flush with the frame. Round the window, the frame carries Coast & Contour's
  * engraving as Island in slices has it: the name with a dash either side, the details line under it, the north arrow
@@ -18,11 +18,12 @@ import { makeRect, makeShape, makeText } from "./shapes";
 import type { Item, Outline } from "./types";
 
 export interface PuzzleBaseSpec {
-  /** The finished puzzle's outside size, put together (mm). */
+  /**
+   * The puzzle's size (mm): the window is cut exactly this size. From JuraCAD, the puzzle pushed together as if printed with
+   * its "base fit gap" (0.02 mm at first) — the room the window needs is in that, so there's no room to set here.
+   */
   width: number;
   height: number;
-  /** Room each side between the puzzle and the window (mm). */
-  clearance: number;
   /** The frame round the window, at the sides and top (mm). */
   margin: number;
   /** The frame board's thickness (mm): the puzzle's sea sits flush with it when printed that high. */
@@ -40,25 +41,14 @@ export interface PuzzleBaseSpec {
   /**
    * The puzzle's own outline from above when it isn't a rectangle (JuraCAD's island following the coast, with or without a
    * border of sea): outside loops, mm, their box's lower-left corner at (0, 0) and `width` × `height` that box. The window
-   * is then cut to them, grown by the clearance (`shapedWindow`). Missing: a rectangle.
+   * is then cut exactly to them (`shapedWindow`). Missing: a rectangle.
    */
   windows?: Pt[][];
 }
 
-/**
- * The usual room round the puzzle (mm), for every base — shaped or rectangle, sent or typed — until the owner sets another:
- * NEGATIVE, from the owner's test cut. v0.62's coast-shaped Arran window (about 0.3 mm off the puzzle pushed together, as
- * JuraCAD models it) was about 1 mm too big all round on the real print and laser cut; offset 1 mm inward it fitted
- * perfectly — 0.3 − 1 = −0.7. The window is now cut exactly the room off the modelled puzzle, so −0.7 reproduces that fit.
- * (The modelled outline and the window's maths agree to a few hundredths: the rest is the real print and cut — the
- * printed puzzle a little smaller than modelled, the beam's kerf when exported without the allowance.)
- */
-export const USUAL_ROOM = -0.7;
-
 export const PUZZLE_BASE_DEFAULTS: PuzzleBaseSpec = {
   width: 160,
   height: 230,
-  clearance: USUAL_ROOM,
   margin: 12,
   frame: 3,
   backing: 3,
@@ -69,18 +59,6 @@ export const PUZZLE_BASE_DEFAULTS: PuzzleBaseSpec = {
   details: "",
 };
 
-/** The room round the puzzle a base's window may have (mm). */
-export const LEAST_ROOM = -1.5;
-export const MOST_ROOM = 2;
-/** Where the room the owner chose last is kept (localStorage), as the window's room for the next base. */
-export const ROOM_KEY = "juracut.baseRoom";
-
-/** The room kept in the browser (as stored), or the usual USUAL_ROOM when there's none or it's odd. */
-export function readRoom(stored: string | null | undefined): number {
-  const v = stored === null || stored === undefined || stored.trim() === "" ? NaN : Number(stored);
-  return Number.isFinite(v) && v >= LEAST_ROOM && v <= MOST_ROOM ? Math.round(v * 1000) / 1000 : USUAL_ROOM;
-}
-
 /** What JuraCAD sent about the puzzle's size (juraLink.ts `PuzzleBaseInfo`'s sizes). */
 export interface SentSize {
   width: number;
@@ -90,15 +68,15 @@ export interface SentSize {
 }
 
 /**
- * The size, shape and room the window starts with from what JuraCAD sent: pushed together when it says, else the size as
- * built; with `room` (the room the owner chose last — USUAL_ROOM at first) either way. `shaped` false: a rectangle.
+ * The size and shape the window is cut to from what JuraCAD sent — exactly, no room added: pushed together when it says,
+ * else the size as built. `shaped` false: a rectangle.
  */
-export function sizeFromSent(sent: SentSize, shaped = true, room = USUAL_ROOM): Pick<PuzzleBaseSpec, "width" | "height" | "clearance" | "windows"> {
+export function sizeFromSent(sent: SentSize, shaped = true): Pick<PuzzleBaseSpec, "width" | "height" | "windows"> {
   const p = sent.pushed;
   // A shaped window pushed together needs the shape pushed together too; without it, the shape as built.
   const wantShape = shaped && !!sent.windows;
-  if (p && (!wantShape || p.windows)) return { width: p.width, height: p.height, clearance: room, ...(wantShape && p.windows ? { windows: p.windows } : {}) };
-  return { width: sent.width, height: sent.height, clearance: room, ...(shaped && sent.windows ? { windows: sent.windows } : {}) };
+  if (p && (!wantShape || p.windows)) return { width: p.width, height: p.height, ...(wantShape && p.windows ? { windows: p.windows } : {}) };
+  return { width: sent.width, height: sent.height, ...(shaped && sent.windows ? { windows: sent.windows } : {}) };
 }
 
 /** Coast & Contour's artwork the base can use: loops in mm, y up (slices.ts' BrandArt parts). */
@@ -126,7 +104,6 @@ export const ARROW_R = 6;
 export function puzzleBaseProblems(s: PuzzleBaseSpec): string[] {
   const out: string[] = [];
   if (!(s.width >= 20 && s.width <= 1000 && s.height >= 20 && s.height <= 1000)) out.push("The puzzle should be between 20 and 1000 mm each way.");
-  if (!(s.clearance >= LEAST_ROOM && s.clearance <= MOST_ROOM)) out.push(`The room round the puzzle should be between ${LEAST_ROOM} and ${MOST_ROOM} mm.`);
   if (!(s.margin >= 5 && s.margin <= 100)) out.push("The frame round the window should be between 5 and 100 mm.");
   if (!(s.frame >= 1 && s.frame <= 25)) out.push("The frame board should be between 1 and 25 mm thick.");
   if (!(s.backing >= 0 && s.backing <= 25)) out.push("The backing board should be between 0 (none) and 25 mm thick.");
@@ -135,8 +112,8 @@ export function puzzleBaseProblems(s: PuzzleBaseSpec): string[] {
   return out;
 }
 
-/** The window's size (mm): the puzzle with its room each side. */
-export const windowSize = (s: PuzzleBaseSpec): [number, number] => [s.width + 2 * s.clearance, s.height + 2 * s.clearance];
+/** The window's size (mm): exactly the puzzle's. */
+export const windowSize = (s: PuzzleBaseSpec): [number, number] => [s.width, s.height];
 
 /** The boards' outside size (mm). */
 export function boardSize(s: PuzzleBaseSpec): [number, number] {
@@ -172,21 +149,21 @@ export function windowOutline(x0: number, y0: number, x1: number, y1: number, no
   return { closed: true, segments: segs };
 }
 
-/** The window shaped to the puzzle's outline, worked out once per outline, clearance and notches (it takes a moment). */
-let lastShape: { windows: Pt[][]; clearance: number; notches: boolean; made: ShapedWindow | null } | null = null;
+/** The window shaped to the puzzle's outline — exactly, no room added — worked out once per outline and notches (it takes a moment). */
+let lastShape: { windows: Pt[][]; notches: boolean; made: ShapedWindow | null } | null = null;
 export function windowShape(s: PuzzleBaseSpec): ShapedWindow | null {
   if (!s.windows?.length) return null;
-  if (lastShape && lastShape.windows === s.windows && lastShape.clearance === s.clearance && lastShape.notches === s.notches) return lastShape.made;
-  const made = shapedWindow(s.windows, s.clearance, s.notches ? NOTCH_R : 0);
-  lastShape = { windows: s.windows, clearance: s.clearance, notches: s.notches, made };
+  if (lastShape && lastShape.windows === s.windows && lastShape.notches === s.notches) return lastShape.made;
+  const made = shapedWindow(s.windows, 0, s.notches ? NOTCH_R : 0);
+  lastShape = { windows: s.windows, notches: s.notches, made };
   return made;
 }
 
-/** The window's outlines with its lower-left corner at (x0, y0): the puzzle's own shape grown by the room, else the rectangle. */
+/** The window's outlines with its lower-left corner at (x0, y0): the puzzle's own shape, else the rectangle. */
 function windowLoops(s: PuzzleBaseSpec, x0: number, y0: number, ww: number, wh: number): Outline[] {
   const shaped = windowShape(s);
   if (!shaped) return [windowOutline(x0, y0, x0 + ww, y0 + wh, s.notches)];
-  const [dx, dy] = [x0 + s.clearance, y0 + s.clearance];
+  const [dx, dy] = [x0, y0];
   return shaped.loops.map((l) => loop(l.map(([x, y]): Pt => [x + dx, y + dy])));
 }
 

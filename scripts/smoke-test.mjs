@@ -1236,7 +1236,7 @@ try {
   });
   await page.waitForFunction(() => window.fakeJuraCAD.inbox.some((m) => m.type === "got" && m.id === "from-cad-2" && m.ok));
   await page.waitForSelector(".modal:has-text('Base for a printed puzzle')");
-  expect((await page.inputValue(".modal input[aria-label='Width']")) === "168.5", "the puzzle's width is filled in");
+  expect((await page.inputValue(".modal input[aria-label='Puzzle width']")) === "168.5", "the puzzle's width is filled in");
   expect((await page.inputValue(".modal input[aria-label='Frame']")) === "3", "the frame is as thick as the puzzle's sea is high");
   const beforeBase = await store(() => window.juracutStore.getState().history.present.items.length);
   await page.click(".modal .primary-button:has-text('Put on the bed')");
