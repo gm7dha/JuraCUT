@@ -31,7 +31,7 @@ export const MOST_PATTERN = 6000;
 
 type Ring = Pt[];
 
-function inside(rings: Ring[], p: Pt): boolean {
+export function inside(rings: Ring[], p: Pt): boolean {
   let odd = false;
   for (const r of rings)
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
@@ -42,7 +42,7 @@ function inside(rings: Ring[], p: Pt): boolean {
   return odd;
 }
 
-function edgeDistance(rings: Ring[], p: Pt): number {
+export function edgeDistance(rings: Ring[], p: Pt): number {
   let best = Infinity;
   for (const r of rings)
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) {

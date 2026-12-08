@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.77 — Letter spacing, stencil bridges on anything, select shapes like this
+## v0.78 — Fit words into a shape, move stencil bridges by hand
+
+- **Fit words inside a shape** (More menu, right-click or Find an action): pick some words and a shape — a plaque, a
+  tag, a heart — and the words are made as big as will fit inside it, in its roomiest part, as far from the edges as
+  you choose and clear of any holes.
+- **Move stencil bridges**: pick a stencil made with Stencil bridges and its bridges show as handles. Drag one along
+  the letter to where you'd like it and the letter is cut again round it; double-click one to take it away. If a
+  middle is no longer held by any bridge (it would fall out), you're told. Stencils keep their bridges in your files.
+
+## v0.77 — Letter spacing, stencil bridges on anything, select shapes like this · commit `33dc952`
 
 - **Letter spacing and line spacing** for words (in the panel, under Lines and Angle): spread letters apart for a sign,
   or close them up; put lines further apart or nearer. Kept in your files, and scaled with the words when you resize them.

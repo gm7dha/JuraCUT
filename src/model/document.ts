@@ -6,7 +6,7 @@ import { parseGuides } from "./guides";
 import { isFontId } from "../geometry/text";
 import { R1_BED, type Pt, type Segment } from "../geometry/segments";
 import { MOST_QR_TEXT } from "../geometry/qr";
-import { isOp, MOST_TABS, type Item, type JuraCUTDocument, type Material, type Outline } from "./types";
+import { isOp, MOST_TABS, type Item, type JuraCUTDocument, type Material, type Outline, type StencilBridge, type StencilRecord } from "./types";
 
 export const FILE_EXTENSION = ".juracut";
 export const FILE_MIME = "application/x-juracut+json";
@@ -192,7 +192,8 @@ function parseItem(v: unknown, taken: Set<string>): Item | null {
     }
     case "shape": {
       const outlines = Array.isArray(it.outlines) ? it.outlines.map(parseOutline).filter((o): o is Outline => !!o) : [];
-      return { ...base, kind: "shape", outlines };
+      const stencil = parseStencil(it.stencil);
+      return { ...base, kind: "shape", outlines, ...(stencil ? { stencil } : {}) };
     }
     default:
       return null;
@@ -227,4 +228,23 @@ export function readDocumentFile(text: string, fileName = "the file"): ReadResul
   const doc = parseDocument(raw);
   if (!doc) return { ok: false, error: `${fileName} isn't a JuraCUT design. Choose a .juracut file, or Import an SVG or DXF drawing.` };
   return { ok: true, doc };
+}
+
+/** A stencil's record, every value checked (anything odd = no record: the shape is kept as a plain shape). */
+function parseStencil(raw: unknown): StencilRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.from) || !Array.isArray(r.bridges) || typeof r.sig !== "string") return null;
+  const from = r.from.map(parseOutline).filter((o): o is Outline => !!o);
+  if (!from.length || r.bridges.length > 2000) return null;
+  const bridges: StencilBridge[] = [];
+  for (const b of r.bridges) {
+    if (!b || typeof b !== "object") return null;
+    const x = b as Record<string, unknown>;
+    const box = Array.isArray(x.box) && x.box.length === 4 && x.box.every((v) => typeof v === "number" && Number.isFinite(v)) ? (x.box as StencilBridge["box"]) : null;
+    const dir = x.dir === "up" || x.dir === "down" || x.dir === "left" || x.dir === "right" ? x.dir : null;
+    if (!box || !dir) return null;
+    bridges.push({ box: [box[0], box[1], box[2], box[3]], dir });
+  }
+  return { from, bridges, sig: r.sig.slice(0, 200) };
 }

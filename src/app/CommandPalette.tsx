@@ -94,6 +94,7 @@ export function actionsNow(): Action[] {
     { id: "mirror-copy", label: "Mirrored copy…", group: "Shapes", words: "mirror reflect symmetry symmetrical pair flip copy", run: () => openModify("mirror"), disabled: none },
     { id: "border", label: "Border…", group: "Shapes", words: "frame outline edge surround box rectangle circle oval sign tag", run: () => openModify("border"), disabled: none },
     { id: "holes", label: "Hanging holes…", group: "Shapes", words: "hole hang ribbon cord keyring key ring screw ornament tag", run: () => openModify("holes"), disabled: none },
+    { id: "fit-words", label: "Fit words inside a shape…", group: "Words", words: "fit text scale plaque sign tag inside biggest", run: () => openModify("fitWords"), disabled: picked.some((it) => it.kind === "text") && picked.some((it) => it.kind !== "text" && it.kind !== "picture" && it.kind !== "line" && it.kind !== "qr") ? undefined : "Pick some words and a shape" },
     { id: "stencil", label: "Stencil bridges…", group: "Shapes", words: "stencil bridge letters middles islands hold fall out", run: () => openModify("stencil"), disabled: none },
     { id: "inlay", label: "Inlay…", group: "Shapes", words: "inset marquetry veneer insert fit plug pocket", run: () => openModify("inlay"), disabled: none },
     { id: "tabs", label: "Holding tabs…", group: "Shapes", words: "bridges micro joints tabs hold uncut gaps", run: () => openModify("tabs"), disabled: none },

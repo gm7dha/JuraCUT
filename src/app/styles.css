@@ -1821,6 +1821,12 @@ kbd {
   fill: var(--panel);
   pointer-events: none;
 }
+/* A picked stencil's bridges, to drag somewhere else (or double-click away). */
+.bridge-handles rect {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+  stroke: var(--accent);
+  pointer-events: none;
+}
 /* The knife's stroke while it's being drawn: red, as a cut. */
 .knife-line line,
 .knife-line circle {

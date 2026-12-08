@@ -74,6 +74,7 @@ export function BedMenu({ x, y, onClose }: { x: number; y: number; onClose: () =
         { label: "Mirrored copy…", act: () => openModify("mirror") },
         { label: "Border…", act: () => openModify("border") },
         { label: "Hanging holes…", act: () => openModify("holes") },
+        { label: "Fit words inside the shape…", act: () => openModify("fitWords"), off: !(picked.some((it) => it.kind === "text") && picked.some((it) => it.kind !== "text" && it.kind !== "picture" && it.kind !== "line" && it.kind !== "qr")) },
         { label: "Stencil bridges…", act: () => openModify("stencil"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
         { label: "Inlay…", act: () => openModify("inlay"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
         { label: "Holding tabs…", act: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },

@@ -37,6 +37,7 @@ import { patternFill, type PatternSpec } from "./pattern";
 import { jigsawInside, MOST_TILES, splitIntoTiles, type JigsawSpec } from "./tilesJigsaw";
 import { knifeCut } from "./knife";
 import { stencilled } from "./stencilBridges";
+import { wordsFittedInto } from "./fitText";
 import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
@@ -147,6 +148,8 @@ export interface State {
   knifeCut(a: [number, number], b: [number, number]): void;
   /** Bridges across the selected words' or shapes' strokes so their middles stay in the sheet (a stencil). */
   stencilSelected(width: number, two: boolean): void;
+  /** The selected words made as big as fit inside the selected shape, `margin` mm clear of its edges. */
+  fitWordsSelected(margin: number): void;
   /** A piece to fit into the hole the selection cuts, `gap` mm smaller all round, beside it. */
   inlaySelected(gap: number, flip: boolean): void;
   /** Hanging holes cut in the selection, grouped with it. */
@@ -703,6 +706,33 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     get().commit({ ...doc, items: tidyGroups(done.items) });
     set({ selection: done.made, focusItem: null });
     get().showToast(`Cut ${done.cut.length === 1 ? "1 shape" : `${done.cut.length} shapes`} into ${done.made.length} pieces.`, "success");
+  },
+  fitWordsSelected(margin) {
+    const { history, selection } = get();
+    const doc = history.present;
+    const picked = doc.items.filter((it) => selection.includes(it.id));
+    const words = picked.filter((it): it is TextItem => it.kind === "text" && !it.path);
+    const shapes = picked.filter((it) => it.kind !== "text" && it.kind !== "picture" && it.kind !== "line" && it.kind !== "qr");
+    if (!words.length || !shapes.length) {
+      get().showToast("Pick some words and the shape to fit them into.", "info");
+      return;
+    }
+    // The biggest shape is the one they go in.
+    const area = (it: Item) => {
+      const b = itemBox(it);
+      return b ? (b[2] - b[0]) * (b[3] - b[1]) : 0;
+    };
+    const shape = shapes.reduce((a, b) => (area(b) > area(a) ? b : a));
+    const fitted = new Map<string, Item>();
+    for (const w of words) {
+      const f = wordsFittedInto(w, shape, margin);
+      if (f) fitted.set(w.id, f);
+    }
+    if (!fitted.size) {
+      get().showToast(`The words won't fit ${margin} mm clear of the edges: try a smaller gap.`, "info");
+      return;
+    }
+    get().commit({ ...doc, items: doc.items.map((it) => fitted.get(it.id) ?? it) });
   },
   stencilSelected(width, two) {
     const { history, selection } = get();

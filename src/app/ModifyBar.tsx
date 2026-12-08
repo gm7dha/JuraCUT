@@ -166,6 +166,7 @@ function MoreMenu({ picked }: { picked: Item[] }) {
     { label: "Split into tiles…", hint: "For a design bigger than the bed", run: () => openModify("tiles"), off: !any },
     { label: "Wrap an outline round them", hint: "One outline round everything selected, as a rubber band would sit", run: () => s().hullSelected(), off: !any },
     { label: "Hanging holes…", hint: "Holes near the edge for a ribbon, cord or screw", run: () => openModify("holes"), off: !any },
+    { label: "Fit words inside…", hint: "Words as big as fit inside a shape — pick both", run: () => openModify("fitWords"), off: !(picked.some((it) => it.kind === "text") && picked.some((it) => it.kind !== "text" && it.kind !== "picture" && it.kind !== "line" && it.kind !== "qr")) },
     { label: "Stencil bridges…", hint: "Strips so the middles of letters like O and A don't fall out", run: () => openModify("stencil"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
     { label: "Inlay…", hint: "A piece to fit into the hole they cut, a little smaller", run: () => openModify("inlay"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
     { label: "Holding tabs…", hint: "Small uncut gaps so pieces stay in the sheet", run: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },

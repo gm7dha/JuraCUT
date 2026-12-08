@@ -4,7 +4,7 @@
  */
 import { FONTS, textOutline, type AlongPath, type TextSpacing } from "../geometry/text";
 import { movePaths, pathPoints, pathsBox, segmentPoints, type Affine, type LaserPath, type Pt, type Segment } from "../geometry/segments";
-import type { CircleItem, EllipseItem, Item, LineItem, Outline, PictureItem, PolygonItem, QrItem, RectItem, ShapeItem, TextItem } from "./types";
+import type { CircleItem, EllipseItem, Item, LineItem, Outline, PictureItem, PolygonItem, QrItem, RectItem, ShapeItem, StencilBridge, TextItem } from "./types";
 import { qrLoops } from "../geometry/qr";
 import { loopsToRings, ringsToLoops, unionOfSets } from "../geometry/boolean";
 
@@ -213,7 +213,19 @@ export function movedItem(item: Item, dx: number, dy: number): Item {
     case "qr":
       return { ...item, x: item.x + dx, y: item.y + dy };
     case "shape":
-      return { ...item, outlines: moveOutlines(item.outlines, translation(dx, dy)) };
+      return {
+        ...item,
+        outlines: moveOutlines(item.outlines, translation(dx, dy)),
+        ...(item.stencil
+          ? {
+              stencil: {
+                ...item.stencil,
+                from: moveOutlines(item.stencil.from, translation(dx, dy)),
+                bridges: item.stencil.bridges.map((b) => ({ ...b, box: [b.box[0] + dx, b.box[1] + dy, b.box[2] + dx, b.box[3] + dy] as StencilBridge["box"] })),
+              },
+            }
+          : {}),
+      };
     case "picture":
       return { ...item, cx: item.cx + dx, cy: item.cy + dy };
   }
