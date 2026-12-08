@@ -9,7 +9,8 @@ import type { Pt } from "../geometry/segments";
 import { itemOutlines } from "../model/shapes";
 import { newId } from "../model/document";
 import { BRIDGE, TONGUE } from "../model/baseWindow";
-import { BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
+import { cardDetailsFor } from "../model/cardDetails";
+import { usesCardLine, BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, isBrandArt, type BrandArt } from "../terrain/slices";
 import { Icons } from "./icons";
@@ -30,7 +31,8 @@ function useArt(islandId: string | undefined): BaseArt | null {
     void (async () => {
       const own = islandId && BRAND_ISLANDS.includes(islandId) ? await get(islandId) : null;
       const logoFrom = own ?? (await get("great-britain"));
-      if (live) setArt(logoFrom ? { logo: logoFrom.logo, ...(own ? { name: own.name } : {}) } : null);
+      const card = cardDetailsFor(islandId);
+      if (live) setArt(logoFrom ? { logo: logoFrom.logo, ...(own ? { name: own.name } : {}), ...(own?.info && card ? { info: { ...own.info, text: card } } : {}) } : null);
     })();
     return () => {
       live = false;
@@ -47,7 +49,7 @@ export function PuzzleBaseDialog() {
   // The window is cut exactly to what JuraCAD sent (the room is in it: JuraCAD's "base fit gap"), or to the size typed.
   const [spec, setSpec] = useState<PuzzleBaseSpec>(() => ({
     ...PUZZLE_BASE_DEFAULTS,
-    ...(sent ? { ...sizeFromSent(sent, true), name: sent.name, details: sent.details ?? "" } : {}),
+    ...(sent ? { ...sizeFromSent(sent, true), name: sent.name, details: cardDetailsFor(sent.islandId) ?? sent.details ?? "" } : {}),
     ...(sent?.seaTop !== undefined ? { frame: Math.round(sent.seaTop * 10) / 10 } : doc.material.thickness > 0 ? { frame: doc.material.thickness } : {}),
   }));
   const set = <K extends keyof PuzzleBaseSpec>(k: K, v: PuzzleBaseSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
@@ -62,7 +64,7 @@ export function PuzzleBaseDialog() {
   const shaped = windowShape(spec);
   const art = useArt(sent?.islandId);
   const shapeFailed = !!spec.windows && !shaped ? ["The puzzle's outline couldn't be made into a window — untick “Window shaped to the puzzle” for a rectangle."] : [];
-  const problems = [...puzzleBaseProblems(spec), ...shapeFailed, ...wordsFit(spec, !!art?.logo)];
+  const problems = [...puzzleBaseProblems(spec), ...shapeFailed, ...wordsFit(spec, !!art?.logo, art)];
   const note = sent ? frameNote(spec.frame, sent.seaTop) : null;
   const [W, H] = boardSize(spec);
   const [ww, wh] = windowSize(spec);
@@ -173,7 +175,14 @@ export function PuzzleBaseDialog() {
                 <span>Details</span>
                 <input value={spec.details} onChange={(e) => set("details", e.target.value.slice(0, 160))} aria-label="Details" />
               </label>
-              {!art?.name && <p className="muted small">{art?.logo ? "The name is engraved in Inter bold capitals (Coast & Contour's own lettering is only to hand for its 13 isles)." : "Coast & Contour's logo isn't to hand (offline?): the name, details and north arrow are engraved."}</p>}
+              {usesCardLine(spec, art) ? (
+                <p className="muted small">The details are the island card's own line, engraved in the card's lettering.</p>
+              ) : art?.info ? (
+                <button type="button" className="link-button small" onClick={() => { const t = art?.info?.text; if (t) set("details", t); }}>
+                  Use the island card's line ({art.info.text.replace(/\s+/g, " ")})
+                </button>
+              ) : null}
+              {!art?.name && <p className="muted small">{art?.logo ? "The name is engraved in Inter bold capitals (Coast & Contour's own lettering is only to hand for its own isles)." : "Coast & Contour's logo isn't to hand (offline?): the name, details and north arrow are engraved."}</p>}
             </>
           )}
           {tooBig && <p className="error-text small">The boards ({fmt(W)} × {fmt(H)} mm) are bigger than the laser's {doc.bed[0]} × {doc.bed[1]} mm bed.</p>}

@@ -1238,12 +1238,17 @@ try {
   await page.waitForSelector(".modal:has-text('Base for a printed puzzle')");
   expect((await page.inputValue(".modal input[aria-label='Puzzle width']")) === "168.5", "the puzzle's width is filled in");
   expect((await page.inputValue(".modal input[aria-label='Frame']")) === "3", "the frame is as thick as the puzzle's sea is high");
+  const cardLine = await page.inputValue(".modal input[aria-label='Details']");
+  expect(cardLine === "56.8° N  ·  4.2° W   ·   BEN NEVIS 1,345 m", `the details are Scotland's island card line (${JSON.stringify(cardLine)})`);
+  await page.waitForSelector(".modal :text(\"island card's own line\")", { timeout: 15000 });
   const beforeBase = await store(() => window.juracutStore.getState().history.present.items.length);
   await page.click(".modal .primary-button:has-text('Put on the bed')");
   await page.waitForSelector(".modal", { state: "detached" });
   const baseNames = await store(() => window.juracutStore.getState().history.present.items.slice(-12).map((i) => i.name));
   expect(baseNames.some((n) => n.includes("base frame")) && baseNames.some((n) => n.includes("base backing")) && baseNames.some((n) => n.includes("window for the puzzle")), `the frame and the backing are on the bed (${JSON.stringify(baseNames)})`);
   expect((await store(() => window.juracutStore.getState().history.present.items.length)) > beforeBase + 3, "the base's shapes came in");
+  const detailsKind = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.name === "Scotland — details")?.kind);
+  expect(detailsKind === "shape", `the details are engraved in the card's own lettering (${detailsKind})`);
   await store(() => window.juracutStore.getState().undo());
   // A puzzle that follows its coast: its outline (an island and a far islet) cut through the frame, not a rectangle.
   await page.evaluate(() => {

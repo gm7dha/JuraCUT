@@ -14,6 +14,7 @@
  */
 import type { Pt, Segment } from "../geometry/segments";
 import { shapedWindow, type ShapedWindow } from "./baseWindow";
+import { sameWords } from "./cardDetails";
 import { makeRect, makeShape, makeText } from "./shapes";
 import type { Item, Outline } from "./types";
 
@@ -84,10 +85,15 @@ export interface BaseArt {
   logo?: { w: number; h: number; loops: Pt[][] };
   /** The isle's own name in the logos' capitals (only when the base is for that isle). */
   name?: { w: number; h: number; loops: Pt[][] };
+  /**
+   * The isle's card line in the cards' lettering (public/brand's `info`) and its words (cardDetails.ts' CARD_DETAILS):
+   * engraved instead of the details as text while the details are those words.
+   */
+  info?: { w: number; h: number; loops: Pt[][]; text: string };
 }
 
 /** The isles Coast & Contour has artwork for (public/brand/<id>.json): only those are asked for. */
-export const BRAND_ISLANDS = ["ailsa-craig", "anglesey", "arran", "great-britain", "islay", "jura", "lewis-harris", "man", "mull", "orkney", "shetland", "skye", "wight"];
+export const BRAND_ISLANDS = ["ailsa-craig", "anglesey", "arran", "great-britain", "islay", "jura", "lewis-harris", "man", "mull", "orkney", "scotland", "shetland", "skye", "wight"];
 
 /** The engraving strip along the frame's bottom (mm), below the window's margin. */
 export const STRIP = 22;
@@ -167,6 +173,52 @@ function windowLoops(s: PuzzleBaseSpec, x0: number, y0: number, ww: number, wh: 
   return shaped.loops.map((l) => loop(l.map(([x, y]): Pt => [x + dx, y + dy])));
 }
 
+/**
+ * A line of lettering artwork placed with its baseline at y, its capitals `caps` tall, centred on x: the leftmost
+ * shape (the line's first figure) gives the baseline and the capitals' height, so an accent or a comma doesn't shift it.
+ */
+function placeLine(a: { loops: Pt[][] }, x: number, y: number, caps: number): { w: number; loops: Pt[][] } {
+  let first: Pt[] | null = null;
+  let [x0, x1] = [Infinity, -Infinity];
+  for (const l of a.loops) {
+    for (const [px] of l) [x0, x1] = [Math.min(x0, px), Math.max(x1, px)];
+    if (!first || Math.min(...l.map((p) => p[0])) < Math.min(...first.map((p) => p[0]))) first = l;
+  }
+  if (!first) return { w: 0, loops: [] };
+  const ys = first.map((p) => p[1]);
+  const [b, t] = [Math.min(...ys), Math.max(...ys)];
+  const k = t > b ? caps / (t - b) : 1;
+  const w = (x1 - x0) * k;
+  return { w, loops: a.loops.map((l) => l.map(([px, py]): Pt => [x - w / 2 + (px - x0) * k, y + (py - b) * k])) };
+}
+
+/** Whether the base engraves the card's own lettering for its details (they're the card's words). */
+export function usesCardLine(s: PuzzleBaseSpec, art: BaseArt | null | undefined): boolean {
+  return !!art?.info && !!s.details.trim() && sameWords(s.details, art.info.text);
+}
+
+/** The details line's width on the base (mm) at capitals `caps` tall: the card's lettering, else the typed words (estimated). */
+function detailsWidth(s: PuzzleBaseSpec, art: BaseArt | null | undefined, caps = DETAILS_CAPS): number {
+  if (art?.info && usesCardLine(s, art)) return placeLine(art.info, 0, 0, caps).w;
+  return s.details.trim().length * caps * 0.62;
+}
+
+/** The room across the strip between the logo (when there is one) and the north arrow (mm). */
+function wordsRoom(s: PuzzleBaseSpec, withLogo: boolean): number {
+  const [W] = boardSize(s);
+  return W - 2 * s.margin - 2 * (ARROW_R * 1.3 + 4) - (withLogo ? 2 * 30 : 0);
+}
+
+/** The least the details' capitals are made to fit the room (mm): smaller won't engrave cleanly. */
+export const LEAST_DETAILS_CAPS = 1.8;
+
+/** The details' capitals (mm): DETAILS_CAPS, made smaller (down to LEAST_DETAILS_CAPS) for a long line on a narrow base. */
+export function detailsCaps(s: PuzzleBaseSpec, art: BaseArt | null | undefined): number {
+  const w = detailsWidth(s, art, 1);
+  if (!(w > 0)) return DETAILS_CAPS;
+  return Math.max(LEAST_DETAILS_CAPS, Math.min(DETAILS_CAPS, wordsRoom(s, !!art?.logo) / w));
+}
+
 /** Artwork moved so its lower-left corner is at (x, y) and scaled to `h` tall. */
 function placeArt(a: { w: number; h: number; loops: Pt[][] }, x: number, y: number, h: number): { w: number; loops: Pt[][] } {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -216,7 +268,15 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
       const bar = (a: number, b: number): Pt[] => [[a, yd - t / 2], [b, yd - t / 2], [b, yd + t / 2], [a, yd + t / 2]];
       frame.push({ ...makeShape(freshId(), `${label} — name dashes`, [bar(mid - half - gap - dash, mid - half - gap), bar(mid + half + gap, mid + half + gap + dash)].map(loop)), op: "engrave" });
     }
-    if (s.details.trim()) frame.push({ ...makeText(freshId(), mid, nameY - DETAILS_CAPS - 3, s.details.trim(), DETAILS_CAPS), name: `${label} — details`, align: "centre" });
+    // The details: the island card's line in the card's own lettering when they're its words, else the words in
+    // geometric bold capitals like the card's.
+    const caps = detailsCaps(s, art);
+    const detailsY = nameY - caps - 3;
+    if (art?.info && usesCardLine(s, art)) {
+      frame.push({ ...makeShape(freshId(), `${label} — details`, placeLine(art.info, mid, detailsY, caps).loops.map(loop)), op: "engrave" });
+    } else if (s.details.trim()) {
+      frame.push({ ...makeText(freshId(), mid, detailsY, s.details.trim(), caps), name: `${label} — details`, align: "centre", font: "poppins-bold" });
+    }
     // The north arrow: a kite pointing up the board (north), with an N over its tip, at the strip's right.
     const r = ARROW_R;
     const [cx, cy] = [W - s.margin - r * 0.6, top - STRIP / 2 - 1];
@@ -243,12 +303,11 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
 }
 
 /** How long the name and details may be before they crowd the arrow and logo (characters). */
-export function wordsFit(s: PuzzleBaseSpec, withLogo: boolean): string[] {
-  const [W] = boardSize(s);
-  const room = W - 2 * s.margin - 2 * (ARROW_R * 1.3 + 4) - (withLogo ? 2 * 30 : 0);
+export function wordsFit(s: PuzzleBaseSpec, withLogo: boolean, art?: BaseArt | null): string[] {
+  const room = wordsRoom(s, withLogo);
   const out: string[] = [];
   const name = s.name.trim();
   if (s.engrave && name && name.length * NAME_CAPS * 0.72 + 2 * NAME_CAPS * 1.95 > room) out.push("The name is wider than the room beside the north arrow: make it shorter, or the frame wider.");
-  if (s.engrave && s.details.trim().length * DETAILS_CAPS * 0.6 > room) out.push("The details line is wider than the room beside the north arrow: make it shorter, or the frame wider.");
+  if (s.engrave && s.details.trim() && detailsWidth(s, art, LEAST_DETAILS_CAPS) > room + 0.01) out.push("The details line is wider than the room beside the north arrow: make it shorter, or the frame wider.");
   return out;
 }
