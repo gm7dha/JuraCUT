@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.81 — Before you cut: a checklist in Export
+## v0.82 — A tidier side panel
+
+- The side panel keeps the everyday settings in view — name, cut, score or engrave, position and size — and folds the
+  rest into sections that open with a click: **Scale, turn and flip**, **Holding tabs**, **Measurements**, **Line up
+  and space out** (with several shapes picked) and **More tools**. A folded section shows what's in it on its
+  heading — "2 per outline", "489.7 mm of line" — and the panel remembers which ones you keep open.
+
+## v0.81 — Before you cut: a checklist in Export · commit `175ca57`
 
 - The Export window now has a **Before you cut** checklist of the things that most often spoil a laser job:
   - cut lines that don't quite meet, or lines drawn twice — **Tidy them up** fixes them there and then;

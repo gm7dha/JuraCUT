@@ -135,6 +135,18 @@ try {
   let list = await items();
   expect(list.length === 1 && list[0].kind === "rect", "one rectangle");
 
+  step = "fold the side panel";
+  // The everyday settings show; the rest start folded, open with a click, and stay open (remembered).
+  await store(() => window.juracutStore.getState().select([window.juracutStore.getState().history.present.items[0].id]));
+  for (const title of ["Scale, turn and flip", "Holding tabs", "Measurements", "More tools"]) {
+    const head = page.locator(`.properties .panel-fold-head:has-text('${title}')`);
+    expect((await head.getAttribute("aria-expanded")) === "false", `${title} starts folded`);
+    await head.click();
+    expect((await head.getAttribute("aria-expanded")) === "true", `${title} opens with a click`);
+  }
+  const keptOpen = await page.evaluate(() => JSON.parse(localStorage.getItem("juracut.panelOpen") ?? "{}"));
+  expect(keptOpen.more === true && keptOpen.turn === true, `the open sections are remembered (${JSON.stringify(keptOpen)})`);
+
   step = "draw a circle inside it";
   await page.keyboard.press("c");
   await drag([30, 40], [35, 40]);

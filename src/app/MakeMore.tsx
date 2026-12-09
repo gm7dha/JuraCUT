@@ -3,6 +3,7 @@
  * two or more shapes) and Step and repeat (a grid of copies). The sizes are remembered on this computer
  * (localStorage `juracut.makeMore`), and the right-click menu uses them too.
  */
+import { PanelSection } from "./PanelSection";
 import { useEffect, useState } from "react";
 
 import { canCombine } from "../model/combine";
@@ -349,6 +350,8 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
   const route = pathFor(items);
   const copies = s.cols * s.rows - 1;
   return (
+    <div className="panel-folds">
+    <PanelSection id="more" title="More tools" summary="corners, hatch, copies…">
     <div className="make-more">
       <button type="button" className="text-button make-button wide" onClick={() => st().openDialog("offset")} title="Outlines round the shapes or inside them: any distance, in or out, one or several, with a preview">
         Offset…
@@ -560,6 +563,8 @@ export function MakeMore({ items }: { items: readonly Item[] }) {
           Break apart
         </button>
       )}
+    </div>
+    </PanelSection>
     </div>
   );
 }
