@@ -6,6 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.84 — Puzzle base: letters engraved whole, details as on the Arran base
+
+- The island names and details on puzzle bases (and Island in slices) no longer have notches cut into the letters where their strokes meet.
+- Every isle's base now sets its details line like the Arran base: plain lettering in normal capitals and small letters, with single dots, e.g. "55.6° N · 5.3° W · Goat Fell 874 m".
+- On narrower bases, the name and details no longer run over the Coast & Contour logo: they move into the room beside it, and the logo gets a little smaller if it needs to.
+
 ## v0.83 — The design at a glance
 
 - With nothing selected, the side panel now sums your design up: the material, how much room it all takes, how many
