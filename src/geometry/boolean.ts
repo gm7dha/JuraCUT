@@ -359,7 +359,7 @@ function windingIndex(rings: Pt[][]): (p: Pt) => { w: number; along: number } {
  * which tidies up an outline that crosses over itself (as offsetArea.ts's moved outlines do). Each piece is judged at its
  * own middle (never a step to the side, which on a detailed outline can land across another line).
  */
-export function positiveFill(rings: Pt[][]): Pt[][] {
+export function positiveFill(rings: Pt[][], filled: (winding: number) => boolean = (w) => w > 0): Pt[][] {
   const edges: Edge[] = [];
   for (const r of rings) for (let i = 0; i < r.length; i++) edges.push({ a: r[i], b: r[(i + 1) % r.length] });
   const winding = windingIndex(rings);
@@ -374,11 +374,12 @@ export function positiveFill(rings: Pt[][]): Pt[][] {
   const kept: Edge[] = [];
   for (const e of pieces.values()) {
     const dy = e.b[1] - e.a[1];
-    if (dy === 0) {
-      // Level: ask just above and below instead.
-      const m: Pt = [(e.a[0] + e.b[0]) / 2, e.a[1]];
-      const above = winding([m[0], m[1] + 1e-7]).w > 0;
-      const below = winding([m[0], m[1] - 1e-7]).w > 0;
+    // Level (or level but for rounding, as a piece cut where a level edge crosses another can be): ask just above and
+    // below instead — at its middle the winding can't tell its two sides apart.
+    if (Math.abs(dy) <= 1e-9 * Math.abs(e.b[0] - e.a[0])) {
+      const m: Pt = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+      const above = filled(winding([m[0], m[1] + 1e-7]).w);
+      const below = filled(winding([m[0], m[1] - 1e-7]).w);
       if (above === below) continue;
       // Wanted side on the left: going +x, left is above.
       const goingRight = e.b[0] > e.a[0];
@@ -386,12 +387,21 @@ export function positiveFill(rings: Pt[][]): Pt[][] {
       continue;
     }
     const { w, along } = winding([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2]);
-    const plusX = w > 0;
-    const minusX = w + along > 0;
+    const plusX = filled(w);
+    const minusX = filled(w + along);
     if (plusX === minusX) continue;
     // Going up, the left is the −x side.
     const left = dy > 0 ? minusX : plusX;
     kept.push(left ? e : { a: e.b, b: e.a });
   }
   return chainRings(kept);
+}
+
+/**
+ * The area a set of rings winds round at all (winding number not 0) — the "nonzero" fill rule fonts and PDFs use, where
+ * letters may be drawn as strokes overlapping each other (an E's bars over its upright) and holes run the other way round.
+ * The result doesn't overlap itself, so even–odd (as the laser fills) gives the same area.
+ */
+export function nonzeroFill(rings: Pt[][]): Pt[][] {
+  return positiveFill(rings, (w) => w !== 0);
 }

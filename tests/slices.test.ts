@@ -1,3 +1,4 @@
+import { fillMismatch } from "./support/fillRaster";
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
 import { baseTurn, exaggerationFor, latLonText, makeSlices, rectCorners, simplifyLine, SLICE_DEFAULTS, sliceProblems, sliceView, squareTo, TAB_END } from "../src/terrain/slices";
@@ -412,6 +413,8 @@ describe("Coast & Contour's name, details and logo on the base", () => {
       // A dash either side of the name: it's wider than the letters by two dashes and their gaps.
       expect(name[2] - name[0]).toBeCloseTo(art.name.w * NAME_SCALE + 2 * (DASH.long + DASH.gap) * art.name.h * NAME_SCALE, 1);
       expect(info[3] - info[1]).toBeCloseTo(art.info.h * INFO_SCALE, 1);
+      // The card's lettering with its overlapping strokes joined: the laser's even–odd fill shows every stroke whole.
+      if (size === 200 && baseAngle === 0) expect(fillMismatch(sl.brand!.info, sl.brand!.info, 0.02).wrong).toBe(0);
       expect(info[1]).toBeGreaterThan(board[1]);
       expect(info[3]).toBeLessThan(name[1]);
       expect(name[3]).toBeLessThan(coastBox[1]);

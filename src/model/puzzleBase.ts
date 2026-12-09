@@ -14,8 +14,8 @@
  */
 import type { Pt, Segment } from "../geometry/segments";
 import { shapedWindow, type ShapedWindow } from "./baseWindow";
-import { sameWords } from "./cardDetails";
-import { makeRect, makeShape, makeText } from "./shapes";
+import { filledLoops } from "../geometry/artFill";
+import { itemBox, makeRect, makeShape, makeText } from "./shapes";
 import type { Item, Outline } from "./types";
 
 export interface PuzzleBaseSpec {
@@ -85,11 +85,6 @@ export interface BaseArt {
   logo?: { w: number; h: number; loops: Pt[][] };
   /** The isle's own name in the logos' capitals (only when the base is for that isle). */
   name?: { w: number; h: number; loops: Pt[][] };
-  /**
-   * The isle's card line in the cards' lettering (public/brand's `info`) and its words (cardDetails.ts' CARD_DETAILS):
-   * engraved instead of the details as text while the details are those words.
-   */
-  info?: { w: number; h: number; loops: Pt[][]; text: string };
 }
 
 /** The isles Coast & Contour has artwork for (public/brand/<id>.json): only those are asked for. */
@@ -174,39 +169,74 @@ function windowLoops(s: PuzzleBaseSpec, x0: number, y0: number, ww: number, wh: 
 }
 
 /**
- * A line of lettering artwork placed with its baseline at y, its capitals `caps` tall, centred on x: the leftmost
- * shape (the line's first figure) gives the baseline and the capitals' height, so an accent or a comma doesn't shift it.
+ * The details line as engraved (the owner's chosen style, from their Arran base): plain words in Inter (regular), mixed
+ * case, centred under the name — for every isle and every other area alike.
  */
-function placeLine(a: { loops: Pt[][] }, x: number, y: number, caps: number): { w: number; loops: Pt[][] } {
-  let first: Pt[] | null = null;
-  let [x0, x1] = [Infinity, -Infinity];
-  for (const l of a.loops) {
-    for (const [px] of l) [x0, x1] = [Math.min(x0, px), Math.max(x1, px)];
-    if (!first || Math.min(...l.map((p) => p[0])) < Math.min(...first.map((p) => p[0]))) first = l;
+function detailsItem(s: PuzzleBaseSpec, x: number, y: number, caps: number, id: string, label: string) {
+  return { ...makeText(id, x, y, s.details.trim(), caps), name: `${label} — details`, align: "centre" as const };
+}
+
+/** The details line's width on the base (mm) at capitals `caps` tall, measured from the letters themselves. */
+function detailsWidth(s: PuzzleBaseSpec, caps = DETAILS_CAPS): number {
+  if (!s.details.trim()) return 0;
+  const box = itemBox(detailsItem(s, 0, 0, caps, "w", ""));
+  return box ? box[2] - box[0] : 0;
+}
+
+/** The name when no artwork of the isle's own is to hand: Inter bold capitals spaced out as the logos' are. */
+function nameItem(words: string, x: number, y: number, id: string, label: string) {
+  return { ...makeText(id, x, y, words, NAME_CAPS), name: `${label} — name`, align: "centre" as const, font: "inter-bold" as const, letterSpacing: NAME_SPACING };
+}
+/** Extra room between the name's letters when it's set in Inter (mm): as wide as the logos' spaced-out capitals. */
+export const NAME_SPACING = round(NAME_CAPS * 0.32);
+
+/** The logo's usual height on the strip, and the least it's made to leave room for the words (mm). */
+export const LOGO_H = Math.min(STRIP - 8, 14);
+export const LEAST_LOGO_H = 8;
+/** Coast & Contour's logo's width for its height (the brand files' logo: 106 × 19.5 mm). */
+const LOGO_ASPECT = 106.04 / 19.53;
+/** Room kept between the logo and the words, and for the north arrow at the right (mm). */
+const LOGO_GAP = 4;
+const ARROW_ROOM = ARROW_R * 1.3 + 4;
+
+/** The name's width as engraved, dashes and all (mm). */
+function nameWidth(s: PuzzleBaseSpec, art: BaseArt | null | undefined): number {
+  const name = s.name.trim();
+  if (!name) return 0;
+  const dashes = 2 * NAME_CAPS * 1.95;
+  if (art?.name) return (art.name.w * NAME_CAPS) / (art.name.h || 1) + dashes;
+  const box = itemBox(nameItem(name.toUpperCase(), 0, 0, "w", ""));
+  return (box ? box[2] - box[0] : name.length * NAME_CAPS) + dashes;
+}
+
+/**
+ * Where things go along the strip (mm from the board's left): the logo (when there is one) at the left, `logoH` tall —
+ * made smaller, down to LEAST_LOGO_H, when the words need the room —, the north arrow at the right, and the words
+ * between: centred on the board when they fit there clear of both, else in the middle of the room between them (they
+ * used to be centred whatever, and on a narrow board ran over the logo — and where two engravings overlap, the laser's
+ * even–odd fill leaves a gap).
+ */
+export function stripLayout(s: PuzzleBaseSpec, art: BaseArt | null | undefined, withLogo = !!art?.logo): { logoH: number; logoW: number; left: number; right: number; mid: number } {
+  const [W] = boardSize(s);
+  const aspect = art?.logo ? art.logo.w / (art.logo.h || 1) : LOGO_ASPECT;
+  const right = W - s.margin - ARROW_ROOM;
+  const need = Math.max(nameWidth(s, art), detailsWidth(s, DETAILS_CAPS));
+  let logoH = withLogo ? LOGO_H : 0;
+  if (withLogo) {
+    const fits = (h: number) => right - (s.margin + h * aspect + LOGO_GAP) >= need;
+    if (!fits(logoH)) logoH = Math.max(LEAST_LOGO_H, Math.min(LOGO_H, (right - s.margin - LOGO_GAP - need) / aspect));
   }
-  if (!first) return { w: 0, loops: [] };
-  const ys = first.map((p) => p[1]);
-  const [b, t] = [Math.min(...ys), Math.max(...ys)];
-  const k = t > b ? caps / (t - b) : 1;
-  const w = (x1 - x0) * k;
-  return { w, loops: a.loops.map((l) => l.map(([px, py]): Pt => [x - w / 2 + (px - x0) * k, y + (py - b) * k])) };
-}
-
-/** Whether the base engraves the card's own lettering for its details (they're the card's words). */
-export function usesCardLine(s: PuzzleBaseSpec, art: BaseArt | null | undefined): boolean {
-  return !!art?.info && !!s.details.trim() && sameWords(s.details, art.info.text);
-}
-
-/** The details line's width on the base (mm) at capitals `caps` tall: the card's lettering, else the typed words (estimated). */
-function detailsWidth(s: PuzzleBaseSpec, art: BaseArt | null | undefined, caps = DETAILS_CAPS): number {
-  if (art?.info && usesCardLine(s, art)) return placeLine(art.info, 0, 0, caps).w;
-  return s.details.trim().length * caps * 0.62;
+  const logoW = logoH * aspect;
+  const left = s.margin + Math.max(withLogo ? logoW + LOGO_GAP : 0, ARROW_ROOM);
+  const half = need / 2;
+  const mid = W / 2 - half >= left - 1e-9 && W / 2 + half <= right + 1e-9 ? W / 2 : (left + right) / 2;
+  return { logoH, logoW, left, right, mid };
 }
 
 /** The room across the strip between the logo (when there is one) and the north arrow (mm). */
-function wordsRoom(s: PuzzleBaseSpec, withLogo: boolean): number {
-  const [W] = boardSize(s);
-  return W - 2 * s.margin - 2 * (ARROW_R * 1.3 + 4) - (withLogo ? 2 * 30 : 0);
+function wordsRoom(s: PuzzleBaseSpec, art: BaseArt | null | undefined, withLogo = !!art?.logo): number {
+  const l = stripLayout(s, art, withLogo);
+  return l.right - l.left;
 }
 
 /** The least the details' capitals are made to fit the room (mm): smaller won't engrave cleanly. */
@@ -214,17 +244,20 @@ export const LEAST_DETAILS_CAPS = 1.8;
 
 /** The details' capitals (mm): DETAILS_CAPS, made smaller (down to LEAST_DETAILS_CAPS) for a long line on a narrow base. */
 export function detailsCaps(s: PuzzleBaseSpec, art: BaseArt | null | undefined): number {
-  const w = detailsWidth(s, art, 1);
+  const w = detailsWidth(s, 1);
   if (!(w > 0)) return DETAILS_CAPS;
-  return Math.max(LEAST_DETAILS_CAPS, Math.min(DETAILS_CAPS, wordsRoom(s, !!art?.logo) / w));
+  return Math.max(LEAST_DETAILS_CAPS, Math.min(DETAILS_CAPS, wordsRoom(s, art) / w));
 }
 
 /** Artwork moved so its lower-left corner is at (x, y) and scaled to `h` tall. */
 function placeArt(a: { w: number; h: number; loops: Pt[][] }, x: number, y: number, h: number): { w: number; loops: Pt[][] } {
+  // Strokes that overlap in the artwork (as fonts draw letters) joined first: the laser fills engraving even–odd, which
+  // would leave a notch wherever two strokes cross (artFill.ts).
+  const loops = filledLoops(a.loops);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const l of a.loops) for (const [px, py] of l) [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
+  for (const l of loops) for (const [px, py] of l) [x0, y0, x1, y1] = [Math.min(x0, px), Math.min(y0, py), Math.max(x1, px), Math.max(y1, py)];
   const k = y1 > y0 ? h / (y1 - y0) : 1;
-  return { w: (x1 - x0) * k, loops: a.loops.map((l) => l.map(([px, py]): Pt => [x + (px - x0) * k, y + (py - y0) * k])) };
+  return { w: (x1 - x0) * k, loops: loops.map((l) => l.map(([px, py]): Pt => [x + (px - x0) * k, y + (py - y0) * k])) };
 }
 
 /**
@@ -244,7 +277,8 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
   ];
   if (s.engrave) {
     // The strip: the name over the details, centred; the north arrow at the right; the logo at the left when it's to hand.
-    const mid = W / 2;
+    const layout = stripLayout(s, art);
+    const mid = layout.mid;
     const top = s.margin + bottom - 2;
     const words = s.name.trim().toUpperCase();
     const nameY = s.details.trim() ? top - NAME_CAPS - 3 : top - NAME_CAPS - (STRIP - NAME_CAPS) / 2 + 2;
@@ -260,23 +294,19 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
       const moved = a.loops.map((l) => l.map(([px, py]): Pt => [px + left + dash + gap, py]));
       frame.push({ ...makeShape(freshId(), `${label} — name`, [...moved, [[left, yd - t / 2], [left + dash, yd - t / 2], [left + dash, yd + t / 2], [left, yd + t / 2]] as Pt[], [[left + total - dash, yd - t / 2], [left + total, yd - t / 2], [left + total, yd + t / 2], [left + total - dash, yd + t / 2]] as Pt[]].map(loop)), op: "engrave" });
     } else if (words) {
-      frame.push({ ...makeText(freshId(), mid, nameY, words, NAME_CAPS), name: `${label} — name`, align: "centre", font: "inter-bold" });
-      // A dash either side of the name (its width estimated: bold capitals are about 0.72 of their height across).
-      const half = (words.length * NAME_CAPS * 0.72) / 2;
+      const item = nameItem(words, mid, nameY, freshId(), label);
+      frame.push(item);
+      // A dash either side of the name, as with the artwork.
+      const box = itemBox(item);
+      const half = box ? Math.max(mid - box[0], box[2] - mid) : (words.length * NAME_CAPS * 1.05) / 2;
       const [dash, gap, t] = [NAME_CAPS * 1.3, NAME_CAPS * 0.65, NAME_CAPS * 0.11];
       const yd = nameY + NAME_CAPS / 2;
       const bar = (a: number, b: number): Pt[] => [[a, yd - t / 2], [b, yd - t / 2], [b, yd + t / 2], [a, yd + t / 2]];
       frame.push({ ...makeShape(freshId(), `${label} — name dashes`, [bar(mid - half - gap - dash, mid - half - gap), bar(mid + half + gap, mid + half + gap + dash)].map(loop)), op: "engrave" });
     }
-    // The details: the island card's line in the card's own lettering when they're its words, else the words in
-    // geometric bold capitals like the card's.
+    // The details: plain words in Inter under the name, made smaller to fit a narrow base.
     const caps = detailsCaps(s, art);
-    const detailsY = nameY - caps - 3;
-    if (art?.info && usesCardLine(s, art)) {
-      frame.push({ ...makeShape(freshId(), `${label} — details`, placeLine(art.info, mid, detailsY, caps).loops.map(loop)), op: "engrave" });
-    } else if (s.details.trim()) {
-      frame.push({ ...makeText(freshId(), mid, detailsY, s.details.trim(), caps), name: `${label} — details`, align: "centre", font: "poppins-bold" });
-    }
+    if (s.details.trim()) frame.push(detailsItem(s, mid, nameY - caps - 3, caps, freshId(), label));
     // The north arrow: a kite pointing up the board (north), with an N over its tip, at the strip's right.
     const r = ARROW_R;
     const [cx, cy] = [W - s.margin - r * 0.6, top - STRIP / 2 - 1];
@@ -289,7 +319,7 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
     frame.push({ ...makeShape(freshId(), `${label} — north arrow`, [loop(kite)]), op: "engrave" });
     frame.push({ ...makeText(freshId(), cx, cy + r + 0.8, "N", Math.max(2, r * 0.42)), name: `${label} — north`, align: "centre", font: "inter-bold" });
     if (art?.logo) {
-      const h = Math.min(STRIP - 8, 14);
+      const h = layout.logoH;
       const a = placeArt(art.logo, s.margin, top - STRIP / 2 - h / 2 - 1, h);
       frame.push({ ...makeShape(freshId(), `${label} — Coast & Contour logo`, a.loops.map(loop)), op: "engrave" });
     }
@@ -304,10 +334,11 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
 
 /** How long the name and details may be before they crowd the arrow and logo (characters). */
 export function wordsFit(s: PuzzleBaseSpec, withLogo: boolean, art?: BaseArt | null): string[] {
-  const room = wordsRoom(s, withLogo);
+  const room = wordsRoom(s, art, withLogo || !!art?.logo);
   const out: string[] = [];
   const name = s.name.trim();
-  if (s.engrave && name && name.length * NAME_CAPS * 0.72 + 2 * NAME_CAPS * 1.95 > room) out.push("The name is wider than the room beside the north arrow: make it shorter, or the frame wider.");
-  if (s.engrave && s.details.trim() && detailsWidth(s, art, LEAST_DETAILS_CAPS) > room + 0.01) out.push("The details line is wider than the room beside the north arrow: make it shorter, or the frame wider.");
+  const beside = withLogo || art?.logo ? "between the logo and the north arrow" : "beside the north arrow";
+  if (s.engrave && name && nameWidth(s, art) > room + 0.01) out.push(`The name is wider than the room ${beside}: make it shorter, or the frame wider.`);
+  if (s.engrave && s.details.trim() && detailsWidth(s, LEAST_DETAILS_CAPS) > room + 0.01) out.push(`The details line is wider than the room ${beside}: make it shorter, or the frame wider.`);
   return out;
 }
