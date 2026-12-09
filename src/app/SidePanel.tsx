@@ -2,6 +2,7 @@
  * The side panel: the list of shapes on the bed (click to select, the eye to
  * hide, arrows to reorder) and, below it, the selected shape's settings.
  */
+import { PanelSection } from "./PanelSection";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FONTS, FONT_IDS, JOINED_FONTS } from "../geometry/text";
@@ -235,15 +236,24 @@ function ItemProperties({ item }: { item: Item }) {
           </div>
         </>
       )}
-      <SizeAndTurn items={[item]} sizeBoxes={item.kind === "shape" || item.kind === "line"} />
-      <TabFields items={[item]} />
-      {item.kind !== "picture" && <Measures item={item} />}
+      {(item.kind === "shape" || item.kind === "line") && <SizeBoxes items={[item]} />}
       {item.kind !== "picture" && <PointsBar item={item} />}
       {item.kind === "shape" && box && (
         <p className="dialog-hint">
           {describeItem(item)}, {item.outlines.length} {item.outlines.length === 1 ? "outline" : "outlines"}.
         </p>
       )}
+      <div className="panel-folds">
+        <PanelSection id="turn" title="Scale, turn and flip">
+          <TurnFlip items={[item]} />
+        </PanelSection>
+        {tabsApply([item]) && (
+          <PanelSection id="tabs" title="Holding tabs" summary={tabsSummary([item])}>
+            <TabFields items={[item]} />
+          </PanelSection>
+        )}
+        {item.kind !== "picture" && <MeasuresSection item={item} />}
+      </div>
     </>
   );
 }
@@ -276,9 +286,7 @@ function TabFields({ items }: { items: readonly Item[] }) {
   };
   return (
     <>
-      <div className="field-label" title="Small gaps left uncut, so pieces stay held in the sheet until you snap them out (they can't drop through the honeycomb or tip up into the head).">
-        Holding tabs
-      </div>
+      <p className="panel-hint small">Small gaps left uncut, so pieces stay held in the sheet until you snap them out.</p>
       <div className="field-row">
         <NumberBox label="Tabs on each outline (0 = none)" value={count} unit="" min={0} onCommit={(v) => change({ tabs: Math.round(Math.min(MOST_TABS, v)) })} />
         {count > 0 && <NumberBox label="Tab width" value={width} unit="mm" min={0.1} onCommit={(v) => change({ tabWidth: Math.min(20, v) })} />}
@@ -324,6 +332,31 @@ function PointsBar({ item }: { item: Item }) {
         </button>
       </div>
     </div>
+  );
+}
+
+const tabbable = (it: Item) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line";
+
+/** Holding tabs make sense for these (cut shapes with outlines). */
+function tabsApply(items: readonly Item[]): boolean {
+  return items.some(tabbable);
+}
+
+/** "none", "2 per outline", or "some" when they differ. */
+function tabsSummary(items: readonly Item[]): string {
+  const counts = new Set(items.filter(tabbable).map((it) => it.tabs ?? 0));
+  if (counts.size > 1) return "some";
+  const n = [...counts][0] ?? 0;
+  return n ? `${n} per outline` : "none";
+}
+
+/** Measurements as a folding section: the line length shown on its heading. */
+function MeasuresSection({ item }: { item: Item }) {
+  const len = useMemo(() => itemLength(item), [item]);
+  return (
+    <PanelSection id="measures" title="Measurements" summary={`${lengthText(len)} of line`}>
+      <Measures item={item} />
+    </PanelSection>
   );
 }
 
@@ -675,8 +708,9 @@ function ManyProperties({ items }: { items: Item[] }) {
           </div>
         </>
       )}
-      <SizeAndTurn items={items} sizeBoxes />
-      <TabFields items={items} />
+      <SizeBoxes items={items} />
+      <div className="panel-folds">
+      <PanelSection id="lineup" title="Line up and space out">
       <AlignControls />
       {!lone && (
         <>
@@ -697,6 +731,16 @@ function ManyProperties({ items }: { items: Item[] }) {
           </div>
         </>
       )}
+      </PanelSection>
+      <PanelSection id="turn" title="Scale, turn and flip">
+        <TurnFlip items={items} />
+      </PanelSection>
+      {tabsApply(items) && (
+        <PanelSection id="tabs" title="Holding tabs" summary={tabsSummary(items)}>
+          <TabFields items={items} />
+        </PanelSection>
+      )}
+      </div>
       <p className="dialog-hint">{oneGroup ? "Clicking any shape in a group picks the whole group. Ungroup (toolbar) to change one on its own." : "Group them (toolbar) to keep them together."}</p>
     </>
   );
@@ -715,12 +759,12 @@ function keptProportions(): boolean {
  * Size, scale, turn and flip by typed numbers, for whatever is selected (one shape or many, as a whole). The overall
  * size boxes show for shapes without their own (free shapes, lines, several shapes); turn, flip and scale for all.
  */
-function SizeAndTurn({ items, sizeBoxes }: { items: readonly Item[]; sizeBoxes: boolean }) {
+/** Width and height of the shape (or of all of them), with "keep the proportions". */
+function SizeBoxes({ items }: { items: readonly Item[] }) {
   const doc = useDocument();
   const ids = items.map((it) => it.id);
   const box = boxOf(doc.items, ids);
   const [keep, setKeep] = useState(keptProportions);
-  const [angle, setAngle] = useState(15);
   const s = useStore.getState;
   if (!box) return null;
   const [W, H] = [box[2] - box[0], box[3] - box[1]];
@@ -732,11 +776,8 @@ function SizeAndTurn({ items, sizeBoxes }: { items: readonly Item[]; sizeBoxes: 
       // Not remembered; fine.
     }
   };
-  const several = piecesOf(doc.items, ids).length > 1;
   return (
     <>
-      {sizeBoxes && (
-        <>
           <div className="field-label">{items.length > 1 ? "Size of them all" : "Size"}</div>
           <div className="field-row">
             <NumberBox label="Width" value={W} unit="mm" min={0.1} onCommit={(w) => s().sizeSelected(w, H, keep, "w")} />
@@ -746,9 +787,19 @@ function SizeAndTurn({ items, sizeBoxes }: { items: readonly Item[]; sizeBoxes: 
             <input type="checkbox" checked={keep} onChange={toggleKeep} />
             Keep the proportions
           </label>
-        </>
-      )}
-      <div className="field-label">Scale, turn and flip</div>
+    </>
+  );
+}
+
+/** Scale by a percentage, turn by an angle, flip either way; with several pieces, make them the same size. */
+function TurnFlip({ items }: { items: readonly Item[] }) {
+  const doc = useDocument();
+  const ids = items.map((it) => it.id);
+  const [angle, setAngle] = useState(15);
+  const s = useStore.getState;
+  const several = piecesOf(doc.items, ids).length > 1;
+  return (
+    <>
       <div className="field-row">
         <NumberBox label="Scale" value={100} unit="%" min={1} onCommit={(p) => s().scaleSelected(p)} />
         <NumberBox label="Turn by" value={angle} unit="°" onCommit={(a) => setAngle(a)} />
