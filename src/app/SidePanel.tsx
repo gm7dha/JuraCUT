@@ -3,6 +3,7 @@
  * hide, arrows to reorder) and, below it, the selected shape's settings.
  */
 import { PanelSection } from "./PanelSection";
+import { designOverview } from "../model/overview";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FONTS, FONT_IDS, JOINED_FONTS } from "../geometry/text";
@@ -134,10 +135,14 @@ export function SidePanel() {
       </section>
       <section className="panel-section properties">
         {selected.length === 0 ? (
-          <>
-            <h3>Nothing selected</h3>
-            <p className="panel-hint">Click a shape on the bed or in the list to see its settings. Drag a box round several to select them together.</p>
-          </>
+          doc.items.length ? (
+            <DesignOverview />
+          ) : (
+            <>
+              <h3>Nothing selected</h3>
+              <p className="panel-hint">Click a shape on the bed or in the list to see its settings. Drag a box round several to select them together.</p>
+            </>
+          )
         ) : selected.length === 1 ? (
           <ItemProperties item={selected[0]} />
         ) : (
@@ -150,6 +155,44 @@ export function SidePanel() {
 }
 
 /** What the laser does: Cut / Score / Engrave. */
+/** With nothing picked: the design at a glance — what's cut, scored and engraved, how much, and how big. */
+function DesignOverview() {
+  const doc = useDocument();
+  const o = useMemo(() => designOverview(doc), [doc]);
+  const m = doc.material;
+  const ops: Op[] = ["cut", "score", "engrave"];
+  return (
+    <div className="design-overview">
+      <h3>This design</h3>
+      <p className="small muted">
+        {m.name}
+        {m.thickness && !new RegExp(`\\b${m.thickness}\\s*mm`).test(m.name) ? `, ${m.thickness} mm` : ""}
+        {o.size ? ` · takes up ${Math.round(o.size[0] * 10) / 10} × ${Math.round(o.size[1] * 10) / 10} mm` : ""}
+      </p>
+      <ul className="overview-ops">
+        {ops
+          .filter((op) => o.byOp[op].shapes > 0)
+          .map((op) => (
+            <li key={op}>
+              <span className="op-dot" style={{ background: OP_INFO[op].colour }} />
+              <span className="overview-op">{OP_INFO[op].label}</span>
+              <span className="muted small">
+                {o.byOp[op].shapes} {o.byOp[op].shapes === 1 ? "shape" : "shapes"} · {op === "engrave" ? areaText(o.byOp[op].amount) : `${lengthText(o.byOp[op].amount)} of line`}
+              </span>
+            </li>
+          ))}
+      </ul>
+      {o.offBed > 0 && (
+        <p className="small attention-text">
+          {o.offBed === 1 ? "1 shape is" : `${o.offBed} shapes are`} off the bed.
+        </p>
+      )}
+      {o.hidden > 0 && <p className="small muted">{o.hidden === 1 ? "1 shape is hidden" : `${o.hidden} shapes are hidden`} and won't be cut.</p>}
+      <p className="panel-hint">Click a shape to change it, or drag a box round several. Ctrl+A (⌘A on a Mac) picks everything.</p>
+    </div>
+  );
+}
+
 function OpPicker({ value, onChange }: { value: Op | null; onChange: (op: Op) => void }) {
   return (
     <>

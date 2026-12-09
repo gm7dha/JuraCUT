@@ -135,6 +135,12 @@ try {
   let list = await items();
   expect(list.length === 1 && list[0].kind === "rect", "one rectangle");
 
+  step = "the design at a glance";
+  // With nothing picked, the panel sums the design up.
+  await store(() => window.juracutStore.getState().select([]));
+  const glance = await page.locator(".design-overview").innerText();
+  expect(/This design/i.test(glance) && /Cut\s+1 shape/.test(glance), `the panel sums up the design (${glance})`);
+
   step = "fold the side panel";
   // The everyday settings show; the rest start folded, open with a click, and stay open (remembered).
   await store(() => window.juracutStore.getState().select([window.juracutStore.getState().history.present.items[0].id]));
