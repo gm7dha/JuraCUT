@@ -8,6 +8,7 @@
  */
 import { keyTabs, type KeyFin } from "./finKeys";
 import { pathPoints, pointInPolygon, type Pt, type Segment } from "../geometry/segments";
+import { filledLoops } from "../geometry/artFill";
 import { heightAt, type HeightGrid } from "./elevation";
 import { distanceTransform, fillEnclosed, keepLand, onlyCells, stretches, type IslandLand } from "./islandLand";
 import { leaveOutIslands, listIslands, type IslandInfo, type NamedPoint } from "./islandList";
@@ -949,11 +950,13 @@ function withDashes(a: PlacedArt): PlacedArt {
   const shift = long + gap;
   return { w: a.w + 2 * shift, h: a.h, loops: [dash(0), ...a.loops.map((l) => l.map(([x, y]): Pt => [x + shift, y])), dash(shift + a.w + gap)] };
 }
-/** Artwork moved so its lower-left corner is at 0, 0 and scaled. */
+/** Artwork moved so its lower-left corner is at 0, 0 and scaled, its overlapping strokes joined (artFill.ts: else the
+ * laser's even–odd fill leaves notches where a letter's strokes cross). */
 function placedArt(a: BrandArt["logo"], k: number): PlacedArt {
+  const loops = filledLoops(a.loops);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const l of a.loops) for (const [x, y] of l) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-  return { w: (x1 - x0) * k, h: (y1 - y0) * k, loops: a.loops.map((l) => l.map(([x, y]): Pt => [(x - x0) * k, (y - y0) * k])) };
+  for (const l of loops) for (const [x, y] of l) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  return { w: (x1 - x0) * k, h: (y1 - y0) * k, loops: loops.map((l) => l.map(([x, y]): Pt => [(x - x0) * k, (y - y0) * k])) };
 }
 
 /** Whether a file's contents look like BrandArt. */

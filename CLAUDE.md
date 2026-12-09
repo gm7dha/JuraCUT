@@ -267,14 +267,26 @@
   laser-library design (no JuraCAD twin): it belongs beside the printed puzzle and uses Coast & Contour's artwork. Its card is in
   the locked Maps section, but the window itself isn't behind the lock (JuraCAD's sender is behind JuraCAD's). Tests:
   tests/puzzleBase; the smoke test sends a parcel from its pretend JuraCAD tab and puts the base on the bed.
-  Details = the island card's line (the owner's wish): pure `src/model/cardDetails.ts` `CARD_DETAILS` (by island id — the
-  same as JuraCAD's list ids and public/brand's names; 14 isles, Scotland included in `BRAND_ISLANDS`) with the cards'
-  separators; the window starts with it whatever JuraCAD sent (`cardDetailsFor`), and while the details are those words
-  (`usesCardLine`, `sameWords`: spacing/case aside) the strip engraves the card's own `info` lettering (`BaseArt.info` +
-  its text; `placeLine`: baseline and capitals from its first figure, so accents/commas don't shift it), else the words in
-  poppins-bold; "Use the island card's line" puts them back. `detailsCaps`: DETAILS_CAPS, shrunk down to
-  `LEAST_DETAILS_CAPS` 1.8 to fit between logo and arrow (`wordsRoom`); wordsFit warns only past that. Other areas get
-  JuraCAD's line in the card's format (its baseDetails.ts: named highest summit). Tests: tests/puzzleBase; smoke (Scotland).
+  Details = the island card's line, in the owner's chosen style (their Arran base): pure `src/model/cardDetails.ts`
+  `CARD_DETAILS` (by island id — JuraCAD's list ids = public/brand's names; 14 isles, Scotland in `BRAND_ISLANDS`) worded as
+  the cards ("Beinn an Òir 785 m") but MIXED CASE with single " · " (`DETAILS_SEP`); the window starts with it whatever
+  JuraCAD sent (`cardDetailsFor`), other areas get JuraCAD's line through `baseDetails` (the cards' wide dots and capitals
+  from older JuraCADs → " · " and `ordinaryCase`: a known card peak's own spelling, else Title case with Gaelic/English
+  small words — an, na, of… — kept small; "HIGHEST POINT" → "Highest point"). Engraved ALWAYS as a TextItem in Inter
+  regular (makeText's default; `detailsItem`) — v0.76's card-artwork capitals (`placeLine`/`usesCardLine`/`BaseArt.info`)
+  are gone. The name: the isle's brand `name` art + dashes, else Inter bold with `NAME_SPACING` (0.32 × caps — as wide as
+  the logos' spaced capitals). `stripLayout`: logo `LOGO_H` 14 tall at the left, shrunk to `LEAST_LOGO_H` 8 when the words
+  need the room; the words centred on the board when they fit clear of logo and arrow, else in the middle of the room
+  between them (centred whatever, they ran over the 76 mm logo on boards under ~300 mm); `wordsFit` measures the real name
+  art / text widths against that room. `detailsCaps` shrinks to `LEAST_DETAILS_CAPS` 1.8. Tests: tests/puzzleBase; smoke (Scotland).
+  Overlapping strokes (the owner's Isle of Man report: notches in "4.5° W · SNAEFELL"): the brand files' letters are
+  font/PDF strokes laid over each other (an E's bars over its upright, a 4's stem over its triangle; some cross themselves),
+  meant to be filled nonzero — engraving is filled even–odd, so every overlap became a hole. `src/geometry/artFill.ts`
+  `filledLoops`/`filledArt` (cached per loops array) = boolean.ts `nonzeroFill` (`positiveFill` with a fill rule; pieces level
+  but for rounding are now judged above/below, which fixed a crossing piece being dropped); used by puzzleBase's `placeArt`
+  and slices' `placedArt`, so every consumer of brand art gets clean outlines. Only the `info` lines had overlaps (names, logos,
+  outlines were clean). Tests: tests/brandFill (all 14 isles × 4 parts on a 0.01 mm grid: even–odd of the result = nonzero of
+  the artwork; a whole base through makeSheet; true holes kept), `tests/support/fillRaster.ts` `fillMismatch`, slices.
   Pushed together: newer JuraCADs send `pushed` {width, height, windows?} (the puzzle with its pieces' gaps closed, as on a
   stand) worked out at JuraCAD's "Base fit gap" (`PuzzleBaseInfo.baseFit`, 0.13 mm at first: the room the window needs is
   in the outline); `sizeFromSent(sent, shaped)` takes that size (and shape), else (older parcels, or a shape it couldn't
