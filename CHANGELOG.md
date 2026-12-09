@@ -6,7 +6,13 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.82 — A tidier side panel
+## v0.83 — The design at a glance
+
+- With nothing selected, the side panel now sums your design up: the material, how much room it all takes, how many
+  shapes are cut, scored and engraved, how much line the laser runs (or area it engraves), and whether anything is
+  off the bed or hidden.
+
+## v0.82 — A tidier side panel · commit `c64458b`
 
 - The side panel keeps the everyday settings in view — name, cut, score or engrave, position and size — and folds the
   rest into sections that open with a click: **Scale, turn and flip**, **Holding tabs**, **Measurements**, **Line up

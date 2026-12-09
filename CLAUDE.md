@@ -691,6 +691,10 @@
   "Measurements" (`MeasuresSection`, line length as summary); several shapes: "Line up and space out" (AlignControls +
   set a gap); MakeMore = "More tools". New panel content: put it in a section unless it's everyday. Smoke: the folds
   start closed, open with a click and are remembered (they then stay open for the rest of the test).
+- v0.83: pure `src/model/overview.ts` `designOverview(doc)` (per op: shapes + line length — or, engraving, area; the
+  size of everything together; offBed/hidden/sheet counts; material outlines left out) → SidePanel `DesignOverview`
+  (with nothing picked and shapes on the bed: material — its thickness added only when the name doesn't say it —,
+  the size, a row per op used, notes). Tests: tests/overview; smoke: the panel sums the design up.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
