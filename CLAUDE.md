@@ -182,6 +182,11 @@
   v0.87 `markHalo` (mm; missing/0 = none, byte for byte as before; ≤ MOST_MARK_HALO 3; choosing the Munros in the window
   starts it at USUAL_MARK_HALO 0.5): knockOut's zones (`ClearZone` {box, inside}: label halos + `triangleZone`, `fromTriangle`
   distance) break every line but marks/frame within it of each triangle — on its own when "Lines stop round names" is off.
+  v0.88 `EtchSpec.surface` (`Surface` "aluminium" — ETCH_DEFAULTS', the owner etches contours only on anodised
+  aluminium — | "wood"; `surfaceOf` = anything odd is aluminium): `SURFACES` {line (preview width), gap (thick lines'
+  spacing: etchItems' `lineOutlines(l, gap)`; LINE_GAP = wood's), tightest (the close-contours warning), mark, bare};
+  `anodised` (preview colour, preset optional key; `ANODISED` swatches `.anodised-swatch`). EtchPreview: BARE/BURN from
+  the surface, strokes × line/wood.line, `MetalSheen` (brushed grain pattern + sheen gradient) on aluminium.
   `detail` usual/fine/finest → `latticeStep` (DETAIL_STEPS, ≥ half the heights' spacing on the board; in groundKey);
   marchingSquares takes `cellBlocks` (16-cell min/max, levels skip blocks) and joins pieces through a typed-array hash.
   Big areas' coastline (> COAST_MOST: Scotland): `src/terrain/coastTiles.ts` = JuraCAD's, `readCoastWays(text)` for

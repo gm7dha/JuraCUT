@@ -1,5 +1,5 @@
 /**
- * The Contour etch window: a real island etched into wood as a map — coast, contours (the hundreds thicker and
+ * The Contour etch window: a real island etched into anodised aluminium or wood as a map — coast, contours (the hundreds thicker and
  * labelled), and whichever of roads, tracks, paths, railways, rivers, streams, lochs, reservoirs, woods, buildings and
  * names are wanted. Any road, path, river, loch or wood can also be clicked off (and on again) in the preview. Heights
  * come from the height tiles; the land and coast from the same code as Island relief (terrain/relief.ts); the map from
@@ -14,7 +14,7 @@ import { etchItems, lineOutlines } from "../model/etchItems";
 import { ETCH_PRESETS_KEY } from "../model/presets";
 import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
-import { ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, MOST_MARK_HALO, USUAL_MARK_HALO, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
+import { ANODISED, SURFACES, surfaceOf, type Surface, ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, MOST_MARK_HALO, USUAL_MARK_HALO, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
 import type { ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
@@ -27,13 +27,10 @@ import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
-const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "markHalo", "detail"] as const;
+const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "markHalo", "detail", "anodised"] as const;
 const NONE: string[] = [];
 /** Names' fonts offered (those that read well small). */
 const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
-/** The preview's wood and burn colours. */
-const WOOD = "#ecd6b0";
-const BURN = "#5b3a1e";
 const PICKED_OFF = "#c0392b";
 /** A name hidden by hand: still there to click back, but greyed. */
 const HIDDEN_NAME = "#b3a48c";
@@ -124,7 +121,7 @@ export function ContourEtchDialog() {
     s.addItems(items);
     close();
     s.requestFit();
-    s.showToast(`Put the contour etch on the bed (${items.length} shapes): the lines are scored (line engraving) and the names ${spec.labelStyle === "score" ? "outlined" : "filled in"}. Try the power on an offcut of the same wood first.`, "success");
+    s.showToast(`Put the contour etch on the bed (${items.length} shapes): the lines are scored (line engraving) and the names ${spec.labelStyle === "score" ? "outlined" : "filled in"}. Try the power on an offcut of the same ${surfaceOf(spec) === "wood" ? "wood" : "aluminium"} first.`, "success");
   };
 
   const toggleDropped = (id: string) =>
@@ -237,7 +234,7 @@ export function ContourEtchDialog() {
   return (
     <Modal title="Contour etch" onClose={close} width={1180}>
       <p className="small" style={{ marginTop: 0 }}>
-        A real island etched into wood as a map: the coast, contour lines (every hundred metres thicker, with its height), and as much of the map as you like — roads, tracks, paths up the hills, railways, rivers and streams, lochs and reservoirs, woods, buildings, and the names of hills, towns, villages and lochs. Tick what you want; click any road, path, river, loch or wood in the preview to leave it off (and again to put it back).
+        A real island etched into anodised aluminium or wood as a map: the coast, contour lines (every hundred metres thicker, with its height), and as much of the map as you like — roads, tracks, paths up the hills, railways, rivers and streams, lochs and reservoirs, woods, buildings, and the names of hills, towns, villages and lochs. Tick what you want; click any road, path, river, loch or wood in the preview to leave it off (and again to put it back).
       </p>
       <div className="trace-layout etch-layout">
         <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
@@ -283,6 +280,36 @@ export function ContourEtchDialog() {
               }} />
           </details>
 
+          <div className="field-label">What it's etched into</div>
+          <div className="field-row">
+            <label className="field" title="On anodised aluminium the laser takes the colour off in fine silver lines, so contours can come much closer together than on wood, where lines burn wider.">
+              <span>Material</span>
+              <select value={surfaceOf(spec)} aria-label="Material" onChange={(e) => set("surface", e.target.value as Surface)}>
+                <option value="aluminium">{SURFACES.aluminium.name}</option>
+                <option value="wood">{SURFACES.wood.name}</option>
+              </select>
+            </label>
+            {surfaceOf(spec) === "aluminium" && (
+              <div className="field">
+                <span>Colour (for the preview)</span>
+                <div className="anodised-swatches" role="radiogroup" aria-label="Anodised colour">
+                  {ANODISED.map(([name, hex]) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      role="radio"
+                      aria-checked={(spec.anodised ?? ANODISED[0][1]) === hex}
+                      aria-label={name}
+                      title={name}
+                      className="anodised-swatch"
+                      style={{ backgroundColor: hex }}
+                      onClick={() => set("anodised", hex)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           <div className="field-label">Size</div>
           <div className="field-row">
             <Num label="Island size" value={spec.size} onChange={(v) => set("size", v)} unit="mm" min={40} max={2000} hint="The island's longer side." />
@@ -379,7 +406,7 @@ export function ContourEtchDialog() {
               </label>
               <Num label="Triangle size" value={spec.markSize ?? MARK_SIZE} onChange={(v) => set("markSize", v)} unit="mm" min={0.6} max={10} step={0.1} />
               <Num label="Clear space round them" value={spec.markHalo ?? 0} onChange={(v) => set("markHalo", v)} unit="mm" min={0} max={MOST_MARK_HALO} step={0.1} hint="The contours, coast and map lines stop this far from each triangle, so the triangles stand out (0: lines run right up to them)." />
-              {spec.markStyle === "filled" && <Num label="Gap where they overlap" value={spec.markGap ?? MARK_GAP} onChange={(v) => set("markGap", v)} unit="mm" min={0} max={2} step={0.05} hint="Triangles that overlap are kept apart by a strip of bare wood this wide, the higher hill on top (0: they run together)." />}
+              {spec.markStyle === "filled" && <Num label="Gap where they overlap" value={spec.markGap ?? MARK_GAP} onChange={(v) => set("markGap", v)} unit="mm" min={0} max={2} step={0.05} hint="Triangles that overlap are kept apart by a strip of bare surface this wide, the higher hill on top (0: they run together)." />}
             </div>
           )}
           {check("towns", "Towns")}
@@ -462,9 +489,47 @@ export function ContourEtchDialog() {
   );
 }
 
+/**
+ * Anodised aluminium's look over its colour: a soft sheen across the plate (lighter at the top left, darker at the
+ * bottom right) and fine brushed grain running across it.
+ */
+function MetalSheen({ box }: { box: number[] }) {
+  // Grain lines at uneven spacings and strengths in a 2 mm tile, so it doesn't look ruled.
+  const grain: [number, number][] = [
+    [0.1, 0.08],
+    [0.37, 0.05],
+    [0.55, 0.1],
+    [0.9, 0.04],
+    [1.12, 0.07],
+    [1.41, 0.05],
+    [1.63, 0.09],
+    [1.86, 0.04],
+  ];
+  return (
+    <>
+      <defs>
+        <linearGradient id="etch-sheen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity={0.22} />
+          <stop offset="0.45" stopColor="#ffffff" stopOpacity={0.04} />
+          <stop offset="0.6" stopColor="#ffffff" stopOpacity={0.1} />
+          <stop offset="1" stopColor="#000000" stopOpacity={0.22} />
+        </linearGradient>
+        <pattern id="etch-grain" width={40} height={2} patternUnits="userSpaceOnUse">
+          {grain.map(([y, o], i) => (
+            <rect key={i} x={0} y={y} width={40} height={0.06} fill={i % 2 ? "#000000" : "#ffffff"} opacity={o} />
+          ))}
+        </pattern>
+      </defs>
+      <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill="url(#etch-grain)" />
+      <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill="url(#etch-sheen)" />
+    </>
+  );
+}
+
+/** How wide each layer's lines come out on wood (mm); other surfaces scale these to their own line width. */
 const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
 
-/** The etch on wood: lines as they'll burn (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
+/** The etch on its surface: lines as they'll come out (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
 function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void; onToggleName: (id: string) => void; onMoveName: (id: string, offset: [number, number] | null) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<Orbit | null>(null);
@@ -527,16 +592,22 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
     setTimeout(() => (drag.current = null), 0);
   };
 
+  // The surface's colours and line widths.
+  const surface = SURFACES[surfaceOf(spec)];
+  const BARE = surfaceOf(spec) === "aluminium" ? (spec.anodised ?? ANODISED[0][1]) : surface.bare;
+  const BURN = surface.mark;
+  const thin = surface.line / SURFACES.wood.line;
+  const metal = surfaceOf(spec) === "aluminium";
   // Lines by kind (drawn once each), the map's own pickable on top.
   const paths = useMemo(() => {
     const out: { d: string; w: number; dash?: string; id?: string; name?: string; off?: true }[] = [];
     for (const l of [...etch.lines, ...etch.pickedOffLines.map((x) => ({ ...x, off: true as const }))]) {
       const pts = l.pts.map((p) => `${p[0].toFixed(2)},${(-p[1]).toFixed(2)}`).join("L");
-      const w = (STROKE[l.layer] ?? 0.12) + (l.weight - 1) * 0.12;
+      const w = (STROKE[l.layer] ?? 0.12) * thin + (l.weight - 1) * surface.gap;
       out.push({ d: `M${pts}${l.closed ? "Z" : ""}`, w, ...(l.dash ? { dash: `${l.dash[0]} ${l.dash[1]}` } : {}), ...(l.id ? { id: l.id, name: l.name } : {}), ...("off" in l ? { off: true as const } : {}) });
     }
     return out;
-  }, [etch]);
+  }, [etch, thin, surface.gap]);
   // Filled summit triangles.
   const markFill = useMemo(() => (etch.markFill.length ? etch.markFill.map((r) => `M${r.map((p) => `${p[0].toFixed(2)},${(-p[1]).toFixed(2)}`).join("L")}Z`).join("") : null), [etch]);
   // Every name, shown or hidden (greyed), with a box round it to click.
@@ -581,7 +652,8 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
         onPointerCancel={onUp}
         onDoubleClick={() => setView(null)}
       >
-        <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill={WOOD} />
+        <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill={BARE} />
+        {metal && <MetalSheen box={box} />}
         <g fill="none" stroke={BURN} strokeLinecap="round" strokeLinejoin="round">
           {paths.map((p, i) => (
             <path key={i} d={p.d} strokeWidth={p.off ? 0.12 : p.w} stroke={p.off ? PICKED_OFF : undefined} strokeDasharray={p.off ? "0.6 0.6" : p.dash} opacity={hover && p.id === hover.id ? 0.5 : p.off ? 0.8 : 1} />

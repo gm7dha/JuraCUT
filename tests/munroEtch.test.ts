@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { gridFrom } from "../src/terrain/elevation";
 import { parseGridRef } from "../src/terrain/osGrid";
-import { ETCH_DEFAULTS, etchGround, filledMarks, makeEtch, MARK_SIZE, summitMark, type EtchSpec } from "../src/terrain/contourEtch";
+import { ETCH_DEFAULTS, etchGround, filledMarks, makeEtch, MARK_SIZE, SURFACES, summitMark, surfaceOf, type EtchSpec } from "../src/terrain/contourEtch";
+import { lineOutlines } from "../src/model/etchItems";
 import { MUNROS, munrosOnGrid } from "../src/terrain/munros";
 import { booleanRings } from "../src/geometry/boolean";
 import { etchItems } from "../src/model/etchItems";
@@ -121,5 +122,27 @@ describe("the Munros", () => {
     expect(before).toBeGreaterThan(0);
     // No halo: the same as before.
     expect(JSON.stringify(makeEtch(g, { ...s, markHalo: 0 }, null, grid).lines)).toBe(JSON.stringify(plain.lines));
+  });
+
+  it("etches anodised aluminium finer than wood", () => {
+    expect(ETCH_DEFAULTS.surface).toBe("aluminium");
+    expect(surfaceOf({ surface: "wood" })).toBe("wood");
+    expect(surfaceOf({ surface: "glass" as never })).toBe("aluminium");
+    expect(SURFACES.aluminium.tightest).toBeLessThan(SURFACES.wood.tightest);
+    // A steep pretend hill: contours about 0.19 mm apart — fine on aluminium, too close on wood.
+    const steep = gridFrom(area.sw, area.width, area.height, 100, (e, n) => Math.max(0, 2000 - Math.hypot(e - 295000, n - 800000) / 4));
+    const s: EtchSpec = { ...spec, size: 150, interval: 5, hills: "map" };
+    const g = etchGround(steep, area, s);
+    const warned = (x: EtchSpec) => makeEtch(g, x, null, steep).warnings.some((w) => w.includes("too close to etch"));
+    expect(warned({ ...s, surface: "wood" })).toBe(true);
+    expect(warned({ ...s, surface: "aluminium" })).toBe(false);
+    // A thick line's lines sit closer on aluminium, so they etch as one broad line.
+    const l = { pts: [[0, 0], [10, 0]] as Pt[], closed: false, layer: "index" as const, weight: 2 };
+    const across = (gap: number) => {
+      const [a, b] = lineOutlines(l, gap);
+      return Math.abs((a.segments[0] as { from: Pt }).from[1] - (b.segments[0] as { from: Pt }).from[1]);
+    };
+    expect(across(SURFACES.aluminium.gap)).toBeCloseTo(0.07, 6);
+    expect(across(SURFACES.wood.gap)).toBeCloseTo(0.12, 6);
   });
 });

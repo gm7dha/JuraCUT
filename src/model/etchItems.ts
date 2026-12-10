@@ -5,12 +5,12 @@
  * from the bed's front-left corner.
  */
 import type { Pt, Segment } from "../geometry/segments";
-import type { Etch, EtchLayer, EtchLine, EtchSpec } from "../terrain/contourEtch";
+import { SURFACES, surfaceOf, type Etch, type EtchLayer, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { makeRect, makeShape, makeText, movedItem } from "./shapes";
 import type { Item, Outline } from "./types";
 
-/** How far apart the lines of a thick line are (mm): about a laser line's width, so they etch as one broad line. */
-export const LINE_GAP = 0.12;
+/** How far apart the lines of a thick line are on wood (mm): about a laser line's width, so they etch as one broad line (each surface's own: SURFACES' `gap`). */
+export const LINE_GAP = SURFACES.wood.gap;
 
 const LAYER_NAMES: Record<EtchLayer, string> = {
   coast: "coast",
@@ -97,13 +97,13 @@ export function dashes(pts: Pt[], closed: boolean, on: number, off: number): Pt[
 }
 
 /** One line as outlines to score: its dashes, each `weight` lines side by side. */
-export function lineOutlines(l: EtchLine): Outline[] {
+export function lineOutlines(l: EtchLine, gap = LINE_GAP): Outline[] {
   const pieces: { pts: Pt[]; closed: boolean }[] = l.dash ? dashes(l.pts, l.closed, l.dash[0], l.dash[1]).map((pts) => ({ pts, closed: false })) : [{ pts: l.pts, closed: l.closed }];
   const out: Outline[] = [];
   const w = Math.max(1, Math.round(l.weight));
   for (const p of pieces)
     for (let k = 0; k < w; k++) {
-      const d = (k - (w - 1) / 2) * LINE_GAP;
+      const d = (k - (w - 1) / 2) * gap;
       out.push(outlineOf(offsetLine(p.pts, p.closed, d), p.closed));
     }
   // Railways: a tick across every 3 mm, as on a map.
@@ -126,7 +126,7 @@ export function etchItems(etch: Etch, spec: EtchSpec, name: string, freshId: () 
   const byLayer = new Map<EtchLayer, Outline[]>();
   for (const l of etch.lines) {
     const list = byLayer.get(l.layer) ?? [];
-    list.push(...lineOutlines(l));
+    list.push(...lineOutlines(l, SURFACES[surfaceOf(spec)].gap));
     byLayer.set(l.layer, list);
   }
   for (const layer of ORDER) {

@@ -499,6 +499,10 @@ try {
     await page.mouse.move(x + 40, y + 25, { steps: 5 });
     await page.mouse.up();
   });
+  // Anodised aluminium is the usual material; a colour picked for the preview.
+  expect((await page.inputValue("select[aria-label='Material']")) === "aluminium", "contour etches start on anodised aluminium");
+  await page.click(".anodised-swatch[aria-label='Blue']");
+  await page.waitForSelector(".anodised-swatch[aria-label='Blue'][aria-checked='true']");
   // Filled summit triangles (engraved).
   await page.selectOption("select[aria-label='Triangles']", "filled");
   await page.waitForSelector("text=Gap where they overlap");
