@@ -499,6 +499,8 @@ try {
     await page.mouse.move(x + 40, y + 25, { steps: 5 });
     await page.mouse.up();
   });
+  // The ready-made Scotland preset is offered (not loaded: it would fetch real heights).
+  expect((await page.locator("select[aria-label='Presets'] option", { hasText: "Scotland — the 282 Munros" }).count()) === 1, "the ready-made Scotland Munros preset is offered");
   // Anodised aluminium is the usual material; a colour picked for the preview.
   expect((await page.inputValue("select[aria-label='Material']")) === "aluminium", "contour etches start on anodised aluminium");
   await page.click(".anodised-swatch[aria-label='Blue']");

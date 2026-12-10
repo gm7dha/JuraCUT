@@ -75,6 +75,11 @@ export interface EtchSpec {
    * (1400, ≥ 0.15 mm) or finest (2400, ≥ 0.1 mm) — never finer than half the heights' own spacing on the board.
    */
   detail?: "usual" | "fine" | "finest";
+  /**
+   * Islands smaller than this on the board are left off (mm²; missing = relief's LEAST_ISLET, 6). Anodised aluminium shows
+   * far smaller ones.
+   */
+  smallestIsland?: number;
   /** Which hills are named and marked: the map's (missing) or every Munro (munros.ts), whatever the map has. */
   hills?: "map" | "munros";
   /** The summit triangles: outlined (scored; missing) or filled in (engraved). */
@@ -114,6 +119,9 @@ export interface EtchSpec {
   /** Names moved by hand: "id|dx|dy", mm from where the name would usually go (`EtchLabel.home`). See `movedName`. */
   movedNames?: string[];
 }
+
+/** The spec's settings that may be missing, kept with presets as they are. */
+export const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "markHalo", "detail", "anodised", "smallestIsland"] as const;
 
 export const ETCH_DEFAULTS: EtchSpec = {
   surface: "aluminium",
@@ -314,7 +322,7 @@ export function surfaceOf(s: Pick<EtchSpec, "surface">): Surface {
 
 /** The settings that change the land and contours (the rest only change what's drawn on top). */
 export function groundKey(s: EtchSpec): string {
-  return JSON.stringify([s.size, s.sea, s.land, s.leaveOut ?? [], s.interval, s.smooth, s.frame, s.scaleBar, !!s.name.trim(), s.detail ?? "usual"]);
+  return JSON.stringify([s.size, s.sea, s.land, s.leaveOut ?? [], s.interval, s.smooth, s.frame, s.scaleBar, !!s.name.trim(), s.detail ?? "usual", s.smallestIsland ?? null]);
 }
 
 export function etchProblems(s: EtchSpec): string[] {
@@ -330,7 +338,7 @@ export function etchGround(grid: HeightGrid, area: ReliefArea, s: EtchSpec, coas
   const relief = makeRelief(
     grid,
     area,
-    { ...RELIEF_DEFAULTS, finish: "mark", size: s.size, sea: s.sea, land: s.land, leaveOut: s.leaveOut, contours: 0, puzzle: "none", frame: s.frame, name: s.name, scaleBar: s.scaleBar },
+    { ...RELIEF_DEFAULTS, finish: "mark", size: s.size, sea: s.sea, land: s.land, leaveOut: s.leaveOut, contours: 0, puzzle: "none", frame: s.frame, name: s.name, scaleBar: s.scaleBar, ...(s.smallestIsland !== undefined ? { leastIslet: s.smallestIsland } : {}) },
     coast,
     names,
   );

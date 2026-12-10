@@ -1,6 +1,7 @@
 /**
  * Saved settings for the island windows: pick one to put it all back (the island and every setting), save the window's
- * settings under a name, or delete one. Kept in this browser (localStorage), one list per window.
+ * settings under a name, or delete one. Kept in this browser (localStorage), one list per window. A window may also offer
+ * ready-made presets (`ready`), listed first: they can be used, and saved under another name, but not deleted.
  */
 import { useState } from "react";
 import { freePresetName, presetName, readPresets, withoutPreset, withPreset, type Preset } from "../model/presets";
@@ -21,6 +22,7 @@ export function PresetBar<T extends object>({
   suggested,
   onLoad,
   onToast,
+  ready = [],
 }: {
   storageKey: string;
   defaults: T;
@@ -31,6 +33,8 @@ export function PresetBar<T extends object>({
   suggested: string;
   onLoad: (p: Preset<T>) => void;
   onToast: (text: string) => void;
+  /** Ready-made presets, listed first (never stored or deleted). */
+  ready?: Preset<T>[];
 }) {
   const [list, setList] = useState(() => readKept(storageKey, defaults, optional));
   const [chosen, setChosen] = useState("");
@@ -53,9 +57,12 @@ export function PresetBar<T extends object>({
     setChosen(name);
     setNaming(null);
   };
-  const use = (name: string) => {
-    setChosen(name);
-    const p = list.find((q) => q.name === name);
+  // A ready-made one is chosen as "ready:<name>", so a saved preset of the same name stays its own.
+  const READY = "ready:";
+  const isReady = chosen.startsWith(READY);
+  const use = (value: string) => {
+    setChosen(value);
+    const p = value.startsWith(READY) ? ready.find((q) => q.name === value.slice(READY.length)) : list.find((q) => q.name === value);
     if (p) onLoad(p);
   };
   return (
@@ -63,27 +70,52 @@ export function PresetBar<T extends object>({
       <div className="field-label">Presets</div>
       {naming === null ? (
         <div className="preset-row">
-          <select value={chosen} onChange={(e) => use(e.target.value)} aria-label="Presets" disabled={!list.length}>
-            <option value="">{list.length ? "Use a saved preset…" : "No presets saved yet"}</option>
-            {list.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
+          <select value={chosen} onChange={(e) => use(e.target.value)} aria-label="Presets" disabled={!list.length && !ready.length}>
+            <option value="">{list.length || ready.length ? "Use a preset…" : "No presets saved yet"}</option>
+            {ready.length > 0 && (
+              <optgroup label="Ready-made">
+                {ready.map((p) => (
+                  <option key={READY + p.name} value={READY + p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {list.length > 0 &&
+              (ready.length ? (
+                <optgroup label="Saved in this browser">
+                  {list.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : (
+                list.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))
+              ))}
           </select>
-          <button type="button" className="text-button" onClick={() => setNaming(chosen || freePresetName(list, suggested))} title="Keep the island and all of these settings under a name, to use again later.">
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setNaming(chosen && !isReady ? chosen : freePresetName(list, isReady ? `${chosen.slice(READY.length)} (mine)` : suggested))}
+            title="Keep the island and all of these settings under a name, to use again later."
+          >
             Save…
           </button>
           <button
             type="button"
             className="text-button"
-            disabled={!chosen}
+            disabled={!chosen || isReady}
             onClick={() => {
               keep(withoutPreset(list, chosen));
               onToast(`Deleted the preset “${chosen}”.`);
               setChosen("");
             }}
-            title="Delete the chosen preset."
+            title={isReady ? "Ready-made presets can't be deleted." : "Delete the chosen preset."}
           >
             Delete
           </button>
