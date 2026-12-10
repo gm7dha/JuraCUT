@@ -13,7 +13,9 @@ Needs fontTools (pip install fonttools). Run from the repository root:
 
 The fonts shipped (all under the SIL Open Font License, see src/geometry/fonts/LICENSE.md):
 Inter Regular and Bold, Poppins Regular and Bold, Lora Regular (shown as "Book serif"), Great Vibes, Allura,
-Pacifico, Caveat, Amatic SC Bold, Bebas Neue, Anton, DM Serif Display, Saira Stencil One. Don't add a font under a
+Pacifico, Caveat, Amatic SC Bold, Bebas Neue, Anton, DM Serif Display, Saira Stencil One, Montserrat Bold (the static
+fonts/ttf/Montserrat-Bold.ttf of github.com/JulietaUla/Montserrat, whose letters have no overlapping strokes — a variable font
+cut to a weight keeps its overlaps, which the laser's even–odd fill would leave as holes). Don't add a font under a
 Reserved Font Name (see its OFL.txt): a converted outline file is a Modified Version.
 """
 import json

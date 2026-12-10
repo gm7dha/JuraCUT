@@ -18,6 +18,7 @@ import bebasNeue from "./fonts/bebas-neue.json";
 import anton from "./fonts/anton.json";
 import dmSerifDisplay from "./fonts/dm-serif-display.json";
 import sairaStencil from "./fonts/saira-stencil.json";
+import montserratBold from "./fonts/montserrat-bold.json";
 import { moveSegment, pathsBox, type Pt, type Segment } from "./segments";
 
 export interface OutlineFont {
@@ -46,7 +47,8 @@ export type FontId =
   | "pacifico"
   | "caveat"
   | "amatic-sc"
-  | "saira-stencil";
+  | "saira-stencil"
+  | "montserrat-bold";
 
 /** The fonts, in the order the app lists them. */
 export const FONTS: Record<FontId, OutlineFont> = {
@@ -64,6 +66,7 @@ export const FONTS: Record<FontId, OutlineFont> = {
   "caveat": caveat as OutlineFont,
   "amatic-sc": amaticSc as OutlineFont,
   "saira-stencil": sairaStencil as OutlineFont,
+  "montserrat-bold": montserratBold as OutlineFont,
 };
 
 /** Fonts whose letters join up or overlap (scripts): their words are joined into one shape by default. */

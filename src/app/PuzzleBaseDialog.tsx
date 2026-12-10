@@ -9,8 +9,8 @@ import type { Pt } from "../geometry/segments";
 import { itemOutlines } from "../model/shapes";
 import { newId } from "../model/document";
 import { BRIDGE, TONGUE } from "../model/baseWindow";
-import { baseDetails, cardDetailsFor, sameWords } from "../model/cardDetails";
-import { BRAND_ISLANDS, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
+import { cardDetailsFor, sameWords, wordsFromSent } from "../model/cardDetails";
+import { BRAND_ISLANDS, isleLettering, boardSize, windowShape, frameNote, puzzleBaseItems, sizeFromSent, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, windowSize, wordsFit, type BaseArt, type PuzzleBaseSpec } from "../model/puzzleBase";
 import { useDocument, useStore } from "../model/store";
 import { BRAND_VERSION, isBrandArt, type BrandArt } from "../terrain/slices";
 import { Icons } from "./icons";
@@ -48,7 +48,7 @@ export function PuzzleBaseDialog() {
   // The window is cut exactly to what JuraCAD sent (the room is in it: JuraCAD's "base fit gap"), or to the size typed.
   const [spec, setSpec] = useState<PuzzleBaseSpec>(() => ({
     ...PUZZLE_BASE_DEFAULTS,
-    ...(sent ? { ...sizeFromSent(sent, true), name: sent.name, details: cardDetailsFor(sent.islandId) ?? baseDetails(sent.details ?? "") } : {}),
+    ...(sent ? { ...sizeFromSent(sent, true), ...wordsFromSent(sent) } : {}),
     ...(sent?.seaTop !== undefined ? { frame: Math.round(sent.seaTop * 10) / 10 } : doc.material.thickness > 0 ? { frame: doc.material.thickness } : {}),
   }));
   const set = <K extends keyof PuzzleBaseSpec>(k: K, v: PuzzleBaseSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
@@ -61,7 +61,11 @@ export function PuzzleBaseDialog() {
       return { ...s, ...size, windows: on ? size.windows : undefined };
     });
   const shaped = windowShape(spec);
-  const art = useArt(sent?.islandId);
+  const isleArt = useArt(sent?.islandId);
+  // The isle's own name lettering only while the name is still the isle's; a name typed (here or in JuraCAD) is set in the
+  // same lettering's font instead.
+  const ownName = isleLettering(spec.name, sent?.islandId, sent);
+  const art = useMemo(() => (isleArt?.name && !ownName ? { ...(isleArt.logo ? { logo: isleArt.logo } : {}) } : isleArt), [isleArt, ownName]);
   const cardLine = cardDetailsFor(sent?.islandId);
   const shapeFailed = !!spec.windows && !shaped ? ["The puzzle's outline couldn't be made into a window — untick “Window shaped to the puzzle” for a rectangle."] : [];
   const problems = [...puzzleBaseProblems(spec), ...shapeFailed, ...wordsFit(spec, !!art?.logo, art)];
@@ -180,7 +184,7 @@ export function PuzzleBaseDialog() {
                   Use the island card's line ({cardLine})
                 </button>
               )}
-              {!art?.name && <p className="muted small">{art?.logo ? "The name is engraved in Inter bold capitals (Coast & Contour's own lettering is only to hand for its own isles)." : "Coast & Contour's logo isn't to hand (offline?): the name, details and north arrow are engraved."}</p>}
+              {!art?.name && <p className="muted small">{art?.logo ? "The name is engraved in Montserrat Bold capitals, spaced as Coast & Contour's own island names are, with a dash each side." : "Coast & Contour's logo isn't to hand (offline?): the name, details and north arrow are engraved."}</p>}
             </>
           )}
           {tooBig && <p className="error-text small">The boards ({fmt(W)} × {fmt(H)} mm) are bigger than the laser's {doc.bed[0]} × {doc.bed[1]} mm bed.</p>}

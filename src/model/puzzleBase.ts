@@ -183,12 +183,61 @@ function detailsWidth(s: PuzzleBaseSpec, caps = DETAILS_CAPS): number {
   return box ? box[2] - box[0] : 0;
 }
 
-/** The name when no artwork of the isle's own is to hand: Inter bold capitals spaced out as the logos' are. */
+/**
+ * The name when no artwork of the isle's own is to hand (another place, or a name typed): Montserrat Bold capitals, the
+ * lettering of Coast & Contour's own island names (scripts/brand/README.md), at the same size and spacing as the artwork —
+ * so "LOCH NESS" looks exactly like "ISLE OF ARRAN".
+ */
 function nameItem(words: string, x: number, y: number, id: string, label: string) {
-  return { ...makeText(id, x, y, words, NAME_CAPS), name: `${label} — name`, align: "centre" as const, font: "inter-bold" as const, letterSpacing: NAME_SPACING };
+  return { ...makeText(id, x, y, words, NAME_LETTER_CAPS), name: `${label} — name`, align: "centre" as const, font: NAME_FONT, letterSpacing: NAME_SPACING };
 }
-/** Extra room between the name's letters when it's set in Inter (mm): as wide as the logos' spaced-out capitals. */
-export const NAME_SPACING = round(NAME_CAPS * 0.32);
+/** The isles' names' lettering: Montserrat Bold. */
+export const NAME_FONT = "montserrat-bold" as const;
+/**
+ * The artwork is scaled so its letters' full height (an O or S dips below the line and rises above the capitals) is
+ * NAME_CAPS: Montserrat's capitals are 700 of the 724 units an O spans, so typed capitals are that share of NAME_CAPS.
+ */
+export const NAME_LETTER_CAPS = round((NAME_CAPS * 700) / 724);
+/**
+ * Extra room between the name's letters (mm): Coast & Contour's names are spaced 0.2308 × the capitals' height (fitted to
+ * every isle's artwork letter by letter, to 0.015 mm: Arran, Skye, Man, Jura, Mull, Wight…).
+ */
+export const NAME_TRACKING = 0.2308;
+/** How far an O dips below the baseline, at the artwork's size (mm): 12 of 724 units. */
+const NAME_DIP = (NAME_CAPS * 12) / 724;
+export const NAME_SPACING = round(NAME_LETTER_CAPS * NAME_TRACKING);
+
+/** What each isle's name artwork spells (public/brand/<id>.json's `name`). */
+export const BRAND_NAMES: Record<string, string> = {
+  "ailsa-craig": "AILSA CRAIG",
+  anglesey: "ANGLESEY",
+  arran: "ISLE OF ARRAN",
+  "great-britain": "GREAT BRITAIN",
+  islay: "ISLAY",
+  jura: "ISLE OF JURA",
+  "lewis-harris": "LEWIS AND HARRIS",
+  man: "ISLE OF MAN",
+  mull: "ISLE OF MULL",
+  orkney: "ORKNEY",
+  scotland: "SCOTLAND",
+  shetland: "SHETLAND",
+  skye: "ISLE OF SKYE",
+  wight: "ISLE OF WIGHT",
+};
+
+const plain = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleUpperCase("en-GB");
+
+/**
+ * Whether the base's name is the isle's own, so its artwork lettering is engraved: the name reads as what the artwork
+ * spells (with or without "Isle of"), or it's the name JuraCAD sent for that isle and nobody typed it there.
+ */
+export function isleLettering(name: string, islandId: string | undefined, sent?: { name: string; edited?: string[] } | null): boolean {
+  const own = islandId && Object.prototype.hasOwnProperty.call(BRAND_NAMES, islandId) ? BRAND_NAMES[islandId] : null;
+  if (!own || !name.trim()) return false;
+  const n = plain(name);
+  if (n === own || `ISLE OF ${n}` === own || n.replace(/ & /g, " AND ") === own) return true;
+  return !!sent && !sent.edited?.includes("name") && n === plain(sent.name);
+}
 
 /** The logo's usual height on the strip, and the least it's made to leave room for the words (mm). */
 export const LOGO_H = Math.min(STRIP - 8, 14);
@@ -294,7 +343,11 @@ export function puzzleBaseItems(s: PuzzleBaseSpec, art: BaseArt | null, freshId:
       const moved = a.loops.map((l) => l.map(([px, py]): Pt => [px + left + dash + gap, py]));
       frame.push({ ...makeShape(freshId(), `${label} — name`, [...moved, [[left, yd - t / 2], [left + dash, yd - t / 2], [left + dash, yd + t / 2], [left, yd + t / 2]] as Pt[], [[left + total - dash, yd - t / 2], [left + total, yd - t / 2], [left + total, yd + t / 2], [left + total - dash, yd + t / 2]] as Pt[]].map(loop)), op: "engrave" });
     } else if (words) {
-      const item = nameItem(words, mid, nameY, freshId(), label);
+      // On the artwork's line: its box starts where an O dips below the capitals' baseline.
+      // Centred by its letters, as the artwork is (the font centres by the letters' widths, side bearings and all).
+      const first = nameItem(words, mid, nameY + NAME_DIP, freshId(), label);
+      const fb = itemBox(first);
+      const item = fb ? { ...first, x: first.x + mid - (fb[0] + fb[2]) / 2 } : first;
       frame.push(item);
       // A dash either side of the name, as with the artwork.
       const box = itemBox(item);

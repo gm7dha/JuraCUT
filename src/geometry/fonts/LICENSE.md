@@ -15,6 +15,7 @@ to be bundled with software like this, as long as this notice travels with them.
 - **Bebas Neue** (`bebas-neue.json`) — Copyright © 2010 by Dharma Type.
 - **Anton** (`anton.json`) — Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git).
 - **DM Serif Display** (`dm-serif-display.json`) — Copyright 2014-2018 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' (not used here); Copyright 2019 Google LLC.
+- **Montserrat** (`montserrat-bold.json`, Bold, from the project's own static fonts, github.com/JulietaUla/Montserrat) — Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git). Coast & Contour's island names are set in it.
 - **Saira Stencil One** (`saira-stencil.json`) — Copyright 2019 The Saira Stencil Project Authors (https://github.com/Omnibus-Type/Saira/SairaStencil).
 
 The fonts above were taken from the Google Fonts repository (https://github.com/google/fonts, `ofl/`). Fonts whose
