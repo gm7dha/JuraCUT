@@ -508,43 +508,6 @@ export function ContourEtchDialog() {
   );
 }
 
-/**
- * Anodised aluminium's look over its colour: a soft sheen across the plate (lighter at the top left, darker at the
- * bottom right) and fine brushed grain running across it.
- */
-function MetalSheen({ box }: { box: number[] }) {
-  // Grain lines at uneven spacings and strengths in a 2 mm tile, so it doesn't look ruled.
-  const grain: [number, number][] = [
-    [0.1, 0.08],
-    [0.37, 0.05],
-    [0.55, 0.1],
-    [0.9, 0.04],
-    [1.12, 0.07],
-    [1.41, 0.05],
-    [1.63, 0.09],
-    [1.86, 0.04],
-  ];
-  return (
-    <>
-      <defs>
-        <linearGradient id="etch-sheen" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ffffff" stopOpacity={0.22} />
-          <stop offset="0.45" stopColor="#ffffff" stopOpacity={0.04} />
-          <stop offset="0.6" stopColor="#ffffff" stopOpacity={0.1} />
-          <stop offset="1" stopColor="#000000" stopOpacity={0.22} />
-        </linearGradient>
-        <pattern id="etch-grain" width={40} height={2} patternUnits="userSpaceOnUse">
-          {grain.map(([y, o], i) => (
-            <rect key={i} x={0} y={y} width={40} height={0.06} fill={i % 2 ? "#000000" : "#ffffff"} opacity={o} />
-          ))}
-        </pattern>
-      </defs>
-      <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill="url(#etch-grain)" />
-      <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill="url(#etch-sheen)" />
-    </>
-  );
-}
-
 /** How wide each layer's lines come out on wood (mm); other surfaces scale these to their own line width. */
 const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
 
@@ -707,7 +670,6 @@ function EtchPreview({ etch, spec, fileName, onToggleIsland, onToggle, onToggleN
   const BARE = surfaceOf(spec) === "aluminium" ? (spec.anodised ?? ANODISED[0][1]) : surface.bare;
   const BURN = surface.mark;
   const thin = surface.line / SURFACES.wood.line;
-  const metal = surfaceOf(spec) === "aluminium";
   // Lines by kind (drawn once each), the map's own pickable on top.
   const paths = useMemo(() => {
     const out: { d: string; w: number; dash?: string; id?: string; name?: string; off?: true }[] = [];
@@ -769,7 +731,6 @@ function EtchPreview({ etch, spec, fileName, onToggleIsland, onToggle, onToggleN
         onDoubleClick={() => setView(null)}
       >
         <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill={BARE} />
-        {metal && <MetalSheen box={box} />}
         {etch.leftOut.length > 0 && (
           <path data-picture="skip" d={etch.leftOut.map((l) => `M${l.map((p) => `${p[0].toFixed(2)},${(-p[1]).toFixed(2)}`).join("L")}Z`).join("")} fill={BURN} fillOpacity={0.12} stroke={BURN} strokeOpacity={0.5} strokeWidth={0.25} strokeDasharray="1 0.8" fillRule="evenodd" pointerEvents="none" />
         )}

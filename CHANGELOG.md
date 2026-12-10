@@ -6,7 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.91 — Click an island to leave it off the contour etch
+## v0.92 — A plain anodised colour in the contour etch preview
+
+- The Contour etch preview, the saved JPG picture and the colour swatches now show the anodised colour plain, without
+  the brushed-metal grain and sheen.
+
+## v0.91 — Click an island to leave it off the contour etch · commit `534083b`
 
 - In the Contour etch preview, click an island's land to leave it off; click it again to put it back. Pointing at an
   island says which one it is. Islands left off show faintly where they'd be, so they're easy to find again (they're
