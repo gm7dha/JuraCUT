@@ -14,7 +14,7 @@ import { etchItems, lineOutlines } from "../model/etchItems";
 import { ETCH_PRESETS_KEY } from "../model/presets";
 import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
-import { ETCH_DEFAULTS, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
+import { ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
 import type { ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
@@ -27,7 +27,7 @@ import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
-const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames"] as const;
+const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "detail"] as const;
 const NONE: string[] = [];
 /** Names' fonts offered (those that read well small). */
 const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
@@ -292,7 +292,7 @@ export function ContourEtchDialog() {
             <>
               <label className="field">
                 <span>Name on the frame</span>
-                <input type="text" value={spec.name} aria-label="Name on the frame" onChange={(e) => (setNameFor(placeId), set("name", e.target.value))} />
+                <input type="text" value={spec.name} placeholder="None (left blank)" aria-label="Name on the frame" onChange={(e) => (setNameFor(placeId), set("name", e.target.value))} />
               </label>
               {check("scaleBar", "A scale bar along the top")}
             </>
@@ -306,6 +306,14 @@ export function ContourEtchDialog() {
             <>
               {choice("index", "Thicker every", [[0, "None thicker"], [50, "50 m"], [100, "100 m"], [200, "200 m"], [250, "250 m"], [500, "500 m"]])}
               {spec.index > 0 && choice("indexWeight", "Thick contours", [[2, "2 lines"], [3, "3 lines"], [4, "4 lines"]])}
+              <label className="field" title="How finely the contours follow the ground. Finer shows every little knoll and gully, but takes longer to work out (several seconds for all of Scotland) and makes a bigger file.">
+                <span>Contour detail</span>
+                <select value={spec.detail ?? "usual"} aria-label="Contour detail" onChange={(e) => set("detail", e.target.value as EtchSpec["detail"])}>
+                  <option value="usual">Usual</option>
+                  <option value="fine">Fine</option>
+                  <option value="finest">As fine as the heights allow</option>
+                </select>
+              </label>
               {spec.index > 0 && check("contourLabels", "Heights written along the thick contours")}
               <label className="field">
                 <span>Smoothing</span>
@@ -348,7 +356,27 @@ export function ContourEtchDialog() {
           <div className="field-label">Names</div>
           {check("peakNames", "Hill names")}
           {check("peakHeights", "Hill heights")}
+          <label className="field" title="The map's hills, or every one of Scotland's 282 Munros (they don't need the map: they're built in).">
+            <span>Which hills</span>
+            <select value={spec.hills ?? "map"} aria-label="Which hills" onChange={(e) => set("hills", e.target.value as EtchSpec["hills"])}>
+              <option value="map">The map's hills</option>
+              <option value="munros">The Munros (all 282)</option>
+            </select>
+          </label>
           {check("summitMarks", "A triangle on each summit")}
+          {spec.summitMarks && (
+            <div className="field-row">
+              <label className="field">
+                <span>Triangles</span>
+                <select value={spec.markStyle ?? "outline"} aria-label="Triangles" onChange={(e) => set("markStyle", e.target.value as EtchSpec["markStyle"])}>
+                  <option value="outline">Outlined (scored)</option>
+                  <option value="filled">Filled in (engraved)</option>
+                </select>
+              </label>
+              <Num label="Triangle size" value={spec.markSize ?? MARK_SIZE} onChange={(v) => set("markSize", v)} unit="mm" min={0.6} max={10} step={0.1} />
+              {spec.markStyle === "filled" && <Num label="Gap where they overlap" value={spec.markGap ?? MARK_GAP} onChange={(v) => set("markGap", v)} unit="mm" min={0} max={2} step={0.05} hint="Triangles that overlap are kept apart by a strip of bare wood this wide, the higher hill on top (0: they run together)." />}
+            </div>
+          )}
           {check("towns", "Towns")}
           {check("villages", "Villages")}
           {check("hamlets", "Hamlets and farms")}
@@ -504,6 +532,8 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
     }
     return out;
   }, [etch]);
+  // Filled summit triangles.
+  const markFill = useMemo(() => (etch.markFill.length ? etch.markFill.map((r) => `M${r.map((p) => `${p[0].toFixed(2)},${(-p[1]).toFixed(2)}`).join("L")}Z`).join("") : null), [etch]);
   // Every name, shown or hidden (greyed), with a box round it to click.
   const words = useMemo(
     () =>
@@ -530,7 +560,7 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
   const frameItems = useMemo(() => {
     if (!frame) return [];
     let k = 0;
-    return etchItems({ ...etch, lines: [], labels: [] }, spec, "x", () => `f${k++}`, [frame.x, frame.y]).map((it) => ({ d: itemPathData(it), text: it.kind === "text" }));
+    return etchItems({ ...etch, lines: [], labels: [], markFill: [] }, spec, "x", () => `f${k++}`, [frame.x, frame.y]).map((it) => ({ d: itemPathData(it), text: it.kind === "text" }));
   }, [etch, frame, spec]);
   void lineOutlines;
   return (
@@ -552,6 +582,7 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
             <path key={i} d={p.d} strokeWidth={p.off ? 0.12 : p.w} stroke={p.off ? PICKED_OFF : undefined} strokeDasharray={p.off ? "0.6 0.6" : p.dash} opacity={hover && p.id === hover.id ? 0.5 : p.off ? 0.8 : 1} />
           ))}
         </g>
+        {markFill && <path d={markFill} fill={BURN} fillRule="evenodd" />}
         <g transform="scale(1 -1)" fill={spec.labelStyle === "score" ? "none" : BURN} stroke={spec.labelStyle === "score" ? BURN : "none"} strokeWidth={0.06}>
           {words.map((w) => (
             <path key={w.key} d={w.d} fillRule="evenodd" transform={nameDrag && nameDrag.id === w.id ? `translate(${nameDrag.dx} ${nameDrag.dy})` : undefined} {...(w.off ? { fill: spec.labelStyle === "score" ? "none" : HIDDEN_NAME, stroke: spec.labelStyle === "score" ? HIDDEN_NAME : "none" } : {})} opacity={hover && hover.id === w.id ? 0.5 : 1} />

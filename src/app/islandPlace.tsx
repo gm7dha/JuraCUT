@@ -13,6 +13,7 @@ import type { ReliefArea } from "../terrain/relief";
 import { islandNamesQuery, readIslandNames } from "../terrain/coastOsm";
 import type { NamedPoint } from "../terrain/islandList";
 import { askOverpass, type OverpassAsk } from "../terrain/overpass";
+import { coastTiles, coastTolerance, fetchCoastTiles, needsTiles, readCoastWays, TILE_ATTEMPTS, TILE_LANES, TILE_RETRY_MS, TILE_SERVERS, TILE_WAIT_MS, tileKeepBox, tileQuery } from "../terrain/coastTiles";
 import { keepCoast, keptCoast } from "./coastKeep";
 import { loadTerrainTile } from "./terrainTiles";
 
@@ -34,7 +35,7 @@ const NO_NAMES: NamedPoint[] = [];
 const coastsKept = new Map<string, XY[][]>();
 
 /** The coastline of the area loaded: being fetched, fetched (null = none there), or not to be had. */
-export type CoastState = { key: string; status: "fetching"; since: number; wait: number; attempt?: number } | { key: string; status: "ready"; lines: XY[][] | null } | { key: string; status: "failed"; message: string };
+export type CoastState = { key: string; status: "fetching"; since: number; wait: number; attempt?: number; pieces?: [number, number] } | { key: string; status: "ready"; lines: XY[][] | null } | { key: string; status: "failed"; message: string };
 
 /** Asking OpenStreetMap's map service from the browser (overpass.ts): every server at once, tried again when busy. */
 export const browserAsk = (signal: AbortSignal, retrying: (attempt: number) => void): OverpassAsk => ({
@@ -151,6 +152,46 @@ export function useIslandPlace() {
       return;
     }
     const { sw, width, height } = area;
+    // Too big for one request (all of Scotland): fetched in pieces, a few at a time, and stitched together (as JuraCAD's
+    // Island puzzle does; the pieces are kept in this browser, so they're quick next time).
+    if (needsTiles(width, height)) {
+      const since = Date.now();
+      const tol = coastTolerance(width, height);
+      setCoastState({ key, status: "fetching", since, wait: 0, pieces: [0, coastTiles(sw, width, height).length] });
+      let gone = false;
+      const stop = new AbortController();
+      (async () => {
+        try {
+          const lines = await fetchCoastTiles(sw, width, height, {
+            kept: (t) => keptCoast(tileKeepBox(t, tol), stop.signal),
+            keep: (t, l) => void keepCoast(tileKeepBox(t, tol), l),
+            fetch: async (t) => {
+              const one = new AbortController();
+              const timer = setTimeout(() => one.abort(), TILE_WAIT_MS);
+              const off = () => one.abort();
+              stop.signal.addEventListener("abort", off);
+              try {
+                return await askOverpass(tileQuery(t), "coastline", { ...browserAsk(one.signal, () => {}), lanes: TILE_LANES, servers: TILE_SERVERS, attempts: TILE_ATTEMPTS, retryWait: TILE_RETRY_MS }, readCoastWays);
+              } finally {
+                clearTimeout(timer);
+                stop.signal.removeEventListener("abort", off);
+              }
+            },
+            progress: (done, all) => !gone && setCoastState({ key, status: "fetching", since, wait: 0, pieces: [done, all] }),
+            signal: stop.signal,
+            sleep: browserAsk(stop.signal, () => {}).sleep,
+          });
+          coastsKept.set(key, lines);
+          if (!gone) setCoastState({ key, status: "ready", lines: lines.length ? lines : null });
+        } catch (e) {
+          if (!gone) setCoastState({ key, status: "failed", message: e instanceof Error ? e.message : String(e) });
+        }
+      })();
+      return () => {
+        gone = true;
+        stop.abort();
+      };
+    }
     const query = coastQuery(sw, width, height);
     if (!query) {
       setCoastState({ key, status: "ready", lines: null });
@@ -237,6 +278,12 @@ export function useIslandPlace() {
     if (!current) return null;
     if (current.status === "fetching") {
       const s = Math.round((now - current.since) / 1000);
+      if (current.pieces)
+        return (
+          <p className="small muted">
+            Getting the real coastline from OpenStreetMap in pieces — {current.pieces[0]} of {current.pieces[1]} ({s} s)… A big area like this takes several minutes the first time (two pieces at a time, so the map service isn't swamped); this browser keeps each piece, so next time it's quick, and if it stops, Try again carries on where it left off. Until it's all here, the coast is traced from the heights.
+          </p>
+        );
       return <p className="small muted">Getting the real coastline from OpenStreetMap ({s} s)… Until it comes, the coast is traced from the heights, so it's rounder than the real thing.{s >= 10 ? ` A big island's coast can take a minute or two; once it's here this browser keeps it for next time.` : ""}</p>;
     }
     if (current.status === "failed")
