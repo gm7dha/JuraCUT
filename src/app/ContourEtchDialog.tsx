@@ -26,6 +26,8 @@ import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
 import { READY_ETCH_PRESETS } from "../model/etchPresets";
+import { PICTURE_DETAIL, USUAL_PICTURE_DETAIL, pictureBox, pictureSize } from "../model/etchPicture";
+import { downloadFile, safeFileName } from "./download";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
 const NONE: string[] = [];
@@ -239,7 +241,7 @@ export function ContourEtchDialog() {
       </p>
       <div className="trace-layout etch-layout">
         <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
-          {etch ? <EtchPreview etch={etch} spec={later} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? loadingNote : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
+          {etch ? <EtchPreview etch={etch} spec={later} fileName={spec.name || placeName || "Contour etch"} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? loadingNote : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
         </div>
         <div className="trace-side etch-side">
           <PresetBar<EtchSpec>
@@ -535,7 +537,7 @@ function MetalSheen({ box }: { box: number[] }) {
 const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
 
 /** The etch on its surface: lines as they'll come out (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
-function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch: Etch; spec: EtchSpec; onToggle: (id: string) => void; onToggleName: (id: string) => void; onMoveName: (id: string, offset: [number, number] | null) => void }) {
+function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName }: { etch: Etch; spec: EtchSpec; fileName: string; onToggle: (id: string) => void; onToggleName: (id: string) => void; onMoveName: (id: string, offset: [number, number] | null) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<Orbit | null>(null);
   const [hover, setHover] = useState<{ id: string; name?: string; off?: boolean; name2?: boolean } | null>(null);
@@ -551,6 +553,65 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
   const pad = Math.max(content[2] - content[0], content[3] - content[1]) * 0.03;
   const box: [number, number, number, number] = [content[0] - pad, content[1] - pad, content[2] - content[0] + 2 * pad, content[3] - content[1] + 2 * pad];
   const shown = view ?? fitted(ORBIT_START, content, box);
+  const [detail, setDetail] = useState(USUAL_PICTURE_DETAIL);
+  const [saving, setSaving] = useState(false);
+  /** The preview drawn again without its click boxes, hidden names or left-off lines, framed on the etch, as a JPG. */
+  const savePicture = async () => {
+    const svg = svgRef.current;
+    if (!svg || saving) return;
+    setSaving(true);
+    try {
+      const pb = pictureBox(content);
+      const size = pictureSize(pb[2], pb[3], detail);
+      const copy = svg.cloneNode(true) as SVGSVGElement;
+      copy.querySelectorAll('[data-picture="skip"]').forEach((el) => el.remove());
+      copy.querySelectorAll("[opacity]").forEach((el) => el.removeAttribute("opacity"));
+      copy.removeAttribute("class");
+      copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      copy.setAttribute("viewBox", pb.join(" "));
+      copy.setAttribute("width", String(size.w));
+      copy.setAttribute("height", String(size.h));
+      copy.setAttribute("preserveAspectRatio", "none");
+      // The surface reaches past the picture's edges whatever the view was.
+      const bare = copy.querySelectorAll("rect");
+      bare.forEach((r) => {
+        if (r.parentElement === copy) {
+          r.setAttribute("x", String(pb[0] - 1));
+          r.setAttribute("y", String(pb[1] - 1));
+          r.setAttribute("width", String(pb[2] + 2));
+          r.setAttribute("height", String(pb[3] + 2));
+        }
+      });
+      const text = new XMLSerializer().serializeToString(copy);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const canvas = document.createElement("canvas");
+          canvas.width = size.w;
+          canvas.height = size.h;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return reject(new Error("This browser couldn't make a picture that big."));
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, size.w, size.h);
+          ctx.drawImage(img, 0, 0, size.w, size.h);
+          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("This browser couldn't make a picture that big — try less detail."))), "image/jpeg", 0.92);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("The picture couldn't be drawn."));
+        };
+        img.src = url;
+      });
+      downloadFile(blob, `${safeFileName(fileName, "Contour etch")}.jpg`, "image/jpeg");
+      useStore.getState().showToast(`Saved a picture of the etch, ${size.w.toLocaleString()} × ${size.h.toLocaleString()} pixels.`);
+    } catch (e) {
+      useStore.getState().showToast(e instanceof Error ? e.message : "The picture couldn't be made.");
+    } finally {
+      setSaving(false);
+    }
+  };
   const vb = orbitViewBox(box, shown);
   const latest = useRef({ shown, box, vb });
   latest.current = { shown, box, vb };
@@ -661,20 +722,20 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
         {metal && <MetalSheen box={box} />}
         <g fill="none" stroke={BURN} strokeLinecap="round" strokeLinejoin="round">
           {paths.map((p, i) => (
-            <path key={i} d={p.d} strokeWidth={p.off ? 0.12 : p.w} stroke={p.off ? PICKED_OFF : undefined} strokeDasharray={p.off ? "0.6 0.6" : p.dash} opacity={hover && p.id === hover.id ? 0.5 : p.off ? 0.8 : 1} />
+            <path key={i} d={p.d} data-picture={p.off ? "skip" : undefined} strokeWidth={p.off ? 0.12 : p.w} stroke={p.off ? PICKED_OFF : undefined} strokeDasharray={p.off ? "0.6 0.6" : p.dash} opacity={hover && p.id === hover.id ? 0.5 : p.off ? 0.8 : 1} />
           ))}
         </g>
         {markFill && <path d={markFill} fill={BURN} fillRule="evenodd" />}
         <g transform="scale(1 -1)" fill={spec.labelStyle === "score" ? "none" : BURN} stroke={spec.labelStyle === "score" ? BURN : "none"} strokeWidth={0.06}>
           {words.map((w) => (
-            <path key={w.key} d={w.d} fillRule="evenodd" transform={nameDrag && nameDrag.id === w.id ? `translate(${nameDrag.dx} ${nameDrag.dy})` : undefined} {...(w.off ? { fill: spec.labelStyle === "score" ? "none" : HIDDEN_NAME, stroke: spec.labelStyle === "score" ? HIDDEN_NAME : "none" } : {})} opacity={hover && hover.id === w.id ? 0.5 : 1} />
+            <path key={w.key} d={w.d} data-picture={w.off ? "skip" : undefined} fillRule="evenodd" transform={nameDrag && nameDrag.id === w.id ? `translate(${nameDrag.dx} ${nameDrag.dy})` : undefined} {...(w.off ? { fill: spec.labelStyle === "score" ? "none" : HIDDEN_NAME, stroke: spec.labelStyle === "score" ? HIDDEN_NAME : "none" } : {})} opacity={hover && hover.id === w.id ? 0.5 : 1} />
           ))}
           {frameItems.map((f, i) => (
             <path key={i} d={f.d} fill={f.text ? BURN : "none"} stroke={f.text ? "none" : BURN} strokeWidth={0.15} fillRule="evenodd" />
           ))}
         </g>
         {/* Wide see-through strokes over the map's lines, to click. */}
-        <g fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
+        <g data-picture="skip" fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
           {paths.map((p, i) =>
             p.id ? (
               <path
@@ -692,7 +753,7 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
           )}
         </g>
         {/* A see-through box over each name, to drag it, or click it off or back on — on top of the lines, so a name over a path is still easy to grab. */}
-        <g transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
+        <g data-picture="skip" transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
           {words.map((w) =>
             w.id ? (
               <path
@@ -738,6 +799,23 @@ function EtchPreview({ etch, spec, onToggle, onToggleName, onMoveName }: { etch:
           )}
         </g>
       </svg>
+      <div className="etch-picture-row">
+        <button type="button" className="text-button" disabled={saving} onClick={savePicture} title="A picture of the etch as it looks here — the metal (or wood), the lines, the summit marks and the names — without the names you've hidden or the lines you've left off.">
+          {saving ? "Making the picture…" : "Save as picture (JPG)"}
+        </button>
+        <select aria-label="Picture detail" value={detail} onChange={(e) => setDetail(Number(e.target.value))}>
+          {PICTURE_DETAIL.map((d) => (
+            <option key={d.pxPerMm} value={d.pxPerMm}>
+              {d.label}
+            </option>
+          ))}
+        </select>
+        <span className="small muted">{(() => {
+          const pb = pictureBox(content);
+          const ps = pictureSize(pb[2], pb[3], detail);
+          return `${ps.w.toLocaleString()} × ${ps.h.toLocaleString()} pixels${ps.shrunk ? " (as big as a browser can draw)" : ""}`;
+        })()}</span>
+      </div>
       <div className="small muted etch-preview-help">
         {hover ? (hover.name2 ? `${hover.name}: drag to move it, click to ${hover.off ? "put it back" : "hide it"}.` : `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.`) : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red), or a name to hide it (shown grey); click again to put it back. Drag a name to move it."}
         {view && (

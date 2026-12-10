@@ -505,6 +505,11 @@ try {
   expect((await page.inputValue("select[aria-label='Material']")) === "aluminium", "contour etches start on anodised aluminium");
   await page.click(".anodised-swatch[aria-label='Blue']");
   await page.waitForSelector(".anodised-swatch[aria-label='Blue'][aria-checked='true']");
+  // A picture of the etch as a JPG (the least detail, to be quick).
+  await page.selectOption("select[aria-label='Picture detail']", "5");
+  const [etchJpg] = await Promise.all([page.waitForEvent("download"), page.click("button:has-text('Save as picture (JPG)')")]);
+  const jpgBytes = await readFile(await etchJpg.path());
+  expect(etchJpg.suggestedFilename().endsWith(".jpg") && jpgBytes[0] === 0xff && jpgBytes[1] === 0xd8 && jpgBytes.length > 5000, "the contour etch is saved as a JPG picture");
   // Filled summit triangles (engraved).
   await page.selectOption("select[aria-label='Triangles']", "filled");
   await page.waitForSelector("text=Gap where they overlap");

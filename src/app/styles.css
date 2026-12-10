@@ -2189,6 +2189,14 @@ kbd {
   cursor: grab;
 }
 
+.etch-picture-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px 0;
+}
+
 .etch-preview-help {
   display: flex;
   gap: 10px;
