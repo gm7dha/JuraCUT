@@ -179,6 +179,9 @@
   within KEY_HILL_REACH `must`; the map's peaks skipped. `markStyle` "filled" → `Etch.markFill` (`filledMarks`: lower hills
   first, each higher one cut out of them grown by `markGap` (MARK_GAP 0.3), bits under SLIVER / thinner than THINNEST_BIT
   dropped; gap 0 = unioned) → etchItems' engraved "— summits (filled)"; `markSize` (MARK_SIZE 1.3, `summitMark(p, size)`).
+  v0.87 `markHalo` (mm; missing/0 = none, byte for byte as before; ≤ MOST_MARK_HALO 3; choosing the Munros in the window
+  starts it at USUAL_MARK_HALO 0.5): knockOut's zones (`ClearZone` {box, inside}: label halos + `triangleZone`, `fromTriangle`
+  distance) break every line but marks/frame within it of each triangle — on its own when "Lines stop round names" is off.
   `detail` usual/fine/finest → `latticeStep` (DETAIL_STEPS, ≥ half the heights' spacing on the board; in groundKey);
   marchingSquares takes `cellBlocks` (16-cell min/max, levels skip blocks) and joins pieces through a typed-array hash.
   Big areas' coastline (> COAST_MOST: Scotland): `src/terrain/coastTiles.ts` = JuraCAD's, `readCoastWays(text)` for

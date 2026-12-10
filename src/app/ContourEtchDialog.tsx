@@ -14,7 +14,7 @@ import { etchItems, lineOutlines } from "../model/etchItems";
 import { ETCH_PRESETS_KEY } from "../model/presets";
 import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
-import { ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
+import { ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, MOST_MARK_HALO, USUAL_MARK_HALO, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
 import type { ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
@@ -27,7 +27,7 @@ import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
-const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "detail"] as const;
+const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "markHalo", "detail"] as const;
 const NONE: string[] = [];
 /** Names' fonts offered (those that read well small). */
 const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
@@ -358,7 +358,11 @@ export function ContourEtchDialog() {
           {check("peakHeights", "Hill heights")}
           <label className="field" title="The map's hills, or every one of Scotland's 282 Munros (they don't need the map: they're built in).">
             <span>Which hills</span>
-            <select value={spec.hills ?? "map"} aria-label="Which hills" onChange={(e) => set("hills", e.target.value as EtchSpec["hills"])}>
+            <select value={spec.hills ?? "map"} aria-label="Which hills" onChange={(e) => {
+                const hills = e.target.value as EtchSpec["hills"];
+                set("hills", hills);
+                if (hills === "munros" && spec.markHalo === undefined) set("markHalo", USUAL_MARK_HALO);
+              }}>
               <option value="map">The map's hills</option>
               <option value="munros">The Munros (all 282)</option>
             </select>
@@ -374,6 +378,7 @@ export function ContourEtchDialog() {
                 </select>
               </label>
               <Num label="Triangle size" value={spec.markSize ?? MARK_SIZE} onChange={(v) => set("markSize", v)} unit="mm" min={0.6} max={10} step={0.1} />
+              <Num label="Clear space round them" value={spec.markHalo ?? 0} onChange={(v) => set("markHalo", v)} unit="mm" min={0} max={MOST_MARK_HALO} step={0.1} hint="The contours, coast and map lines stop this far from each triangle, so the triangles stand out (0: lines run right up to them)." />
               {spec.markStyle === "filled" && <Num label="Gap where they overlap" value={spec.markGap ?? MARK_GAP} onChange={(v) => set("markGap", v)} unit="mm" min={0} max={2} step={0.05} hint="Triangles that overlap are kept apart by a strip of bare wood this wide, the higher hill on top (0: they run together)." />}
             </div>
           )}
