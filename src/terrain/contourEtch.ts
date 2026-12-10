@@ -250,6 +250,10 @@ export interface Etch {
   lines: EtchLine[];
   labels: EtchLabel[];
   islands: ReliefIsland[];
+  /** Where each island is (to click it on or off), the board's (0, 0) on the OS grid, and the islands left out by hand. */
+  islandGrid: Relief["islandGrid"];
+  origin: Relief["origin"];
+  leftOut: Pt[][];
   highest: number;
   /** Mm per metre. */
   scale: number;
@@ -507,6 +511,9 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
     lines: out,
     labels: placed.map(({ mark: _mark, box: _box, tries: _tries, rank: _rank, ...l }) => l),
     islands: relief.islands,
+    islandGrid: relief.islandGrid,
+    origin: relief.origin,
+    leftOut: relief.leftOut,
     highest: relief.highest,
     scale: k,
     coastFrom: relief.coastFrom,

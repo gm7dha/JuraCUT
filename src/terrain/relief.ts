@@ -128,9 +128,48 @@ export interface ReliefIsland extends IslandInfo {
   why?: "chosen" | "small";
 }
 
+/** Which island is where, on a coarse grid over the whole area (OS grid m), to click an island on or off. */
+export interface IslandGrid {
+  /** Each cell's island (an index into `keys`), −1 for sea; row 0 = south. */
+  ids: Int32Array;
+  nx: number;
+  ny: number;
+  /** The grid's south-west corner and cell size (m). */
+  e0: number;
+  n0: number;
+  cell: number;
+  keys: string[];
+}
+
+/** The island grid's longer side (cells), at most. */
+export const ISLAND_GRID_MOST = 800;
+
+/** The island (its key) at a point on the board (mm), or the nearest within `reach` mm; null when there's none. */
+export function islandAt(g: IslandGrid, origin: { e: number; n: number }, scale: number, x: number, y: number, reach = 0): string | null {
+  const e = origin.e + x / scale;
+  const n = origin.n + y / scale;
+  const [ci, cj] = [Math.floor((e - g.e0) / g.cell), Math.floor((n - g.n0) / g.cell)];
+  const r = Math.ceil(reach / scale / g.cell);
+  let best: [number, number] | null = null;
+  for (let dj = -r; dj <= r; dj++)
+    for (let di = -r; di <= r; di++) {
+      const [i, j] = [ci + di, cj + dj];
+      if (i < 0 || j < 0 || i >= g.nx || j >= g.ny) continue;
+      const id = g.ids[j * g.nx + i];
+      if (id < 0) continue;
+      const d = di * di + dj * dj;
+      if (!best || d < best[0]) best = [d, id];
+    }
+  return best ? g.keys[best[1]] : null;
+}
+
 export interface Relief {
   /** Every separate island the usual rules kept, biggest first, and whether it's on the board. */
   islands: ReliefIsland[];
+  /** Where each island is, to click it on or off. */
+  islandGrid: IslandGrid;
+  /** The islands left out by hand, outlined where they'd be on the board (mm, y up) — to show faintly and click back. */
+  leftOut: Pt[][];
   /** The land's box on the bed (mm). */
   width: number;
   height: number;
@@ -383,6 +422,53 @@ export function traceMask(bits: Uint8Array, w: number, h: number, mm: number, le
   return { loops, specks };
 }
 
+/** A coarse copy of the islands' cells: each block takes the island holding most of its cells. */
+function islandGridOf(ids: Int32Array, nx: number, ny: number, sw: { e: number; n: number }, cellM: number, keys: string[]): IslandGrid {
+  const f = Math.max(1, Math.ceil(Math.max(nx, ny) / ISLAND_GRID_MOST));
+  const [gx, gy] = [Math.ceil(nx / f), Math.ceil(ny / f)];
+  const out = new Int32Array(gx * gy).fill(-1);
+  const tally = new Map<number, number>();
+  for (let J = 0; J < gy; J++)
+    for (let I = 0; I < gx; I++) {
+      tally.clear();
+      for (let j = J * f; j < Math.min(ny, (J + 1) * f); j++)
+        for (let i = I * f; i < Math.min(nx, (I + 1) * f); i++) {
+          const id = ids[j * nx + i];
+          if (id >= 0) tally.set(id, (tally.get(id) ?? 0) + 1);
+        }
+      let best = -1;
+      let most = 0;
+      for (const [id, c] of tally) if (c > most) [best, most] = [id, c];
+      out[J * gx + I] = best;
+    }
+  return { ids: out, nx: gx, ny: gy, e0: sw.e, n0: sw.n, cell: cellM * f, keys };
+}
+
+/** The outlines of the islands left out by hand, in board mm (the board's (0, 0) is cell (a0, b0)'s corner). */
+function leftOutOutlines(ids: Int32Array, out: Set<number>, nx: number, ny: number, a0: number, b0: number, cellMm: number): Pt[][] {
+  if (!out.size) return [];
+  let [i0, i1, j0, j1] = [nx, -1, ny, -1];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      if (out.has(ids[j * nx + i])) {
+        i0 = Math.min(i0, i);
+        i1 = Math.max(i1, i);
+        j0 = Math.min(j0, j);
+        j1 = Math.max(j1, j);
+      }
+  if (i1 < 0) return [];
+  [i0, j0, i1, j1] = [i0 - 1, j0 - 1, i1 + 1, j1 + 1];
+  const [w, h] = [i1 - i0 + 1, j1 - j0 + 1];
+  const bits = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [i, j] = [i0 + x, j1 - y];
+      if (i >= 0 && j >= 0 && i < nx && j < ny && out.has(ids[j * nx + i])) bits[y * w + x] = 1;
+    }
+  const [dx, dy] = [(i0 - a0) * cellMm, (j0 - b0) * cellMm];
+  return traceMask(bits, w, h, cellMm, 0).loops.map((loop) => pathPoints(loop, true, 0.05).map(([x, y]): Pt => [x + dx, y + dy]));
+}
+
 /**
  * The relief from heights covering `area`. Throws (a plain message) when there's no land. `coast`: OpenStreetMap's
  * coastline round the area (OS grid m), which, when it fits the heights, decides the land and gives the coast its real
@@ -407,6 +493,8 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
   // The islands, listed (so each can be ticked on or off); those left out by hand go before the scale is worked out.
   const listed = listIslands(isLand, nx, ny, heightOf, area.sw, cellM, names);
   const chosenOut = new Set(leaveOutIslands(isLand, listed.ids, listed.islands, s.leaveOut) ? s.leaveOut : []);
+  const islandGrid = islandGridOf(listed.ids, nx, ny, area.sw, cellM, listed.islands.map((x) => x.key));
+  const outIds = new Set(listed.islands.flatMap((x, m) => (chosenOut.has(x.key) ? [m] : [])));
   // The land's box, and so the scale.
   let [i0, i1, j0, j1] = [nx, -1, ny, -1];
   for (let j = 0; j < ny; j++)
@@ -565,6 +653,8 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
   islands.sort((p, q) => q.km2 - p.km2);
   return {
     islands,
+    islandGrid,
+    leftOut: leftOutOutlines(listed.ids, outIds, nx, ny, a0, b0, cellMm),
     width,
     height,
     greys,
