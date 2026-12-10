@@ -133,6 +133,8 @@ export function etchItems(etch: Etch, spec: EtchSpec, name: string, freshId: () 
     const outlines = byLayer.get(layer);
     if (outlines?.length) items.push({ ...makeShape(freshId(), `${label} — ${LAYER_NAMES[layer]}`, outlines), op: "score" });
   }
+  // Filled summit triangles: one engraved shape.
+  if (etch.markFill?.length) items.push({ ...makeShape(freshId(), `${label} — summits (filled)`, etch.markFill.map((r) => outlineOf(r, true))), op: "engrave" });
   for (const t of etch.labels)
     items.push({ ...makeText(freshId(), t.at[0], t.at[1], t.text, t.size), name: t.layer === "contour" ? `${label} — height ${t.text} m` : `${label} — ${t.text}`, align: "centre", font: t.font, angle: t.angle, op: spec.labelStyle === "score" ? "score" : "engrave" });
   if (etch.frame) {

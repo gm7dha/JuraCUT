@@ -499,8 +499,13 @@ try {
     await page.mouse.move(x + 40, y + 25, { steps: 5 });
     await page.mouse.up();
   });
+  // Filled summit triangles (engraved).
+  await page.selectOption("select[aria-label='Triangles']", "filled");
+  await page.waitForSelector("text=Gap where they overlap");
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled);
   await page.click("button:has-text('Put on the bed')");
   list = await items();
+  expect(list.some((i) => i.name === "Isle of Arran — summits (filled)" && i.op === "engrave"), "the summit triangles filled in, engraved");
   for (const want of ["coast", "contours", "thick contours", "roads", "paths", "lochs and reservoirs", "frame", "Goat Fell 874", "Loch Tanna"])
     expect(list.some((i) => i.name === `Isle of Arran — ${want}`), `the etch has its ${want}`);
   expect(!list.some((i) => i.name === "Isle of Arran — Brodick"), "the hidden name isn't on the bed");

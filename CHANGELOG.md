@@ -6,7 +6,22 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.84 — Puzzle base: letters engraved whole, details as on the Arran base
+## v0.85 — Contour etch: the Munros, filled triangles, finer contours, a real coastline for big areas
+
+- **The Munros**: in Contour etch, "Which hills" can now be "The Munros (all 282)". Every Munro on the land gets a
+  triangle, with its name and/or height beside it where there's room (tick or untick "Hill names" and "Hill heights").
+  The list is built in, so it doesn't need the map download, and the map's other hills are left off.
+- **Filled triangles**: summit triangles can be outlined (scored, as before) or filled in (engraved), at any size. Where
+  filled triangles overlap, the higher hill's sits on top with a thin strip of bare wood round it, so you can still tell
+  them apart ("Gap where they overlap"; 0 lets them run together).
+- **Contour detail**: Usual, Fine, or As fine as the heights allow. The finer settings follow every knoll and gully but
+  take a few seconds longer to work out for a big area.
+- **A real coastline for big areas**: an area as big as Scotland is now fetched from OpenStreetMap in pieces and
+  stitched together, so the coast is the real smooth one, not traced from the heights. The first time takes several
+  minutes; this browser keeps the pieces, so it's quick after that.
+- To leave the title off, clear the name box; to leave the scale bar off, untick it.
+
+## v0.84 — Puzzle base: letters engraved whole, details as on the Arran base · commit `be235f1`
 
 - The island names and details on puzzle bases (and Island in slices) no longer have notches cut into the letters where their strokes meet.
 - Every isle's base now sets its details line like the Arran base: plain lettering in normal capitals and small letters, with single dots, e.g. "55.6° N · 5.3° W · Goat Fell 874 m".
