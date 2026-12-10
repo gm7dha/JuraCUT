@@ -173,6 +173,17 @@
   `etchItems` → one group: a scored shape per layer named "<island> — roads" etc., TextItems engraved or scored, frame +
   scale bar + name). App: `src/app/mapKeep.ts` (IndexedDB "juracut.etchMaps"), `src/app/etchMapFetch.ts` (`useEtchMap`:
   session cache → browser keep → Overpass two tiles at a time; `pretendMaps` for the smoke test),
+  v0.85: `EtchSpec.hills` "munros" (missing = the map's) — pure `src/terrain/munros.ts` `MUNROS` (282: name, m, WGS84
+  lat/lon, from alastairrmcneill/282's munros.csv, MIT; `munrosOnGrid`) — every Munro on the land gets a mark whether or not
+  its words fit (the marks are in placeLabels' way from the start), `hillLabel` (shared with the map's hills), key hills
+  within KEY_HILL_REACH `must`; the map's peaks skipped. `markStyle` "filled" → `Etch.markFill` (`filledMarks`: lower hills
+  first, each higher one cut out of them grown by `markGap` (MARK_GAP 0.3), bits under SLIVER / thinner than THINNEST_BIT
+  dropped; gap 0 = unioned) → etchItems' engraved "— summits (filled)"; `markSize` (MARK_SIZE 1.3, `summitMark(p, size)`).
+  `detail` usual/fine/finest → `latticeStep` (DETAIL_STEPS, ≥ half the heights' spacing on the board; in groundKey);
+  marchingSquares takes `cellBlocks` (16-cell min/max, levels skip blocks) and joins pieces through a typed-array hash.
+  Big areas' coastline (> COAST_MOST: Scotland): `src/terrain/coastTiles.ts` = JuraCAD's, `readCoastWays(text)` for
+  JuraCUT's askOverpass (which checks answers first); useIslandPlace fetches tiles (kept per tile in coastKeep,
+  `CoastState.pieces`). Tests: tests/munroEtch, tests/coastTiles.
   `src/app/ContourEtchDialog.tsx` (dialog "etch"; useIslandPlace; PresetBar `juracut.etchPresets`; a map file instead;
   `EtchPreview` zoom/pan, click a line to pick it off). Maps card "Contour etch". Tests: tests/contourEtch; smoke puts a
   pretend-map etch on the bed with one road picked off.

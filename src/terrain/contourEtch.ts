@@ -15,6 +15,8 @@ import type { EtchMap, EtchMapLine, EtchMapPoint, RoadClass } from "./etchMap";
 import type { NamedPoint } from "./islandList";
 import { makeRelief, RELIEF_DEFAULTS, type Relief, type ReliefArea, type ReliefIsland } from "./relief";
 import { distanceTransform, type IslandLand } from "./islandLand";
+import { munrosOnGrid } from "./munros";
+import { booleanRings } from "../geometry/boolean";
 
 export interface EtchSpec {
   /** The island's longer side (mm). */
@@ -61,6 +63,19 @@ export interface EtchSpec {
   peakNames: boolean;
   peakHeights: boolean;
   summitMarks: boolean;
+  /**
+   * How finely the contours are traced: the usual (missing; a lattice of 700 across the longer side, ≥ 0.2 mm), fine
+   * (1400, ≥ 0.15 mm) or finest (2400, ≥ 0.1 mm) — never finer than half the heights' own spacing on the board.
+   */
+  detail?: "usual" | "fine" | "finest";
+  /** Which hills are named and marked: the map's (missing) or every Munro (munros.ts), whatever the map has. */
+  hills?: "map" | "munros";
+  /** The summit triangles: outlined (scored; missing) or filled in (engraved). */
+  markStyle?: "outline" | "filled";
+  /** The summit triangles' width (mm; missing = MARK_SIZE). */
+  markSize?: number;
+  /** Filled triangles that overlap are kept apart by a strip of bare wood this wide (mm; missing = MARK_GAP; 0 = they run together). */
+  markGap?: number;
   towns: boolean;
   villages: boolean;
   hamlets: boolean;
@@ -229,6 +244,8 @@ export interface Etch {
   hiddenLabels: EtchLabel[];
   /** Names that had no room without touching others. */
   namesLeftOut: number;
+  /** Filled summit triangles (engraved, even–odd rings; overlapping ones kept apart, the higher hill on top). */
+  markFill: Pt[][];
   warnings: string[];
 }
 
@@ -243,12 +260,16 @@ export interface EtchGround {
   contours: { level: number; pts: Pt[]; closed: boolean }[];
 }
 
+/** The summit triangles' usual width (mm) and the usual gap between filled ones that overlap. */
+export const MARK_SIZE = 1.3;
+export const MARK_GAP = 0.3;
+
 /** Contours closer than this (mm) can't be told apart when etched. */
 export const TIGHTEST = 0.35;
 
 /** The settings that change the land and contours (the rest only change what's drawn on top). */
 export function groundKey(s: EtchSpec): string {
-  return JSON.stringify([s.size, s.sea, s.land, s.leaveOut ?? [], s.interval, s.smooth, s.frame, s.scaleBar, !!s.name.trim()]);
+  return JSON.stringify([s.size, s.sea, s.land, s.leaveOut ?? [], s.interval, s.smooth, s.frame, s.scaleBar, !!s.name.trim(), s.detail ?? "usual"]);
 }
 
 export function etchProblems(s: EtchSpec): string[] {
@@ -270,7 +291,7 @@ export function etchGround(grid: HeightGrid, area: ReliefArea, s: EtchSpec, coas
   );
   const W = relief.width;
   const H = relief.height;
-  const step = Math.min(1, Math.max(0.2, Math.max(W, H) / 700));
+  const step = latticeStep(W, H, relief.scale * grid.spacing, s.detail);
   const w = Math.ceil(W / step) + 1;
   const h = Math.ceil(H / step) + 1;
   const rings = relief.coast.map((l) => pathPoints(l, true, 0.05));
@@ -281,12 +302,13 @@ export function etchGround(grid: HeightGrid, area: ReliefArea, s: EtchSpec, coas
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) field[j * w + i] = land[j * w + i] ? heightAt(grid, relief.origin.e + (i * step) / k, relief.origin.n + (j * step) / k) : -1e6;
   const contours: EtchGround["contours"] = [];
+  const blocks = s.interval > 0 ? cellBlocks(field, w, h) : undefined;
   if (s.interval > 0) {
     const most = Math.min(400, Math.floor(relief.highest / s.interval));
     for (let l = 1; l <= most; l++) {
       const level = l * s.interval;
       if (level <= s.sea) continue;
-      for (const run of marchingSquares(field, w, h, step, level)) {
+      for (const run of marchingSquares(field, w, h, step, level, blocks)) {
         const closed = run.length > 3 && Math.hypot(run[0][0] - run[run.length - 1][0], run[0][1] - run[run.length - 1][1]) < 1e-6;
         let pts = simplify(closed ? run.slice(0, -1) : run, 0.03, closed);
         for (let n = 0; n < s.smooth; n++) pts = chaikin(pts, closed);
@@ -295,6 +317,16 @@ export function etchGround(grid: HeightGrid, area: ReliefArea, s: EtchSpec, coas
     }
   }
   return { relief, land, w, h, step, contours };
+}
+
+/** How the contour lattice is spaced for each detail (lattice points across the longer side, and the least step, mm). */
+export const DETAIL_STEPS = { usual: [700, 0.2], fine: [1400, 0.15], finest: [2400, 0.1] } as const;
+
+/** The contour lattice's step (mm) for a board W × H and heights `cell` mm apart on it. */
+export function latticeStep(W: number, H: number, cell: number, detail: EtchSpec["detail"]): number {
+  if (!detail || detail === "usual") return Math.min(1, Math.max(0.2, Math.max(W, H) / 700));
+  const [across, least] = DETAIL_STEPS[detail];
+  return Math.min(1, Math.max(least, cell / 2, Math.max(W, H) / across));
 }
 
 /** Everything to etch. `map` is OpenStreetMap's (null while it's fetched, or none). */
@@ -367,6 +399,19 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
     }
     labels.push(...mapLabels(map, s, toBoard, onLand, grid, relief, keyHills));
   }
+  // The Munros: every one on the land marked, named where there's room.
+  const munroMarks: { at: Pt; ele: number }[] = [];
+  if (s.hills === "munros") {
+    const keys = keyHills.filter((k) => onLand(toBoard(k.at)));
+    for (const m of munrosOnGrid()) {
+      const at = toBoard(m.at);
+      if (!onLand(at)) continue;
+      munroMarks.push({ at, ele: m.ele });
+      if (!s.peakNames && !s.peakHeights) continue;
+      const key = keys.some((k) => Math.hypot(k.at[0] - m.at[0], k.at[1] - m.at[1]) < KEY_HILL_REACH);
+      labels.push(hillLabel(s, m.name, m.ele, at, `p:munro:${m.name}:${Math.round(m.at[0] / 100)}:${Math.round(m.at[1] / 100)}`, key, false));
+    }
+  }
   // Contour heights along the thick lines.
   if (s.contourLabels && s.index > 0) labels.push(...contourLabels(lines.filter((l) => l.layer === "index"), s));
   // Hidden names keep their place (so nothing else moves when one is clicked off), but aren't etched.
@@ -382,13 +427,23 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
       delete l.tries;
     }
   }
-  const allPlaced = placeLabels(labels, s, ground);
+  const markSize = s.markSize && s.markSize > 0 ? s.markSize : MARK_SIZE;
+  const allPlaced = placeLabels(labels, s, ground, s.summitMarks ? munroMarks.map((m) => m.at) : [], markSize);
   const placed = allPlaced.filter((l) => !(l.id && hidden.has(l.id)));
   const hiddenLabels = allPlaced.filter((l) => l.id && hidden.has(l.id)).map(({ mark: _mark, box: _box, tries: _tries, rank: _rank, ...l }) => l);
   const namesWanted = labels.filter((l) => l.layer !== "contour").length;
   const namesLeftOut = namesWanted - allPlaced.filter((l) => l.layer !== "contour").length;
   for (const l of placed) count(l.layer);
-  if (s.summitMarks) for (const l of placed) if (l.layer === "peak" && l.mark) lines.push({ pts: summitMark(l.mark), closed: true, layer: "mark", weight: 1 });
+  // Summit triangles: the named map hills', and every Munro's.
+  const marks: { at: Pt; ele: number }[] = [];
+  if (s.summitMarks) {
+    for (const l of placed) if (l.layer === "peak" && l.mark) marks.push({ at: l.mark, ele: 0 });
+    marks.push(...munroMarks);
+  }
+  let markFill: Pt[][] = [];
+  if (s.markStyle === "filled") markFill = filledMarks(marks, markSize, s.markGap ?? MARK_GAP);
+  else for (const m of marks) lines.push({ pts: summitMark(m.at, markSize), closed: true, layer: "mark", weight: 1 });
+  if (marks.length) count("mark", marks.length);
   const out = s.knockout ? knockOut(lines, placed) : lines;
   return {
     width: relief.width,
@@ -405,6 +460,7 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
     pickedOffLines: ghosts,
     hiddenLabels,
     namesLeftOut,
+    markFill,
     warnings,
   };
 }
@@ -557,41 +613,10 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
     const at = toBoard(p.at);
     if (!onLand(at)) continue;
     if (p.kind === "peak") {
+      if (s.hills === "munros") continue;
       if (!s.peakNames && !s.peakHeights && !s.summitMarks) continue;
       const ele = p.ele ?? Math.round(heightAt(grid, p.at[0], p.at[1]));
-      const text = [s.peakNames ? p.name : "", s.peakHeights && ele > 0 ? `${ele}` : ""].filter(Boolean).join(" ");
-      const size = z * 0.9;
-      const gap = 1.2 + size * 0.2;
-      const half = (width(text, size, s.labelFont) || 0) / 2;
-      const key = keys.has(p);
-      const d = gap * 0.75;
-      out.push({
-        text,
-        at: [at[0] + gap + half, at[1] - size / 2],
-        tries: [
-          [at[0] - gap - half, at[1] - size / 2],
-          [at[0], at[1] + gap],
-          [at[0], at[1] - gap - size],
-          // A key hill also tries the corners round its summit.
-          ...(key
-            ? ([
-                [at[0] + d + half, at[1] + d],
-                [at[0] - d - half, at[1] + d],
-                [at[0] + d + half, at[1] - d - size],
-                [at[0] - d - half, at[1] - d - size],
-              ] as Pt[])
-            : []),
-        ],
-        ...(key ? { must: true } : {}),
-        angle: 0,
-        size,
-        font: s.labelFont,
-        layer: "peak",
-        id,
-        // Key hills go down first of all (before towns), so they always have room.
-        rank: (key ? 1000 : 100) + ele / 10,
-        mark: at,
-      });
+      out.push(hillLabel(s, p.name, ele, at, id, keys.has(p), true));
     } else if (p.kind === "place") {
       const big = p.place === "city" || p.place === "town";
       const small = p.place === "hamlet" || p.place === "farm" || p.place === "locality";
@@ -622,6 +647,92 @@ function mapLabels(map: EtchMap, s: EtchSpec, toBoard: (p: [number, number]) => 
   return out;
 }
 
+/** A hill's name and/or height beside its summit (to its right, else left, above, below; a key hill also the corners). */
+function hillLabel(s: EtchSpec, name: string, ele: number, at: Pt, id: string, key: boolean, withMark: boolean): Placing {
+  const text = [s.peakNames ? name : "", s.peakHeights && ele > 0 ? `${ele}` : ""].filter(Boolean).join(" ");
+  const size = s.labelSize * 0.9;
+  const gap = Math.max(1.2, (s.markSize ?? MARK_SIZE) * 0.6 + 0.4) + size * 0.2;
+  const half = (width(text, size, s.labelFont) || 0) / 2;
+  const d = gap * 0.75;
+  return {
+    text,
+    at: [at[0] + gap + half, at[1] - size / 2],
+    tries: [
+      [at[0] - gap - half, at[1] - size / 2],
+      [at[0], at[1] + gap],
+      [at[0], at[1] - gap - size],
+      // A key hill also tries the corners round its summit.
+      ...(key
+        ? ([
+            [at[0] + d + half, at[1] + d],
+            [at[0] - d - half, at[1] + d],
+            [at[0] + d + half, at[1] - d - size],
+            [at[0] - d - half, at[1] - d - size],
+          ] as Pt[])
+        : []),
+    ],
+    ...(key ? { must: true } : {}),
+    angle: 0,
+    size,
+    font: s.labelFont,
+    layer: "peak",
+    id,
+    // Key hills go down first of all (before towns), so they always have room.
+    rank: (key ? 1000 : 100) + ele / 10,
+    ...(withMark ? { mark: at } : {}),
+  };
+}
+
+/**
+ * Filled summit triangles as engraved rings: lower hills first, each higher one on top of them with a strip of bare
+ * wood `gap` wide round it, so triangles that overlap still read as separate ones (gap 0: they run together).
+ */
+/** Bits of a lower triangle smaller than this share of a whole one are left off. */
+export const SLIVER = 0.25;
+/** …and so are strips thinner than this share of a whole triangle (measured as twice the area over the outline's length: a whole triangle's is its inradius). */
+export const THINNEST_BIT = 0.6;
+
+function ringArea(r: Pt[]): number {
+  let a = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i];
+    const q = r[(i + 1) % r.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+
+export function filledMarks(marks: readonly { at: Pt; ele: number }[], size: number, gap: number): Pt[][] {
+  const order = [...marks].sort((a, b) => a.ele - b.ele || a.at[0] - b.at[0] || a.at[1] - b.at[1]);
+  const tris = order.map((m) => summitMark(m.at, size));
+  const grown = order.map((m) => summitMark(m.at, size + 2 * Math.sqrt(3) * gap));
+  const reach = size + 2 * Math.sqrt(3) * gap;
+  const out: Pt[][] = [];
+  for (let i = 0; i < tris.length; i++) {
+    let shape: Pt[][] = [tris[i]];
+    const [x, y] = order[i].at;
+    const over = [];
+    for (let j = i + 1; j < tris.length; j++) if (Math.abs(order[j].at[0] - x) < reach && Math.abs(order[j].at[1] - y) < reach) over.push(gap > 0 ? grown[j] : tris[j]);
+    if (gap > 0) for (const o of over) if (shape.length) shape = booleanRings(shape, [o], "difference");
+    // Slivers left of a lower one (under SLIVER of a triangle) would only etch as specks: left off.
+    if (over.length && gap > 0) {
+      const whole = (Math.sqrt(3) / 4) * size * size;
+      // …and so would thin strips (twice the area over the outline's length is about the strip's width).
+      shape = shape.filter((r) => {
+        const A = Math.abs(ringArea(r));
+        const P = r.reduce((t, p, k) => t + Math.hypot(r[(k + 1) % r.length][0] - p[0], r[(k + 1) % r.length][1] - p[1]), 0);
+        return A >= SLIVER * whole && (2 * A) / P >= (THINNEST_BIT * size) / (2 * Math.sqrt(3));
+      });
+    }
+    out.push(...shape);
+  }
+  if (gap > 0) return out;
+  // Run together: one outline round them.
+  let all: Pt[][] = [];
+  for (const t of tris) all = all.length ? booleanRings(all, [t], "union") : [t];
+  return all;
+}
+
 function contourLabels(index: EtchLine[], s: EtchSpec): Placing[] {
   const out: Placing[] = [];
   const size = Math.max(0.9, s.labelSize * 0.7);
@@ -649,10 +760,12 @@ function contourLabels(index: EtchLine[], s: EtchSpec): Placing[] {
 }
 
 /** Labels kept where they don't overlap one another (the most important first), each with its box. */
-function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround): Placing[] {
+function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround, marks: readonly Pt[] = [], markSize = MARK_SIZE): Placing[] {
   const sorted = [...labels].sort((a, b) => Number(!!b.moved) - Number(!!a.moved) || b.rank - a.rank);
   const kept: Placing[] = [];
-  const boxes: [number, number, number, number][] = [];
+  // Triangles drawn whatever (the Munros') are in the way from the start.
+  const r = markSize * 0.55;
+  const boxes: [number, number, number, number][] = marks.map((m) => [m[0] - r, m[1] - r, m[0] + r, m[1] + r]);
   const pad = Math.max(0.3, s.labelSize * 0.15);
   const free = (b: [number, number, number, number]) =>
     b[0] > -0.5 && b[1] > -0.5 && b[2] < ground.relief.width + 0.5 && b[3] < ground.relief.height + 0.5 && !boxes.some((o) => b[0] < o[2] + pad && b[2] > o[0] - pad && b[1] < o[3] + pad && b[3] > o[1] - pad);
@@ -662,7 +775,7 @@ function placeLabels(labels: Placing[], s: EtchSpec, ground: EtchGround): Placin
     for (const at of spots) {
       const b = labelBox({ ...l, at });
       if (!b) break;
-      const mark = l.mark ? ([l.mark[0] - 0.9, l.mark[1] - 0.9, l.mark[0] + 0.9, l.mark[1] + 0.9] as [number, number, number, number]) : null;
+      const mark = l.mark ? ([l.mark[0] - Math.max(0.9, r), l.mark[1] - Math.max(0.9, r), l.mark[0] + Math.max(0.9, r), l.mark[1] + Math.max(0.9, r)] as [number, number, number, number]) : null;
       if (!l.moved && (!free(b) || (mark && !free(mark)))) continue;
       boxes.push(b);
       if (mark) boxes.push(mark);
@@ -716,9 +829,9 @@ function boldOf(f: FontId): FontId {
   return f;
 }
 
-/** A small triangle on a summit (scored). */
-function summitMark(p: Pt): Pt[] {
-  const r = 0.75;
+/** A triangle on a summit, `size` wide (anticlockwise). */
+export function summitMark(p: Pt, size = MARK_SIZE): Pt[] {
+  const r = size / Math.sqrt(3);
   return [
     [p[0], p[1] + r],
     [p[0] - r * 0.87, p[1] - r * 0.5],
@@ -926,7 +1039,40 @@ export function clipToLand(line: Pt[], g: EtchGround): Pt[][] {
  * Lines where `v` crosses `level` on a lattice (w × h points `step` apart), joined into runs (a closed run ends
  * where it began). Saddles are decided by the middle of the square.
  */
-export function marchingSquares(v: Float32Array, w: number, h: number, step: number, level: number): Pt[][] {
+/** The lowest and highest value over each square of BLOCK × BLOCK cells (a cell's four corners), so a level can skip blocks it doesn't cross. */
+export interface CellBlocks {
+  bw: number;
+  bh: number;
+  lo: Float32Array;
+  hi: Float32Array;
+}
+const BLOCK = 16;
+
+export function cellBlocks(v: Float32Array, w: number, h: number): CellBlocks {
+  const bw = Math.ceil((w - 1) / BLOCK);
+  const bh = Math.ceil((h - 1) / BLOCK);
+  const lo = new Float32Array(bw * bh).fill(Infinity);
+  const hi = new Float32Array(bw * bh).fill(-Infinity);
+  for (let j = 0; j < h; j++) {
+    // A point is a corner of cells in rows j - 1 and j, columns i - 1 and i.
+    const rows = [Math.floor((j - 1) / BLOCK), Math.floor(Math.min(j, h - 2) / BLOCK)];
+    for (let i = 0; i < w; i++) {
+      const x = v[j * w + i];
+      const cols = [Math.floor((i - 1) / BLOCK), Math.floor(Math.min(i, w - 2) / BLOCK)];
+      for (const r of rows)
+        if (r >= 0)
+          for (const c of cols)
+            if (c >= 0) {
+              const b = r * bw + c;
+              if (x < lo[b]) lo[b] = x;
+              if (x > hi[b]) hi[b] = x;
+            }
+    }
+  }
+  return { bw, bh, lo, hi };
+}
+
+export function marchingSquares(v: Float32Array, w: number, h: number, step: number, level: number, blocks?: CellBlocks): Pt[][] {
   const N = w * h;
   // Edge ids: the edge from point c to c + 1 is c; from c to c + w is N + c.
   const point = (id: number): Pt => {
@@ -946,15 +1092,14 @@ export function marchingSquares(v: Float32Array, w: number, h: number, step: num
     segA.push(p);
     segB.push(q);
   };
-  for (let j = 0; j + 1 < h; j++)
-    for (let i = 0; i + 1 < w; i++) {
+  const cell = (i: number, j: number) => {
       const c = j * w + i;
       const a = v[c];
       const b = v[c + 1];
       const cc = v[c + w + 1];
       const d = v[c + w];
       const code = (a >= level ? 1 : 0) | (b >= level ? 2 : 0) | (cc >= level ? 4 : 0) | (d >= level ? 8 : 0);
-      if (code === 0 || code === 15) continue;
+      if (code === 0 || code === 15) return;
       const B = c;
       const T = c + w;
       const L = N + c;
@@ -973,34 +1118,67 @@ export function marchingSquares(v: Float32Array, w: number, h: number, step: num
           if ((a + b + cc + d) / 4 >= level) { add(L, B); add(R, T); } else { add(B, R); add(T, L); }
           break;
       }
+  };
+  if (!blocks) {
+    for (let j = 0; j + 1 < h; j++) for (let i = 0; i + 1 < w; i++) cell(i, j);
+  } else
+    // Block by block, skipping blocks the level doesn't cross (the pieces are joined by the edges they share, so the
+    // order they're found in doesn't matter).
+    for (let r = 0; r < blocks.bh; r++)
+      for (let q = 0; q < blocks.bw; q++) {
+        const b = r * blocks.bw + q;
+        // A cell has a piece when some corner is ≥ level and some isn't.
+        if (!(blocks.hi[b] >= level && blocks.lo[b] < level)) continue;
+        const j1 = Math.min(h - 1, (r + 1) * BLOCK);
+        const i1 = Math.min(w - 1, (q + 1) * BLOCK);
+        for (let j = r * BLOCK; j < j1; j++) for (let i = q * BLOCK; i < i1; i++) cell(i, j);
+      }
+  // Join the pieces through the edges they share (an edge has at most two). The edges are numbered in a hash of their
+  // own, so the lookup is a pair of typed arrays rather than a Map of millions of entries.
+  const n = segA.length;
+  let size = 1;
+  while (size < n * 4) size *= 2;
+  const keys = new Int32Array(size).fill(-1);
+  const first = new Int32Array(size).fill(-1);
+  const second = new Int32Array(size).fill(-1);
+  const slot = (e: number): number => {
+    let k = (Math.imul(e, 0x9e3779b1) >>> 0) & (size - 1);
+    while (keys[k] !== -1 && keys[k] !== e) k = (k + 1) & (size - 1);
+    return k;
+  };
+  // Edges in the order first met, as the Map kept them (so open runs start where they did).
+  const order: number[] = [];
+  for (let q = 0; q < n; q++)
+    for (const e of [segA[q], segB[q]]) {
+      const k = slot(e);
+      if (keys[k] === -1) {
+        keys[k] = e;
+        first[k] = q;
+        order.push(e);
+      } else second[k] = q;
     }
-  // Join the pieces through the edges they share.
-  const at = new Map<number, number[]>();
-  for (let s = 0; s < segA.length; s++) {
-    for (const e of [segA[s], segB[s]]) {
-      const l = at.get(e);
-      if (l) l.push(s);
-      else at.set(e, [s]);
-    }
-  }
-  const used = new Uint8Array(segA.length);
+  const used = new Uint8Array(n);
   const runs: Pt[][] = [];
-  const walk = (s: number, from: number): number[] => {
+  const walk = (q: number, from: number): number[] => {
     const ids = [from];
     let e = from;
-    let cur = s;
+    let cur = q;
     while (cur >= 0 && !used[cur]) {
       used[cur] = 1;
       const next = segA[cur] === e ? segB[cur] : segA[cur];
       ids.push(next);
       e = next;
-      cur = (at.get(e) ?? []).find((x) => !used[x]) ?? -1;
+      const k = slot(e);
+      cur = first[k] >= 0 && !used[first[k]] ? first[k] : second[k] >= 0 && !used[second[k]] ? second[k] : -1;
     }
     return ids;
   };
   // Open runs first (from an end that only one piece touches), then loops.
-  for (const [e, l] of at) if (l.length === 1 && !used[l[0]]) runs.push(walk(l[0], e).map(point));
-  for (let s = 0; s < segA.length; s++) if (!used[s]) runs.push(walk(s, segA[s]).map(point));
+  for (const e of order) {
+    const k = slot(e);
+    if (second[k] < 0 && !used[first[k]]) runs.push(walk(first[k], e).map(point));
+  }
+  for (let q = 0; q < n; q++) if (!used[q]) runs.push(walk(q, segA[q]).map(point));
   return runs;
 }
 
