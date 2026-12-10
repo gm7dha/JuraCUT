@@ -6,6 +6,12 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
+## v0.86 — Typed names on a puzzle base look like the island cards
+
+- A name typed for a puzzle base (or sent from JuraCAD for a place without its own card) is set in the cards' own lettering, Montserrat Bold with the same spacing and dashes, so "— LOCH NESS —" matches "— ISLE OF ARRAN —".
+- Details typed in JuraCAD are kept; both the name and the details stay editable in the base window.
+- Montserrat Bold is in the text tool's fonts too.
+
 ## v0.85 — Contour etch: the Munros, filled triangles, finer contours, a real coastline for big areas
 
 - **The Munros**: in Contour etch, "Which hills" can now be "The Munros (all 282)". Every Munro on the land gets a
