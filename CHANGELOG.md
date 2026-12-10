@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.90 — Save a contour etch as a picture
+## v0.91 — Click an island to leave it off the contour etch
+
+- In the Contour etch preview, click an island's land to leave it off; click it again to put it back. Pointing at an
+  island says which one it is. Islands left off show faintly where they'd be, so they're easy to find again (they're
+  never etched, and they're not in the saved picture). The tick list under "Land" does the same thing.
+- When an island is left off, the rest are made bigger to fill the board again — so leaving off a far-away islet that
+  was stretching the map makes the main island bigger.
+- The last island on the board can't be left off.
+
+## v0.90 — Save a contour etch as a picture · commit `a008ffa`
 
 - Contour etch has a "Save as picture (JPG)" button under the preview. It saves the etch just as the preview shows
   it — the anodised colour (or wood) with its brushed sheen, the lines, the summit triangles and the names — with a

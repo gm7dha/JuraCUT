@@ -202,6 +202,12 @@
   MOST_PICTURE_PIXELS, `pictureBox` = content + PICTURE_MARGIN) → EtchPreview's `savePicture`: the preview svg cloned,
   `[data-picture="skip"]` (click overlays, hidden names, picked-off lines) and opacity removed, viewBox = pictureBox,
   drawn on a canvas → JPEG 0.92 → downloadFile "<name>.jpg". Tests: tests/etchPicture; smoke saves one.
+  v0.91 islands clicked: relief.ts `IslandGrid` (`Relief.islandGrid`: listIslands' ids before leaveOut, blocks ≤
+  ISLAND_GRID_MOST a side by majority; `islandAt(g, origin, scale, x, y, reach)`) and `Relief.leftOut` (chosen-out islands
+  traced, board mm) → Etch `islandGrid`/`origin`/`leftOut`; EtchPreview: a click (not on `[data-hit]` overlays, not a pan)
+  on land → `toggleIsland` (leaveOut; never the last kept island; not with land "biggest"), hover names it, left-out
+  islands drawn faint (data-picture skip) and taken into the view's fit. Leaving one out already rescales (its land goes
+  before the box). Tests: tests/etchIslandClick.
   `src/app/ContourEtchDialog.tsx` (dialog "etch"; useIslandPlace; PresetBar `juracut.etchPresets`; a map file instead;
   `EtchPreview` zoom/pan, click a line to pick it off). Maps card "Contour etch". Tests: tests/contourEtch; smoke puts a
   pretend-map etch on the bed with one road picked off.

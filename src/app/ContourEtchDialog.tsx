@@ -6,7 +6,7 @@
  * OpenStreetMap (etchMapFetch.ts, kept in this browser so it loads at once next time). The pure work is in
  * terrain/contourEtch.ts and model/etchItems.ts.
  */
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { FONTS, textOutline, type FontId } from "../geometry/text";
 import { newId } from "../model/document";
@@ -16,7 +16,8 @@ import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
 import { ETCH_OPTIONAL, ANODISED, SURFACES, surfaceOf, type Surface, ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, MOST_MARK_HALO, USUAL_MARK_HALO, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
-import { LEAST_ISLET, type ReliefIsland } from "../terrain/relief";
+import { islandAt, LEAST_ISLET, type ReliefIsland } from "../terrain/relief";
+import { islandLabel } from "../terrain/islandList";
 import { itemPathData } from "./BedView";
 import { useEtchMap } from "./etchMapFetch";
 import { keyHillsOf } from "../terrain/keyHills";
@@ -136,6 +137,17 @@ export function ContourEtchDialog() {
     });
 
   // One or more files (several small exports stitched together), added to any already chosen for this area.
+  // An island clicked in the preview: left out, or put back (never the last one on the board).
+  const toggleIsland = (key: string, kept: number) =>
+    setSpec((s) => {
+      const d = new Set(s.leaveOut ?? []);
+      if (d.has(key)) d.delete(key);
+      else if (kept <= 1) {
+        useStore.getState().showToast("That's the only island on the board, so it stays.", "info");
+        return s;
+      } else d.add(key);
+      return { ...s, leaveOut: d.size ? [...d] : undefined };
+    });
   const toggleName = (id: string) =>
     setSpec((s) => {
       const d = new Set(s.hiddenNames ?? []);
@@ -241,7 +253,7 @@ export function ContourEtchDialog() {
       </p>
       <div className="trace-layout etch-layout">
         <div className="trace-preview etch-preview-box" aria-label="Preview of the contour etch">
-          {etch ? <EtchPreview etch={etch} spec={later} fileName={spec.name || placeName || "Contour etch"} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? loadingNote : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
+          {etch ? <EtchPreview etch={etch} spec={later} fileName={spec.name || placeName || "Contour etch"} onToggleIsland={later.land === "biggest" ? undefined : toggleIsland} onToggle={toggleDropped} onToggleName={toggleName} onMoveName={moveName} /> : <p className="muted">{loading ? loadingNote : error ?? made.error ?? problem ?? (allProblems.length ? allProblems[0] : "Working it out…")}</p>}
         </div>
         <div className="trace-side etch-side">
           <PresetBar<EtchSpec>
@@ -537,7 +549,7 @@ function MetalSheen({ box }: { box: number[] }) {
 const STROKE: Partial<Record<EtchLine["layer"], number>> = { contour: 0.14, index: 0.14, coast: 0.16, hatch: 0.08, tree: 0.1, building: 0.1, wood: 0.12 };
 
 /** The etch on its surface: lines as they'll come out (thick ones as wide as their lines), names, the frame. Scroll to zoom, drag to move, click a map line to leave it off. */
-function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName }: { etch: Etch; spec: EtchSpec; fileName: string; onToggle: (id: string) => void; onToggleName: (id: string) => void; onMoveName: (id: string, offset: [number, number] | null) => void }) {
+function EtchPreview({ etch, spec, fileName, onToggleIsland, onToggle, onToggleName, onMoveName }: { etch: Etch; spec: EtchSpec; fileName: string; onToggleIsland?: (key: string, kept: number) => void; onToggle: (id: string) => void; onToggleName: (id: string) => void; onMoveName: (id: string, offset: [number, number] | null) => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<Orbit | null>(null);
   const [hover, setHover] = useState<{ id: string; name?: string; off?: boolean; name2?: boolean } | null>(null);
@@ -550,9 +562,18 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
   };
   const frame = etch.frame;
   const content: [number, number, number, number] = frame ? [frame.x, -(frame.y + frame.h), frame.x + frame.w, -frame.y] : [0, -etch.height, etch.width, 0];
-  const pad = Math.max(content[2] - content[0], content[3] - content[1]) * 0.03;
-  const box: [number, number, number, number] = [content[0] - pad, content[1] - pad, content[2] - content[0] + 2 * pad, content[3] - content[1] + 2 * pad];
-  const shown = view ?? fitted(ORBIT_START, content, box);
+  // The view also takes in the islands left out by hand (shown faintly where they'd be), so they can be clicked back.
+  const seen: [number, number, number, number] = [...content];
+  for (const loop of etch.leftOut)
+    for (const [x, y] of loop) {
+      seen[0] = Math.min(seen[0], x);
+      seen[2] = Math.max(seen[2], x);
+      seen[1] = Math.min(seen[1], -y);
+      seen[3] = Math.max(seen[3], -y);
+    }
+  const pad = Math.max(seen[2] - seen[0], seen[3] - seen[1]) * 0.03;
+  const box: [number, number, number, number] = [seen[0] - pad, seen[1] - pad, seen[2] - seen[0] + 2 * pad, seen[3] - seen[1] + 2 * pad];
+  const shown = view ?? fitted(ORBIT_START, seen, box);
   const [detail, setDetail] = useState(USUAL_PICTURE_DETAIL);
   const [saving, setSaving] = useState(false);
   /** The preview drawn again without its click boxes, hidden names or left-off lines, framed on the etch, as a JPG. */
@@ -616,7 +637,7 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
   const latest = useRef({ shown, box, vb });
   latest.current = { shown, box, vb };
   // A new island (or size) starts fitted.
-  const sizeKey = `${Math.round(etch.width)}x${Math.round(etch.height)}`;
+  const sizeKey = `${Math.round(etch.width)}x${Math.round(etch.height)}:${etch.leftOut.length}`;
   useEffect(() => setView(null), [sizeKey]);
 
   const toDrawing = (x: number, y: number) => {
@@ -656,6 +677,29 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
   };
   const onUp = () => {
     setTimeout(() => (drag.current = null), 0);
+  };
+  // An island under the pointer (not on a line or a name), to click it out or back in.
+  const kept = etch.islands.filter((x) => x.kept).length;
+  const islandUnder = (e: { clientX: number; clientY: number; target: EventTarget }) => {
+    if (!onToggleIsland || (e.target as Element).closest?.("[data-hit]")) return null;
+    const p = toDrawing(e.clientX, e.clientY);
+    if (!p) return null;
+    const key = islandAt(etch.islandGrid, etch.origin, etch.scale, p.at[0], -p.at[1], 6 * p.perPx);
+    const info = key ? etch.islands.find((x) => x.key === key) : undefined;
+    return key && info ? { key, info } : null;
+  };
+  const [overIsland, setOverIsland] = useState<{ key: string; label: string; out: boolean } | null>(null);
+  const main = etch.islands.find((x) => x.main);
+  const hoverIsland = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (e.buttons) return;
+    const u = islandUnder(e);
+    const next = u ? { key: u.key, label: islandLabel(u.info, main), out: !u.info.kept } : null;
+    if (next?.key !== overIsland?.key || next?.out !== overIsland?.out) setOverIsland(next);
+  };
+  const clickIsland = (e: ReactMouseEvent<SVGSVGElement>) => {
+    if (drag.current?.moved) return;
+    const u = islandUnder(e);
+    if (u && u.info.why !== "small") onToggleIsland?.(u.key, kept);
   };
 
   // The surface's colours and line widths.
@@ -713,13 +757,22 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
         preserveAspectRatio="xMidYMid meet"
         className="etch-preview"
         onPointerDown={onDown}
-        onPointerMove={onMove}
+        onPointerMove={(e) => {
+          onMove(e);
+          hoverIsland(e);
+        }}
+        onPointerLeave={() => setOverIsland(null)}
+        onClick={clickIsland}
+        style={overIsland ? { cursor: "pointer" } : undefined}
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onDoubleClick={() => setView(null)}
       >
         <rect x={box[0]} y={box[1]} width={box[2]} height={box[3]} fill={BARE} />
         {metal && <MetalSheen box={box} />}
+        {etch.leftOut.length > 0 && (
+          <path data-picture="skip" d={etch.leftOut.map((l) => `M${l.map((p) => `${p[0].toFixed(2)},${(-p[1]).toFixed(2)}`).join("L")}Z`).join("")} fill={BURN} fillOpacity={0.12} stroke={BURN} strokeOpacity={0.5} strokeWidth={0.25} strokeDasharray="1 0.8" fillRule="evenodd" pointerEvents="none" />
+        )}
         <g fill="none" stroke={BURN} strokeLinecap="round" strokeLinejoin="round">
           {paths.map((p, i) => (
             <path key={i} d={p.d} data-picture={p.off ? "skip" : undefined} strokeWidth={p.off ? 0.12 : p.w} stroke={p.off ? PICKED_OFF : undefined} strokeDasharray={p.off ? "0.6 0.6" : p.dash} opacity={hover && p.id === hover.id ? 0.5 : p.off ? 0.8 : 1} />
@@ -735,7 +788,7 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
           ))}
         </g>
         {/* Wide see-through strokes over the map's lines, to click. */}
-        <g data-picture="skip" fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
+        <g data-picture="skip" data-hit fill="none" stroke="transparent" style={{ cursor: "pointer" }}>
           {paths.map((p, i) =>
             p.id ? (
               <path
@@ -753,7 +806,7 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
           )}
         </g>
         {/* A see-through box over each name, to drag it, or click it off or back on — on top of the lines, so a name over a path is still easy to grab. */}
-        <g data-picture="skip" transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
+        <g data-picture="skip" data-hit transform="scale(1 -1)" fill="transparent" style={{ cursor: "pointer" }}>
           {words.map((w) =>
             w.id ? (
               <path
@@ -817,7 +870,7 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
         })()}</span>
       </div>
       <div className="small muted etch-preview-help">
-        {hover ? (hover.name2 ? `${hover.name}: drag to move it, click to ${hover.off ? "put it back" : "hide it"}.` : `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.`) : "Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red), or a name to hide it (shown grey); click again to put it back. Drag a name to move it."}
+        {overIsland && !hover ? `${overIsland.label}: click to ${overIsland.out ? "put it back on the board" : "leave it off"} — the rest grows to fill the board.` : hover ? (hover.name2 ? `${hover.name}: drag to move it, click to ${hover.off ? "put it back" : "hide it"}.` : `${hover.name ?? "Unnamed"}: click to ${hover.off ? "put it back" : "leave it off"}.`) : `Scroll to zoom, drag to move, double-click to see it all. Click a road, path, river, loch or wood to leave it off (shown faint red), or a name to hide it (shown grey); click again to put it back. Drag a name to move it.${onToggleIsland ? " Click an island's land to leave it off (shown faint) — the rest grows to fill the board." : ""}`}
         {view && (
           <button type="button" className="text-button" onClick={() => setView(null)}>
             See it all
