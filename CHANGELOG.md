@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.87 — Clear space round summit triangles
+## v0.88 — Contour etch on anodised aluminium
+
+- Contour etch now asks what it's etched into: anodised aluminium (the usual now) or wood.
+- On anodised aluminium the preview looks like the real plate: your anodising colour (black, blue, red, yellow, green,
+  purple, gold, orange, pink, grey or silver) with a metal sheen and fine brushed grain, and the lines and words in
+  thin silver, as the laser leaves them.
+- Aluminium takes much finer detail than wood, so contours may come closer together (down to about 0.15 mm, where wood
+  needs 0.35 mm) before the window warns, and thick lines are made of lines set closer so they still etch as one
+  broad line.
+
+## v0.87 — Clear space round summit triangles · commit `c836af2`
 
 - Contour etch's summit triangles can have a ring of clear wood round them ("Clear space round them", up to 3 mm): the
   contours, coast and map lines stop short of each triangle, so the triangles stand out. Choosing "The Munros" starts it

@@ -1,5 +1,5 @@
 /**
- * Contour etch (pure): an island drawn as a map to etch into wood — its coast, contour lines (every so many metres,
+ * Contour etch (pure): an island drawn as a map to etch into wood or anodised aluminium — its coast, contour lines (every so many metres,
  * the hundreds thicker and labelled), and as much of the map as wanted: roads by type, tracks, paths (all, or only those
  * up hills), railways, rivers, streams and canals, lochs, reservoirs and ponds (hatched if wanted), woods (outlined and/or
  * with little trees), buildings, and the names of hills (with heights), towns, villages, farms, water and woods. Every
@@ -19,6 +19,13 @@ import { munrosOnGrid } from "./munros";
 import { booleanRings } from "../geometry/boolean";
 
 export interface EtchSpec {
+  /**
+   * What it's etched into: anodised aluminium (the laser takes the colour off in fine silver lines, so contours can be
+   * much closer — the usual) or wood (lines burn wider). Says how close contours may come and how the preview looks.
+   */
+  surface: Surface;
+  /** The anodised aluminium's colour, for the preview only ("#rrggbb"; missing = the first of ANODISED). */
+  anodised?: string;
   /** The island's longer side (mm). */
   size: number;
   /** Ground no higher than this (m) is sea. */
@@ -79,7 +86,7 @@ export interface EtchSpec {
    * missing/0 = none), so the triangles stand out.
    */
   markHalo?: number;
-  /** Filled triangles that overlap are kept apart by a strip of bare wood this wide (mm; missing = MARK_GAP; 0 = they run together). */
+  /** Filled triangles that overlap are kept apart by a strip of bare surface this wide (mm; missing = MARK_GAP; 0 = they run together). */
   markGap?: number;
   towns: boolean;
   villages: boolean;
@@ -109,6 +116,7 @@ export interface EtchSpec {
 }
 
 export const ETCH_DEFAULTS: EtchSpec = {
+  surface: "aluminium",
   size: 250,
   sea: 0.5,
   land: "islands",
@@ -269,8 +277,40 @@ export interface EtchGround {
 export const MARK_SIZE = 1.3;
 export const MARK_GAP = 0.3;
 
-/** Contours closer than this (mm) can't be told apart when etched. */
+/** Contours closer than this (mm) can't be told apart when etched into wood. */
 export const TIGHTEST = 0.35;
+
+export type Surface = "wood" | "aluminium";
+
+/**
+ * Each surface: its name, how wide a scored line comes out (mm, about — for the preview), how far apart the lines of a
+ * thick line go so they etch as one broad line (mm, about a line's width), the closest contours can come and still be told
+ * apart (mm), the colour the lines come out (preview), and the bare surface's colour (wood's; aluminium's is its anodising).
+ */
+export const SURFACES: Record<Surface, { name: string; line: number; gap: number; tightest: number; mark: string; bare: string }> = {
+  aluminium: { name: "Anodised aluminium", line: 0.08, gap: 0.07, tightest: 0.15, mark: "#eef0f2", bare: "#202326" },
+  wood: { name: "Wood", line: 0.14, gap: 0.12, tightest: TIGHTEST, mark: "#5b3a1e", bare: "#ecd6b0" },
+};
+
+/** Anodised aluminium's usual colours (for the preview). */
+export const ANODISED: [string, string][] = [
+  ["Black", "#202326"],
+  ["Blue", "#1d4f96"],
+  ["Red", "#a3182a"],
+  ["Yellow", "#d9b21c"],
+  ["Green", "#22673f"],
+  ["Purple", "#5a2f78"],
+  ["Gold", "#a8842f"],
+  ["Orange", "#cf5a19"],
+  ["Pink", "#c2407e"],
+  ["Grey", "#5a6067"],
+  ["Silver", "#a9afb5"],
+];
+
+/** The spec's surface (anything odd = aluminium). */
+export function surfaceOf(s: Pick<EtchSpec, "surface">): Surface {
+  return s.surface === "wood" ? "wood" : "aluminium";
+}
 
 /** The settings that change the land and contours (the rest only change what's drawn on top). */
 export function groundKey(s: EtchSpec): string {
@@ -361,7 +401,8 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
   if (s.interval > 0 && relief.highest > 0) {
     // How steep the steepest ground is on the board: contours there are interval / slope apart.
     tight = steepestGap(ground, grid, s.interval);
-    if (tight < TIGHTEST) warnings.push(`On the steepest slopes the contours come ${tight.toFixed(2)} mm apart — too close to etch cleanly. Make the island bigger, or the contours further apart.`);
+    if (tight < SURFACES[surfaceOf(s)].tightest)
+      warnings.push(`On the steepest slopes the contours come ${tight.toFixed(2)} mm apart — too close to etch cleanly into ${surfaceOf(s) === "wood" ? "wood" : "anodised aluminium"}. Make the island bigger, or the contours further apart.`);
   }
 
   if (map) {
