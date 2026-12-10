@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.89 — A ready-made Scotland Munros preset
+## v0.90 — Save a contour etch as a picture
+
+- Contour etch has a "Save as picture (JPG)" button under the preview. It saves the etch just as the preview shows
+  it — the anodised colour (or wood) with its brushed sheen, the lines, the summit triangles and the names — with a
+  little bare metal round the edge. Names you've hidden and lines you've left off aren't in it, and it's framed on the
+  whole etch whatever you've zoomed into.
+- Choose how much detail: for the screen (5 px/mm), good (10 px/mm, about 250 dpi — the usual) or finest (20 px/mm).
+  The size in pixels is shown beside it; an A3 sheet at the finest is made as big as a browser can draw.
+
+## v0.89 — A ready-made Scotland Munros preset · commit `4a38dc5`
 
 - Contour etch's Presets now has a ready-made one, "Scotland — the 282 Munros (A3)": all of Scotland and every isle
   in view, from St Kilda to the Out Skerries and the Mull of Galloway to Out Stack, on black anodised aluminium, sized

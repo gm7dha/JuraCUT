@@ -198,6 +198,10 @@
   Big areas' coastline (> COAST_MOST: Scotland): `src/terrain/coastTiles.ts` = JuraCAD's, `readCoastWays(text)` for
   JuraCUT's askOverpass (which checks answers first); useIslandPlace fetches tiles (kept per tile in coastKeep,
   `CoastState.pieces`). Tests: tests/munroEtch, tests/coastTiles.
+  v0.90 picture: pure `src/model/etchPicture.ts` (`PICTURE_DETAIL` 5/10/20 px/mm, `pictureSize` ≤ MOST_PICTURE_SIDE 8000 /
+  MOST_PICTURE_PIXELS, `pictureBox` = content + PICTURE_MARGIN) → EtchPreview's `savePicture`: the preview svg cloned,
+  `[data-picture="skip"]` (click overlays, hidden names, picked-off lines) and opacity removed, viewBox = pictureBox,
+  drawn on a canvas → JPEG 0.92 → downloadFile "<name>.jpg". Tests: tests/etchPicture; smoke saves one.
   `src/app/ContourEtchDialog.tsx` (dialog "etch"; useIslandPlace; PresetBar `juracut.etchPresets`; a map file instead;
   `EtchPreview` zoom/pan, click a line to pick it off). Maps card "Contour etch". Tests: tests/contourEtch; smoke puts a
   pretend-map etch on the bed with one road picked off.
