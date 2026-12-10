@@ -186,7 +186,7 @@
   aluminium — | "wood"; `surfaceOf` = anything odd is aluminium): `SURFACES` {line (preview width), gap (thick lines'
   spacing: etchItems' `lineOutlines(l, gap)`; LINE_GAP = wood's), tightest (the close-contours warning), mark, bare};
   `anodised` (preview colour, preset optional key; `ANODISED` swatches `.anodised-swatch`). EtchPreview: BARE/BURN from
-  the surface, strokes × line/wood.line, `MetalSheen` (brushed grain pattern + sheen gradient) on aluminium.
+  the surface, strokes × line/wood.line (v0.92: the owner had the brushed `MetalSheen` taken out — the anodised colour is plain, swatches too).
   v0.89 ready-made presets: pure `src/model/etchPresets.ts` `READY_ETCH_PRESETS` (`SCOTLAND_MUNROS`: placeId scotland,
   land all, `smallestIsland` 0.3, size 400 + frame 8 = A3, 50/250 m contours finest, munros filled + halo, map off, no
   title/scale bar) → PresetBar's `ready` (an optgroup, values "ready:<name>", never stored or deleted; Save offers
