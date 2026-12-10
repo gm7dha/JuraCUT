@@ -6,7 +6,8 @@
  */
 import type { Pt, Segment } from "../geometry/segments";
 import { SURFACES, surfaceOf, type Etch, type EtchLayer, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
-import { makeRect, makeShape, makeText, movedItem } from "./shapes";
+import { makeRect, makeShape, makeText, movedItem, rotatedItemAbout } from "./shapes";
+import { boxOfItems } from "./repeat";
 import type { Item, Outline } from "./types";
 
 /** How far apart the lines of a thick line are on wood (mm): about a laser line's width, so they etch as one broad line (each surface's own: SURFACES' `gap`). */
@@ -153,4 +154,20 @@ export function etchItems(etch: Etch, spec: EtchSpec, name: string, freshId: () 
   }
   const [x0, y0] = etch.frame ? [etch.frame.x, etch.frame.y] : [0, 0];
   return items.map((it) => ({ ...movedItem(it, corner[0] - x0, corner[1] - y0), group }));
+}
+
+/**
+ * The etch laid on the bed: as it is when it fits (with `corner` to spare each way), else turned a quarter turn
+ * (north to the left) when that fits — an A3 plate upright is taller than the R1's bed is deep — its corner `corner` in.
+ */
+export function etchOnBed(items: Item[], bed: [number, number], corner: [number, number] = [10, 10]): { items: Item[]; turned: boolean } {
+  const b = boxOfItems(items);
+  if (!b) return { items, turned: false };
+  const [w, h] = [b[2] - b[0], b[3] - b[1]];
+  const fits = (x: number, y: number) => x + corner[0] <= bed[0] && y + corner[1] <= bed[1];
+  if (fits(w, h) || !fits(h, w)) return { items, turned: false };
+  const mid: Pt = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const turned = items.map((it) => rotatedItemAbout(it, 90, mid));
+  const t = boxOfItems(turned)!;
+  return { items: turned.map((it) => movedItem(it, corner[0] - t[0], corner[1] - t[1])), turned: true };
 }

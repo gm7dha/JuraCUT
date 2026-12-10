@@ -38,6 +38,8 @@ export interface ReliefArea {
 }
 
 export interface ReliefSpec {
+  /** Islets smaller than this on the board are left off (mm²; missing = LEAST_ISLET). */
+  leastIslet?: number;
   /**
    * What the laser does: "carve" — burns the board away in 3D, deepest at the coast, and cuts it out; "mark" — only marks
    * the surface in shades (slate, stone, anodised metal…), nothing cut through: the coast is scored or left off and there's
@@ -440,6 +442,7 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
       if (isLand[c]) highest = Math.max(highest, hs[c]);
     }
   // The coast: the map's own lines for the land kept, else traced round the cells.
+  const leastIslet = s.leastIslet !== undefined && s.leastIslet >= 0 ? s.leastIslet : LEAST_ISLET;
   const mapRings = fromCoast
     ? keptRings(
         fromCoast.rings,
@@ -450,10 +453,10 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
         cellM,
         (e, n) => [(e - (area.sw.e + a0 * cellM)) * k, (n - (area.sw.n + b0 * cellM)) * k],
         COAST_TOLERANCE,
-        LEAST_ISLET,
+        leastIslet,
       )
     : [];
-  const coastTrace = mapRings.length ? { loops: mapRings.map(ringSegments), specks: 0 } : traceMask(bits, w, h, cellMm, LEAST_ISLET);
+  const coastTrace = mapRings.length ? { loops: mapRings.map(ringSegments), specks: 0 } : traceMask(bits, w, h, cellMm, leastIslet);
   if (!coastTrace.loops.length) throw new Error("The land here is too small to cut at this size — make it bigger.");
   if (coastTrace.specks) warnings.push(`${coastTrace.specks} tiny ${coastTrace.specks === 1 ? "islet is" : "islets are"} left out: too small to cut out at this size.`);
   const width = w * cellMm;
@@ -556,7 +559,7 @@ export function makeRelief(grid: HeightGrid, area: ReliefArea, s: ReliefSpec, co
   for (let c = 0; c < N; c++) if (isLand[c] && listed.ids[c] >= 0) cellsOn[listed.ids[c]]++;
   const islands: ReliefIsland[] = listed.islands.map((x, m) => {
     if (chosenOut.has(x.key)) return { ...x, kept: false, why: "chosen" as const };
-    if (!cellsOn[m] || (!x.main && cellsOn[m] * cellMm * cellMm < LEAST_ISLET)) return { ...x, kept: false, why: "small" as const };
+    if (!cellsOn[m] || (!x.main && cellsOn[m] * cellMm * cellMm < leastIslet)) return { ...x, kept: false, why: "small" as const };
     return { ...x, kept: true };
   });
   islands.sort((p, q) => q.km2 - p.km2);

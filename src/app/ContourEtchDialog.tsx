@@ -10,13 +10,13 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type PointerEve
 
 import { FONTS, textOutline, type FontId } from "../geometry/text";
 import { newId } from "../model/document";
-import { etchItems, lineOutlines } from "../model/etchItems";
+import { etchItems, etchOnBed, lineOutlines } from "../model/etchItems";
 import { ETCH_PRESETS_KEY } from "../model/presets";
 import { makeText } from "../model/shapes";
 import { useDocument, useStore } from "../model/store";
-import { ANODISED, SURFACES, surfaceOf, type Surface, ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, MOST_MARK_HALO, USUAL_MARK_HALO, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
+import { ETCH_OPTIONAL, ANODISED, SURFACES, surfaceOf, type Surface, ETCH_DEFAULTS, MARK_GAP, MARK_SIZE, MOST_MARK_HALO, USUAL_MARK_HALO, etchGround, etchProblems, groundKey, makeEtch, movedName, ROAD_KEYS, type Etch, type EtchLine, type EtchSpec } from "../terrain/contourEtch";
 import { mapSummary, mergeMaps, readEtchMap, type EtchMap } from "../terrain/etchMap";
-import type { ReliefIsland } from "../terrain/relief";
+import { LEAST_ISLET, type ReliefIsland } from "../terrain/relief";
 import { itemPathData } from "./BedView";
 import { useEtchMap } from "./etchMapFetch";
 import { keyHillsOf } from "../terrain/keyHills";
@@ -25,9 +25,9 @@ import { IslandChoice } from "./IslandChoice";
 import { Num, useIslandPlace } from "./islandPlace";
 import { Modal } from "./Modal";
 import { PresetBar } from "./PresetBar";
+import { READY_ETCH_PRESETS } from "../model/etchPresets";
 import { fitted, orbitViewBox, pannedBy, zoomedAt, ORBIT_START, type Orbit } from "../model/orbitView";
 
-const ETCH_OPTIONAL = ["leaveOut", "dropped", "hiddenNames", "movedNames", "hills", "markStyle", "markSize", "markGap", "markHalo", "detail", "anodised"] as const;
 const NONE: string[] = [];
 /** Names' fonts offered (those that read well small). */
 const LABEL_FONTS: FontId[] = ["inter-regular", "inter-bold", "poppins-regular", "lora-regular"];
@@ -117,11 +117,12 @@ export function ContourEtchDialog() {
       taken.add(id);
       return id;
     };
-    const items = etchItems(etch, spec, spec.name || placeName || "Island", freshId);
+    const laid = etchOnBed(etchItems(etch, spec, spec.name || placeName || "Island", freshId), doc.bed);
+    const items = laid.items;
     s.addItems(items);
     close();
     s.requestFit();
-    s.showToast(`Put the contour etch on the bed (${items.length} shapes): the lines are scored (line engraving) and the names ${spec.labelStyle === "score" ? "outlined" : "filled in"}. Try the power on an offcut of the same ${surfaceOf(spec) === "wood" ? "wood" : "aluminium"} first.`, "success");
+    s.showToast(`Put the contour etch on the bed (${items.length} shapes): the lines are scored (line engraving) and the names ${spec.labelStyle === "score" ? "outlined" : "filled in"}. ${laid.turned ? " It's turned a quarter turn (north to the left) so it fits across the bed." : ""} Try the power on an offcut of the same ${surfaceOf(spec) === "wood" ? "wood" : "aluminium"} first.`, "success");
   };
 
   const toggleDropped = (id: string) =>
@@ -255,6 +256,7 @@ export function ContourEtchDialog() {
               useStore.getState().showToast(`Using the preset “${p.name}”.`, "success");
             }}
             onToast={(t) => useStore.getState().showToast(t, "info")}
+            ready={READY_ETCH_PRESETS}
           />
           {picker}
           {coastNote(etch?.coastFrom)}
@@ -266,6 +268,9 @@ export function ContourEtchDialog() {
               <option value="all">All the land</option>
             </select>
           </label>
+          {spec.land !== "biggest" && (
+            <Num label="Smallest island kept" value={spec.smallestIsland ?? LEAST_ISLET} onChange={(v) => set("smallestIsland", v)} unit="mm²" min={0} max={100} step={0.1} hint="Islands smaller than this on the plate are left off. Anodised aluminium shows tiny ones (0.3 mm² is an islet about half a millimetre across); wood needs bigger." />
+          )}
           {spec.land !== "biggest" && etch && <IslandChoice islands={etch.islands} leaveOut={spec.leaveOut ?? NONE} onChange={(v) => set("leaveOut", v)} state={(x: ReliefIsland) => (x.why === "small" ? "too small at this size" : "on the board")} />}
           {mapStatus}
           <details className="etch-file">

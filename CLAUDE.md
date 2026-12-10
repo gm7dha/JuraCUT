@@ -187,6 +187,12 @@
   spacing: etchItems' `lineOutlines(l, gap)`; LINE_GAP = wood's), tightest (the close-contours warning), mark, bare};
   `anodised` (preview colour, preset optional key; `ANODISED` swatches `.anodised-swatch`). EtchPreview: BARE/BURN from
   the surface, strokes × line/wood.line, `MetalSheen` (brushed grain pattern + sheen gradient) on aluminium.
+  v0.89 ready-made presets: pure `src/model/etchPresets.ts` `READY_ETCH_PRESETS` (`SCOTLAND_MUNROS`: placeId scotland,
+  land all, `smallestIsland` 0.3, size 400 + frame 8 = A3, 50/250 m contours finest, munros filled + halo, map off, no
+  title/scale bar) → PresetBar's `ready` (an optgroup, values "ready:<name>", never stored or deleted; Save offers
+  "<name> (mine)"). `ETCH_OPTIONAL` now lives in contourEtch.ts. `EtchSpec.smallestIsland` (mm²; missing = relief's
+  LEAST_ISLET) → ReliefSpec `leastIslet` (coast specks, keptRings, the islands list's "small"; missing = as before; in
+  groundKey). etchItems `etchOnBed` (turned 90° when only that fits the bed). Tests: tests/etchPresets.
   `detail` usual/fine/finest → `latticeStep` (DETAIL_STEPS, ≥ half the heights' spacing on the board; in groundKey);
   marchingSquares takes `cellBlocks` (16-cell min/max, levels skip blocks) and joins pieces through a typed-array hash.
   Big areas' coastline (> COAST_MOST: Scotland): `src/terrain/coastTiles.ts` = JuraCAD's, `readCoastWays(text)` for

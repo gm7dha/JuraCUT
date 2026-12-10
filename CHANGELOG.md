@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.88 — Contour etch on anodised aluminium
+## v0.89 — A ready-made Scotland Munros preset
+
+- Contour etch's Presets now has a ready-made one, "Scotland — the 282 Munros (A3)": all of Scotland and every isle
+  in view, from St Kilda to the Out Skerries and the Mull of Galloway to Out Stack, on black anodised aluminium, sized
+  for an A3 sheet (about 286 × 416 mm with an 8 mm frame). Contours every 50 m (every 250 m thicker) traced as finely as
+  the heights allow; the 282 Munros as filled triangles with clear space round them, named with their heights where
+  there's room; no map details, no title, no scale bar. Use it as it is, or change it and save it under your own name.
+- A new "Smallest island kept" setting (Contour etch): anodised aluminium shows tiny islets, so the preset keeps every
+  island down to about 0.3 mm² on the plate (an islet about 1 km²) instead of the usual 6 mm².
+- An etch too deep for the bed upright but fitting turned (an A3 plate on the R1) now goes on turned a quarter turn,
+  north to the left, and the message says so.
+
+## v0.88 — Contour etch on anodised aluminium · commit `88fdd76`
 
 - Contour etch now asks what it's etched into: anodised aluminium (the usual now) or wood.
 - On anodised aluminium the preview looks like the real plate: your anodising colour (black, blue, red, yellow, green,
