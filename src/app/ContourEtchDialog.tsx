@@ -575,7 +575,7 @@ function EtchPreview({ etch, spec, fileName, onToggle, onToggleName, onMoveName 
       // The surface reaches past the picture's edges whatever the view was.
       const bare = copy.querySelectorAll("rect");
       bare.forEach((r) => {
-        if (r.parentElement === copy) {
+        if (r.parentNode === copy) {
           r.setAttribute("x", String(pb[0] - 1));
           r.setAttribute("y", String(pb[1] - 1));
           r.setAttribute("width", String(pb[2] + 2));
