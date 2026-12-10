@@ -74,6 +74,11 @@ export interface EtchSpec {
   markStyle?: "outline" | "filled";
   /** The summit triangles' width (mm; missing = MARK_SIZE). */
   markSize?: number;
+  /**
+   * A clear ring round each summit triangle: every other line (contours, coast, map lines) stops this far from it (mm;
+   * missing/0 = none), so the triangles stand out.
+   */
+  markHalo?: number;
   /** Filled triangles that overlap are kept apart by a strip of bare wood this wide (mm; missing = MARK_GAP; 0 = they run together). */
   markGap?: number;
   towns: boolean;
@@ -444,7 +449,9 @@ export function makeEtch(ground: EtchGround, s: EtchSpec, map: EtchMap | null, g
   if (s.markStyle === "filled") markFill = filledMarks(marks, markSize, s.markGap ?? MARK_GAP);
   else for (const m of marks) lines.push({ pts: summitMark(m.at, markSize), closed: true, layer: "mark", weight: 1 });
   if (marks.length) count("mark", marks.length);
-  const out = s.knockout ? knockOut(lines, placed) : lines;
+  const halo = s.markHalo && s.markHalo > 0 ? Math.min(MOST_MARK_HALO, s.markHalo) : 0;
+  const triangles = halo ? marks.map((m) => summitMark(m.at, markSize)) : [];
+  const out = s.knockout || triangles.length ? knockOut(lines, s.knockout ? placed : [], triangles, halo) : lines;
   return {
     width: relief.width,
     height: relief.height,
@@ -947,9 +954,50 @@ export function inHalo(h: LabelHalo, p: Pt): boolean {
   return i >= 0 && j >= 0 && i < h.nx && j < h.ny && h.mask[j * h.nx + i] === 1;
 }
 
-/** Lines broken where they'd run under a label, following the letters' shape (summit marks and the frame are left whole). */
-function knockOut(lines: EtchLine[], labels: Placing[]): EtchLine[] {
-  const halos = labels.map(labelHalo).filter((h): h is LabelHalo => h !== null);
+/** The most clear space round a summit triangle, and what choosing the Munros starts with (mm). */
+export const MOST_MARK_HALO = 3;
+export const USUAL_MARK_HALO = 0.5;
+
+/** How far a point is from a triangle (0 inside it). */
+function fromTriangle(t: Pt[], p: Pt): number {
+  let inside = true;
+  let d = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const a = t[i];
+    const b = t[(i + 1) % 3];
+    if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) < 0) inside = false;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+    d = Math.min(d, Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy));
+  }
+  return inside ? 0 : d;
+}
+
+/** Somewhere lines stop: its reach on the board, and whether a point is in it. */
+interface ClearZone {
+  box: [number, number, number, number];
+  inside: (p: Pt) => boolean;
+}
+
+/** A triangle's clear ring: points nearer it than `halo`. */
+function triangleZone(t: Pt[], halo: number): ClearZone {
+  const [x0, y0, x1, y1] = boxOf(t);
+  return { box: [x0 - halo, y0 - halo, x1 + halo, y1 + halo], inside: (p) => fromTriangle(t, p) < halo };
+}
+
+/**
+ * Lines broken where they'd run under a label, following the letters' shape, and within `halo` of a summit triangle
+ * (summit marks and the frame are left whole).
+ */
+function knockOut(lines: EtchLine[], labels: Placing[], triangles: Pt[][] = [], halo = 0): EtchLine[] {
+  const halos: ClearZone[] = [
+    ...labels
+      .map(labelHalo)
+      .filter((h): h is LabelHalo => h !== null)
+      .map((h) => ({ box: h.box, inside: (p: Pt) => inHalo(h, p) })),
+    ...triangles.map((t) => triangleZone(t, halo)),
+  ];
   if (!halos.length) return lines;
   const out: EtchLine[] = [];
   for (const l of lines) {
@@ -969,7 +1017,7 @@ function knockOut(lines: EtchLine[], labels: Placing[]): EtchLine[] {
     let run: Pt[] = [];
     const runs: Pt[][] = [];
     for (const p of pts) {
-      if (near.some((h) => inHalo(h, p))) {
+      if (near.some((h) => h.inside(p))) {
         if (run.length > 1) runs.push(run);
         run = [];
       } else run.push(p);

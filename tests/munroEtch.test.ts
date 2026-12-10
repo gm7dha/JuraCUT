@@ -100,4 +100,26 @@ describe("the Munros", () => {
     const t = summitMark([0, 0]);
     expect(Math.hypot(t[0][0], t[0][1])).toBeCloseTo(0.75, 2);
   });
+
+  it("keeps a clear space round each triangle", () => {
+    const s: EtchSpec = { ...spec, peakNames: false, peakHeights: false, knockout: false };
+    const g = etchGround(grid, area, s);
+    const plain = makeEtch(g, s, null, grid);
+    const halo = 0.6;
+    const cleared = makeEtch(g, { ...s, markHalo: halo }, null, grid);
+    const marks = cleared.lines.filter((l) => l.layer === "mark");
+    expect(marks.length).toBe(plain.lines.filter((l) => l.layer === "mark").length);
+    // Triangles whole; every other line keeps its distance (a hair less: lines are cut at 0.1 mm steps).
+    const near = (p: Pt) =>
+      marks.some((m) => {
+        const [cx, cy] = [(m.pts[0][0] + m.pts[1][0] + m.pts[2][0]) / 3, (m.pts[0][1] + m.pts[1][1] + m.pts[2][1]) / 3];
+        return Math.hypot(p[0] - cx, p[1] - cy) < MARK_SIZE / Math.sqrt(3) / 2 + halo - 0.12;
+      });
+    for (const l of cleared.lines) if (l.layer !== "mark" && l.layer !== "frame") for (const p of l.pts) expect(near(p)).toBe(false);
+    // Something was there to clear, and lines elsewhere are as they were.
+    const before = plain.lines.filter((l) => l.layer !== "mark" && l.layer !== "frame" && l.pts.some(near)).length;
+    expect(before).toBeGreaterThan(0);
+    // No halo: the same as before.
+    expect(JSON.stringify(makeEtch(g, { ...s, markHalo: 0 }, null, grid).lines)).toBe(JSON.stringify(plain.lines));
+  });
 });

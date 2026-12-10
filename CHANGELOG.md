@@ -6,7 +6,13 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.86 — Typed names on a puzzle base look like the island cards
+## v0.87 — Clear space round summit triangles
+
+- Contour etch's summit triangles can have a ring of clear wood round them ("Clear space round them", up to 3 mm): the
+  contours, coast and map lines stop short of each triangle, so the triangles stand out. Choosing "The Munros" starts it
+  at 0.5 mm; 0 lets the lines run right up to them, as before.
+
+## v0.86 — Typed names on a puzzle base look like the island cards · commit `83950c5`
 
 - A name typed for a puzzle base (or sent from JuraCAD for a place without its own card) is set in the cards' own lettering, Montserrat Bold with the same spacing and dashes, so "— LOCH NESS —" matches "— ISLE OF ARRAN —".
 - Details typed in JuraCAD are kept; both the name and the details stay editable in the base window.
