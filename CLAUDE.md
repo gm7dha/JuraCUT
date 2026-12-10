@@ -285,8 +285,15 @@
   from older JuraCADs → " · " and `ordinaryCase`: a known card peak's own spelling, else Title case with Gaelic/English
   small words — an, na, of… — kept small; "HIGHEST POINT" → "Highest point"). Engraved ALWAYS as a TextItem in Inter
   regular (makeText's default; `detailsItem`) — v0.76's card-artwork capitals (`placeLine`/`usesCardLine`/`BaseArt.info`)
-  are gone. The name: the isle's brand `name` art + dashes, else Inter bold with `NAME_SPACING` (0.32 × caps — as wide as
-  the logos' spaced capitals). `stripLayout`: logo `LOGO_H` 14 tall at the left, shrunk to `LEAST_LOGO_H` 8 when the words
+  are gone. The name: the isle's brand `name` art + dashes while `isleLettering` (the name reads as `BRAND_NAMES[id]`, with
+  or without "Isle of", or is the name JuraCAD sent for that isle and didn't mark `edited`), else — any other place, or a
+  name typed — Montserrat Bold (`NAME_FONT` "montserrat-bold": the artwork's own font, fitted letter by letter to 0.015 mm;
+  `src/geometry/fonts/montserrat-bold.json` from JulietaUla/Montserrat's static Montserrat-Bold.ttf, overlap-free — a
+  variable font cut to a weight keeps overlapping strokes the even–odd fill would hole) at the artwork's size
+  (`NAME_LETTER_CAPS` = NAME_CAPS × 700/724, O's dip `NAME_DIP` below the line), spacing `NAME_TRACKING` 0.2308 × caps,
+  centred by its letters' box — so "LOCH NESS" looks exactly like "ISLE OF ARRAN" (tests/puzzleBase: every isle's letters
+  within 0.08 mm of its artwork). JuraCAD's `PuzzleBaseInfo.edited` "details" = keep its typed line over the card's
+  (`wordsFromSent`). The window's Name and Details boxes are both editable. `stripLayout`: logo `LOGO_H` 14 tall at the left, shrunk to `LEAST_LOGO_H` 8 when the words
   need the room; the words centred on the board when they fit clear of logo and arrow, else in the middle of the room
   between them (centred whatever, they ran over the 76 mm logo on boards under ~300 mm); `wordsFit` measures the real name
   art / text widths against that room. `detailsCaps` shrinks to `LEAST_DETAILS_CAPS` 1.8. Tests: tests/puzzleBase; smoke (Scotland).

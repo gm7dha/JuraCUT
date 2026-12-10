@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { boardSize, frameNote, NOTCH_R, puzzleBaseItems, puzzleBaseProblems, PUZZLE_BASE_DEFAULTS, sizeFromSent, STRIP, windowOutline, windowSize, wordsFit, type PuzzleBaseSpec } from "../src/model/puzzleBase";
 import { itemBox, itemOutlines } from "../src/model/shapes";
-import { baseDetails, CARD_DETAILS, cardDetailsFor, ordinaryCase, sameWords } from "../src/model/cardDetails";
-import { BRAND_ISLANDS, detailsCaps, LEAST_DETAILS_CAPS, LEAST_LOGO_H, LOGO_H } from "../src/model/puzzleBase";
+import { baseDetails, CARD_DETAILS, cardDetailsFor, ordinaryCase, sameWords, wordsFromSent } from "../src/model/cardDetails";
+import { BRAND_ISLANDS, BRAND_NAMES, isleLettering, detailsCaps, LEAST_DETAILS_CAPS, LEAST_LOGO_H, LOGO_H } from "../src/model/puzzleBase";
 import { readFileSync } from "node:fs";
 import { puzzleBaseText, readMessage, readPuzzleBase } from "../src/link/juraLink";
 
@@ -128,16 +128,57 @@ describe("a base for a printed puzzle", () => {
     expect(detailsCaps(narrow, art)).toBeLessThan(2.6);
     expect(detailsCaps(narrow, art)).toBeGreaterThanOrEqual(LEAST_DETAILS_CAPS);
     expect(wordsFit(spec, true, art)).toEqual([]);
-    // Without the isle's own name artwork: bold capitals spaced out as the logos' are, a dash either side.
+    // Without the isle's own name artwork: Montserrat Bold capitals spaced as the artwork's are, a dash either side.
     const plain = puzzleBaseItems({ ...spec, name: "Isle of Arran" }, null, ids());
     const nameItem = plain.find((it) => it.name.endsWith("— name"))!;
-    expect(nameItem.kind === "text" && nameItem.font).toBe("inter-bold");
+    expect(nameItem.kind === "text" && nameItem.font).toBe("montserrat-bold");
     expect(nameItem.kind === "text" && nameItem.letterSpacing).toBeGreaterThan(1);
-    const nb = itemBox(nameItem)!;
-    const arran = JSON.parse(readFileSync("public/brand/arran.json", "utf8")).name;
-    // About as wide as the logos' own "ISLE OF ARRAN" at the same height.
-    expect((nb[2] - nb[0]) / ((arran.w * 6.5) / arran.h)).toBeGreaterThan(0.85);
-    expect((nb[2] - nb[0]) / ((arran.w * 6.5) / arran.h)).toBeLessThan(1.15);
+  });
+
+  it("sets a typed name in exactly the lettering of the isles' own names: each letter's size and place within a hair", () => {
+    // Every isle whose name artwork is spaced as the others (Lewis and Harris was squeezed to fit its box).
+    for (const [id, words] of Object.entries(BRAND_NAMES).filter(([id]) => id !== "lewis-harris")) {
+      const a = JSON.parse(readFileSync(`public/brand/${id}.json`, "utf8"));
+      const spec = { ...SPEC, width: 320, name: words, details: "" };
+      const fromArt = puzzleBaseItems(spec, { logo: a.logo, name: a.name }, ids()).find((it) => it.name.endsWith("— name"))!;
+      const typed = puzzleBaseItems(spec, { logo: a.logo }, ids()).filter((it) => it.name.endsWith("— name"))[0];
+      const outer = (boxes: number[][]) => boxes.filter((b) => !boxes.some((o) => o !== b && o[0] <= b[0] + 1e-6 && o[2] >= b[2] - 1e-6 && o[1] <= b[1] + 1e-6 && o[3] >= b[3] - 1e-6)).sort((p, q) => p[0] - q[0]);
+      const boxOf = (o: ReturnType<typeof itemOutlines>[number]) => {
+        let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const sg of o.segments) for (const p of "mid" in sg ? [sg.from, sg.mid, sg.to] : "from" in sg ? [sg.from, sg.to] : []) [x0, y0, x1, y1] = [Math.min(x0, p[0]), Math.min(y0, p[1]), Math.max(x1, p[0]), Math.max(y1, p[1])];
+        return [x0, y0, x1, y1];
+      };
+      // The artwork's letters (its two dashes are the thin bars, left out); the typed letters from the font.
+      const artBoxes = outer(itemOutlines(fromArt).map(boxOf).filter((b) => b[3] - b[1] > 1));
+      const typedBoxes = outer(itemOutlines(typed).map(boxOf));
+      expect(typedBoxes.length).toBe(artBoxes.length);
+      for (let i = 0; i < artBoxes.length; i++)
+        for (let k = 0; k < 4; k++) expect(Math.abs(typedBoxes[i][k] - artBoxes[i][k]), `${id} letter ${i} side ${k}`).toBeLessThan(0.08);
+    }
+  });
+
+  it("starts with the words typed in JuraCAD, else the island card's line", () => {
+    const loch = readPuzzleBase(puzzleBaseText({ width: 100, height: 80, name: "Loch Ness", details: "57.3° N · 4.5° W · Loch Ness · 56 km²", edited: ["name", "details"] }))!;
+    expect(wordsFromSent(loch)).toEqual({ name: "Loch Ness", details: "57.3° N · 4.5° W · Loch Ness · 56 km²" });
+    expect(wordsFromSent({ name: "Isle of Arran", details: "anything", islandId: "arran" }).details).toBe(CARD_DETAILS.arran);
+    expect(wordsFromSent({ name: "Isle of Arran", details: "55.6° N · 5.3° W · Goat Fell summit", islandId: "arran", edited: ["details"] }).details).toBe("55.6° N · 5.3° W · Goat Fell summit");
+    // Older JuraCADs' capitals still tidied.
+    expect(wordsFromSent({ name: "X", details: "56.8° N  ·  4.2° W   ·   BEN NEVIS 1,345 m" }).details).toBe("56.8° N · 4.2° W · Ben Nevis 1,345 m");
+    // A grid-reference base: no artwork, the name in the isles' lettering.
+    const items = puzzleBaseItems({ ...SPEC, width: 200, name: "NN 166 712", details: "56.8° N · 5.0° W · Ben Nevis 1,345 m" }, null, ids());
+    expect(items.find((it) => it.name.endsWith("— name"))).toMatchObject({ kind: "text", text: "NN 166 712", font: "montserrat-bold" });
+  });
+
+  it("uses an isle's own lettering only while its name is the isle's", () => {
+    expect(isleLettering("Isle of Arran", "arran")).toBe(true);
+    expect(isleLettering("arran", "arran")).toBe(true);
+    expect(isleLettering("Jura", "jura")).toBe(true);
+    expect(isleLettering("Lewis & Harris", "lewis-harris")).toBe(true);
+    // Sent by JuraCAD for the isle and not typed there: its artwork (Britain's "GREAT BRITAIN").
+    expect(isleLettering("Britain and Ireland", "great-britain", { name: "Britain and Ireland" })).toBe(true);
+    expect(isleLettering("Britain and Ireland", "great-britain", { name: "Britain and Ireland", edited: ["name"] })).toBe(false);
+    expect(isleLettering("Lamlash", "arran", { name: "Isle of Arran" })).toBe(false);
+    expect(isleLettering("Loch Ness", undefined)).toBe(false);
   });
 
   it("never lets the engraving run into itself: the words keep clear of the logo and the north arrow", () => {

@@ -70,3 +70,12 @@ export function baseDetails(text: string): string {
   if (m && /^[\p{Lu}\s,'.-]+$/u.test(m[1]) && /\p{Lu}/u.test(m[1])) parts[parts.length - 1] = `${ordinaryCase(m[1])}${m[2]}`;
   return parts.join(DETAILS_SEP);
 }
+
+/**
+ * The name and details line the base window starts with from what JuraCAD sent: the details as typed there when they were
+ * (`edited`), else a list isle's card line, else JuraCAD's line tidied (`baseDetails`); the name as sent.
+ */
+export function wordsFromSent(sent: { name: string; details?: string; islandId?: string; edited?: string[] }): { name: string; details: string } {
+  const typed = !!sent.edited?.includes("details");
+  return { name: sent.name, details: (typed ? null : cardDetailsFor(sent.islandId)) ?? baseDetails(sent.details ?? "") };
+}
