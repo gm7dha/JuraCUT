@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.93 — Slicker on the bed
+## v0.94 — Type the size as you draw
+
+- While you drag out a rectangle, circle, oval, polygon or line, its size shows right by the pointer.
+- Straight after drawing one, just type a number: a little box opens by the shape with it in. Tab to the next size,
+  Enter to set it, Esc to leave it as drawn. For example, draw a rectangle, type 60, Tab, 25, Enter, and it's
+  60 × 25 mm. It's one step to undo. Until you type, there's only a small hint, so it never gets in the way.
+
+## v0.93 — Slicker on the bed · commit `62da78f`
 
 - **Copy by dragging:** hold Alt (⌥ Option on a Mac) as you start dragging a shape and a copy comes with you, leaving
   the original where it was. It's one step to undo.

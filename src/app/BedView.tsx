@@ -18,6 +18,7 @@ import { nearestLine, rulerStep, shapePoints, snapBoxMove, snapLines, snapPoint,
 import { copyName, useDocument, useSelection, useStore, type Tool } from "../model/store";
 import { copiesOf } from "../model/clipboard";
 import { gapsAround, type Box, type Gap } from "../model/gaps";
+import { readSize, sizeFields, withSize, type SizeField } from "../model/drawnSize";
 import { DEFAULT_TAB_WIDTH, OP_INFO, type Item, type PictureItem } from "../model/types";
 import { tabPlaces } from "../laser/tabs";
 import { outlineNear } from "../model/trim";
@@ -125,6 +126,8 @@ export function BedView() {
   const pointers = useRef(new Map<number, Pt>());
   const spaceHeld = useRef(false);
   const [pointerMm, setPointerMm] = useState<Pt | null>(null);
+  // A shape just drawn: its sizes offered in a little box by it, to type exact ones.
+  const [offer, setOffer] = useState<string | null>(null);
   /** The lines snapped to right now, drawn as guides. */
   const [guides, setGuides] = useState<{ x: number | null; y: number | null; point?: Pt }>({ x: null, y: null });
   // While moving: how far the selection is from its neighbours and the bed's edges.
@@ -337,6 +340,7 @@ export function BedView() {
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     const s = useStore.getState();
+    setOffer(null);
     const [px, py] = local(e);
     pointers.current.set(e.pointerId, [px, py]);
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -713,7 +717,10 @@ export function BedView() {
       }
       case "draw": {
         const made = drawnItem(g, doc.items.map((it) => it.id));
-        if (made) s.addItems([made]);
+        if (made) {
+          s.addItems([made]);
+          if (sizeFields(made).length) setOffer(made.id);
+        }
         break;
       }
     }
@@ -1046,6 +1053,18 @@ export function BedView() {
         </div>
       )}
       {!doc.items.length && tool === "select" && <StartCard />}
+      {/* While drawing: the size by the pointer. */}
+      {draft && gesture?.kind === "draw" && pointerMm && (
+        <div className="draw-size" style={{ left: view.x + pointerMm[0] * view.scale + 16, top: view.y - pointerMm[1] * view.scale + 16 }}>
+          {draftSize(gesture)}
+        </div>
+      )}
+      {offer && !gesture && (() => {
+        const it = doc.items.find((i) => i.id === offer);
+        const box = it && itemBox(it);
+        if (!it || !box || !selection.includes(offer)) return null;
+        return <SizeOffer key={offer} item={it} at={[view.x + box[2] * view.scale + 10, view.y - box[3] * view.scale]} area={host.current} onDone={() => setOffer(null)} />;
+      })()}
       <div className="bed-readout" aria-live="off">
         {pointerMm ? `${pointerMm[0].toFixed(1)}, ${pointerMm[1].toFixed(1)} mm` : ""}
         {draft && gesture?.kind === "draw" && ` · ${draftSize(gesture)}`}
@@ -1323,6 +1342,98 @@ function drawnItem(g: Extract<Gesture, { kind: "draw" }>, taken: string[], previ
     default:
       return null;
   }
+}
+
+/**
+ * The sizes of a shape just drawn, by it: start typing a number and it goes into the first box; Tab to the next,
+ * Enter to set them (one undo step), Esc to leave it as drawn.
+ */
+function SizeOffer({ item, at, area, onDone }: { item: Item; at: Pt; area: HTMLElement | null; onDone: () => void }) {
+  const fields = sizeFields(item);
+  const refs = useRef<(HTMLInputElement | null)[]>([]);
+  // Until a number is typed only a hint shows (it never gets in the way of the next click or drag).
+  const [first, setFirst] = useState<string | null>(null);
+  const apply = () => {
+    const typed: Partial<Record<SizeField["key"], number>> = {};
+    fields.forEach((f, i) => {
+      const v = readSize(refs.current[i]?.value ?? "");
+      if (v !== null) typed[f.key] = v;
+    });
+    useStore.getState().updateItem(item.id, (it) => withSize(it, typed) ?? it);
+    onDone();
+  };
+  // A number typed anywhere (not in a text box) opens the boxes with it in the first.
+  useEffect(() => {
+    if (first !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !/^[0-9.,]$/.test(e.key)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setFirst(e.key);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [first]);
+  useEffect(() => {
+    const box = refs.current[0];
+    if (first === null || !box) return;
+    box.focus();
+    box.value = first;
+    box.setSelectionRange(first.length, first.length);
+  }, [first]);
+  const width = area?.clientWidth ?? 1e4;
+  const height = area?.clientHeight ?? 1e4;
+  const left = Math.max(8, Math.min(at[0], width - 230));
+  const top = Math.max(8, Math.min(at[1], height - 90));
+  if (first === null)
+    return (
+      <div className="size-offer-tip" style={{ left, top }}>
+        Type a number to set its {fields.length > 1 ? "size" : fields[0].label.toLowerCase()}
+      </div>
+    );
+  return (
+    <form
+      className="size-offer"
+      style={{ left, top }}
+      aria-label="Size of the shape just drawn"
+      onSubmit={(e) => {
+        e.preventDefault();
+        apply();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          (document.activeElement as HTMLElement | null)?.blur();
+          onDone();
+        }
+      }}
+    >
+      {fields.map((f, i) => (
+        <label key={f.key}>
+          <span>{f.label}</span>
+          <input
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            defaultValue={String(f.value)}
+            inputMode="decimal"
+            aria-label={f.label}
+            onFocus={(e) => {
+              if (i > 0) e.currentTarget.select();
+            }}
+          />
+          <span className="unit">mm</span>
+        </label>
+      ))}
+      <button type="submit" className="primary-button">
+        Set
+      </button>
+      <p className="size-offer-hint">Tab to the next · Enter sets it · Esc leaves it</p>
+    </form>
+  );
 }
 
 function draftSize(g: Extract<Gesture, { kind: "draw" }>): string {
