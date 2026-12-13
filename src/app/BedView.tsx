@@ -15,7 +15,9 @@ import { keyPiece } from "../model/arrange";
 import { itemAt, itemBox, itemOutlines, itemsInBox, makeCircle, makeEllipse, makeLine, makePolygon, makeQr, makeRect, makeText, movedItem } from "../model/shapes";
 import { newId } from "../model/document";
 import { nearestLine, rulerStep, shapePoints, snapBoxMove, snapLines, snapPoint, snapPointsMove, type SnapLines } from "../model/snap";
-import { useDocument, useSelection, useStore, type Tool } from "../model/store";
+import { copyName, useDocument, useSelection, useStore, type Tool } from "../model/store";
+import { copiesOf } from "../model/clipboard";
+import { gapsAround, type Box, type Gap } from "../model/gaps";
 import { DEFAULT_TAB_WIDTH, OP_INFO, type Item, type PictureItem } from "../model/types";
 import { tabPlaces } from "../laser/tabs";
 import { outlineNear } from "../model/trim";
@@ -73,7 +75,7 @@ type Gesture =
   | { kind: "knife"; start: Pt; end: Pt }
   | { kind: "bridge"; id: string; k: number; start: Pt; moved: boolean }
   | { kind: "handle"; handle: HandleRef }
-  | { kind: "move"; start: Pt; moved: boolean; box: [number, number, number, number] | null }
+  | { kind: "move"; start: Pt; moved: boolean; box: [number, number, number, number] | null; copies?: Item[] | null }
   | { kind: "box"; start: Pt; end: Pt }
   | { kind: "draw"; tool: Exclude<Tool, "select" | "text">; start: Pt; end: Pt }
   | { kind: "pinch"; ids: [number, number]; dist: number; mid: Pt; view: View }
@@ -125,6 +127,9 @@ export function BedView() {
   const [pointerMm, setPointerMm] = useState<Pt | null>(null);
   /** The lines snapped to right now, drawn as guides. */
   const [guides, setGuides] = useState<{ x: number | null; y: number | null; point?: Pt }>({ x: null, y: null });
+  // While moving: how far the selection is from its neighbours and the bed's edges.
+  const [gaps, setGaps] = useState<Gap[]>([]);
+  const otherBoxes = useRef<Box[]>([]);
   const linesRef = useRef<SnapLines>({ xs: [], ys: [] });
   const ownPoints = useRef<Pt[]>([]);
   /** The last measurement, shown until the next click or tool change. */
@@ -158,6 +163,9 @@ export function BedView() {
   const [readout, setReadout] = useState("");
   const [hoverHandle, setHoverHandle] = useState<Handle | "turn" | null>(null);
   const [hoverGuide, setHoverGuide] = useState<GuideAxis | null>(null);
+  // The shape (and the rest of its group) under the pointer, with the Select tool and nothing being dragged.
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const hoverWait = useRef(0);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   /** A right-drag that panned the view: no menu when the button comes up. */
   const panned = useRef(false);
@@ -424,6 +432,7 @@ export function BedView() {
         linesRef.current = snapLines(doc.items, ids, doc.bed, doc.guides);
         // The moving shapes' own points (a few hundred at most), to snap onto other shapes' points.
         ownPoints.current = doc.items.filter((it) => ids.includes(it.id)).flatMap(shapePoints).slice(0, 300);
+        otherBoxes.current = doc.items.flatMap((it) => (ids.includes(it.id) || it.hidden || it.sheet ? [] : [itemBox(it)].filter((b): b is Box => !!b)));
         s.dragStart();
         setGestureBoth({ kind: "move", start: mm, moved: false, box: selectionBox(doc.items, ids) });
       } else {
@@ -504,7 +513,18 @@ export function BedView() {
         linesRef.current = twoLines;
         setTwoHover(snap(mm, e.shiftKey));
       }
-      if (tool === "select") setHoverHandle(handleAt([px, py]));
+      if (tool === "select") {
+        const onHandle = handleAt([px, py]);
+        setHoverHandle(onHandle);
+        // Looked up at most so often that a big design (a contour etch's thousands of lines) never slows the pointer.
+        const now = performance.now();
+        if (now >= hoverWait.current) {
+          const id = onHandle || editing ? null : (itemAt(pickable, mm, REACH_PX / viewRef.current.scale)?.id ?? null);
+          const took = performance.now() - now;
+          hoverWait.current = took > 8 ? performance.now() + took * 8 : 0;
+          if (id !== hoverId) setHoverId(id);
+        }
+      } else if (hoverId) setHoverId(null);
       setOverBridge(!!bridgeItem && tool === "select" && bridgeAt(bridgeItem, mm, BRIDGE_PX / viewRef.current.scale) >= 0);
       const onRuler = px < RULER !== py < RULER ? (py < RULER ? "y" : "x") : null;
       setHoverGuide(onRuler ?? (tool === "select" ? (guideNear(guidesOf(doc), mm, GUIDE_PX / viewRef.current.scale)?.axis ?? null) : null));
@@ -577,6 +597,16 @@ export function BedView() {
       case "move": {
         const raw: Pt = [mm[0] - g.start[0], mm[1] - g.start[1]];
         if (!g.moved && Math.hypot(raw[0], raw[1]) * viewRef.current.scale < 3) break;
+        if (!g.moved) {
+          // Alt (Option on a Mac) held as the drag starts: drag out a copy, the originals stay where they are.
+          if (e.altKey) {
+            const base = s.history.present;
+            const ids = s.selection;
+            g.copies = copiesOf(base.items, base.items.filter((it) => ids.includes(it.id)), 0, 0, copyName);
+            s.select(g.copies.map((c) => c.id));
+          }
+          setHoverId(null);
+        }
         g.moved = true;
         const grid = useGrid.getState();
         const step = e.shiftKey ? 0 : viewRef.current.scale > 8 ? 0.5 : 1;
@@ -593,8 +623,15 @@ export function BedView() {
           d = [sn.guideX !== null ? sn.dx : d[0], sn.guideY !== null ? sn.dy : d[1]];
           setGuides({ x: sn.guideX, y: sn.guideY });
         } else setGuides({ x: null, y: null });
-        const ids = useStore.getState().selection;
-        s.dragUpdate((base) => ({ ...base, items: base.items.map((it) => (ids.includes(it.id) ? movedItem(it, d[0], d[1]) : it)) }));
+        const copies = g.copies;
+        if (copies) s.dragUpdate((base) => ({ ...base, items: [...base.items, ...copies.map((it) => movedItem(it, d[0], d[1]))] }));
+        else {
+          const ids = useStore.getState().selection;
+          s.dragUpdate((base) => ({ ...base, items: base.items.map((it) => (ids.includes(it.id) ? movedItem(it, d[0], d[1]) : it)) }));
+        }
+        if (g.box) setGaps(gapsAround([g.box[0] + d[0], g.box[1] + d[1], g.box[2] + d[0], g.box[3] + d[1]], otherBoxes.current, [doc.bed[0], doc.bed[1]]));
+        const r = (v: number) => Math.round(v * 100) / 100;
+        setReadout(`${copies ? "copy " : "moved "}${r(d[0]) >= 0 ? "+" : ""}${r(d[0])}, ${r(d[1]) >= 0 ? "+" : ""}${r(d[1])} mm`);
         break;
       }
       case "box":
@@ -633,6 +670,7 @@ export function BedView() {
     }
     setGestureBoth(null);
     setGuides({ x: null, y: null });
+    setGaps([]);
     if (g.kind === "guide") {
       const [px, py] = local(e);
       // Dropped back on a ruler (or never pulled out of it): no guide.
@@ -749,7 +787,10 @@ export function BedView() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onPointerLeave={() => setPointerMm(null)}
+        onPointerLeave={() => {
+          setPointerMm(null);
+          setHoverId(null);
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           // Not after a right-drag that panned the view.
@@ -848,6 +889,33 @@ export function BedView() {
               </g>
             );
           })}
+          {/* While moving: the gaps to the nearest shapes and the bed's edges, measured. */}
+          {gesture?.kind === "move" &&
+            gaps.map((gp, k) => {
+              const mid: Pt = [(gp.from[0] + gp.to[0]) / 2, (gp.from[1] + gp.to[1]) / 2];
+              const across = gp.from[0] === gp.to[0];
+              const label = `${Math.round(gp.length * 10) / 10}`;
+              if (gp.length * view.scale < 18) return null;
+              return (
+                <g key={`gap-${k}`} className={`gap-measure${gp.toBed ? " to-bed" : ""}`}>
+                  <line x1={gp.from[0]} y1={gp.from[1]} x2={gp.to[0]} y2={gp.to[1]} strokeWidth={px} strokeDasharray={gp.toBed ? `${4 * px} ${3 * px}` : undefined} />
+                  {[gp.from, gp.to].map(([x, y], i) => (across ? <line key={i} x1={x - 4 * px} y1={y} x2={x + 4 * px} y2={y} strokeWidth={px} /> : <line key={i} x1={x} y1={y - 4 * px} x2={x} y2={y + 4 * px} strokeWidth={px} />))}
+                  <g transform={`translate(${mid[0] + (across ? 6 * px : 0)} ${mid[1] + (across ? 0 : 5 * px)}) scale(1 -1)`}>
+                    <text className="gap-label" textAnchor={across ? "start" : "middle"} dominantBaseline={across ? "middle" : "auto"} fontSize={11 * px} strokeWidth={3 * px}>
+                      {label}
+                    </text>
+                  </g>
+                </g>
+              );
+            })}
+          {/* The shape under the pointer (and its group), outlined lightly — what a click would pick. */}
+          {hoverId && !gesture && !selection.includes(hoverId) && (() => {
+            const hovered = drawn.find((x) => x.item.id === hoverId)?.item;
+            const group = hovered?.group;
+            return drawn
+              .filter((x) => x.item.id === hoverId || (group && x.item.group === group))
+              .map(({ item, d }) => <path key={`hover-${item.id}`} d={d} className="hover-outline" strokeWidth={2.5 * px} strokeLinejoin="round" strokeLinecap="round" />);
+          })()}
           {/* The selection's box with handles. */}
           {!editing && selectedBoxes.map(({ item, box }) => (
             <rect key={`sel-${item.id}`} x={box![0]} y={box![1]} width={box![2] - box![0]} height={box![3] - box![1]} className="selection-box" strokeWidth={px} strokeDasharray={`${4 * px} ${3 * px}`} />

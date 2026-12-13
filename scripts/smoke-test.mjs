@@ -1015,6 +1015,8 @@ try {
   step = "the Oval tool, and names from a spreadsheet";
   await store(() => {
     const s = window.juracutStore.getState();
+    // Messages (e.g. "Deleted … · Undo") sit over the bottom of the bed: clear them so the drag lands on the bed.
+    window.juracutStore.setState({ toasts: [] });
     s.newDocument();
     s.setTool("select");
   });

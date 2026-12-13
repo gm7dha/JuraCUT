@@ -749,6 +749,13 @@
   size of everything together; offBed/hidden/sheet counts; material outlines left out) → SidePanel `DesignOverview`
   (with nothing picked and shapes on the bed: material — its thickness added only when the name doesn't say it —,
   the size, a row per op used, notes). Tests: tests/overview; smoke: the panel sums the design up.
+- v0.93 (the owner's wish: slick to use): BedView — Alt/Option held when a move starts drags out copies (`copiesOf` +
+  `copyName`, the copies selected; gesture "move" `copies`; one undo step); the move readout ("moved/copy +dx, +dy mm");
+  `hoverId` (Select tool, no gesture: `itemAt` on pointer move, throttled by how long it takes — `hoverWait`) drawn as
+  `.hover-outline` with its group; pure `src/model/gaps.ts` `gapsAround(box, others, bed)` (nearest box lined up across
+  on each side within MOST_GAP, else the bed's edge) → `.gap-measure` lines + labels while moving (boxes of the others
+  taken at the press, `otherBoxes`). Toasts: `Toast.action` (a button) and `tag` (same tag replaces), store `undoToast`
+  (Undo only while the design is still as left) — deleteSelected uses it. Help: "Copy by dragging". Tests: tests/gaps.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

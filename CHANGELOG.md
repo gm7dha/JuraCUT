@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.92 — A plain anodised colour in the contour etch preview
+## v0.93 — Slicker on the bed
+
+- **Copy by dragging:** hold Alt (⌥ Option on a Mac) as you start dragging a shape and a copy comes with you, leaving
+  the original where it was. It's one step to undo.
+- **See what you'll pick:** with the Select tool, the shape under the pointer (and the rest of its group) gets a light
+  outline, so you know what a click will pick before you click.
+- **Gaps while you move:** dragging shapes shows how far they are from the nearest shape on each side (orange) and
+  from the bed's edges (grey, dashed), and the readout along the bottom says how far you've moved.
+- **Undo from the message:** deleting shapes now shows "Deleted 3 shapes" with an Undo button right there.
+
+## v0.92 — A plain anodised colour in the contour etch preview · commit `2d357f6`
 
 - The Contour etch preview, the saved JPG picture and the colour swatches now show the anodised colour plain, without
   the brushed-metal grain and sheen.
