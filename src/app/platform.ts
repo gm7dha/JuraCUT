@@ -54,6 +54,7 @@ export function helpRows(p: Platform) {
     ["Turn", "Drag the round handle above the selection (it snaps to 15°; Shift turns freely)"],
     ["Menu", mac ? "Right-click (or Control-click) on a shape or the bed" : "Right-click on a shape or the bed"],
     ["Move a shape", "Drag it (its corners snap onto other shapes' corners, ends and middles; Shift: no snapping)"],
+    ["Copy by dragging", mac ? "Hold ⌥ Option while you drag a shape: a copy comes with you and the original stays put" : "Hold Alt while you drag a shape: a copy comes with you and the original stays put"],
     ["Edit points", "Double-click a shape; drag points and curve handles, double-click a line to add a point"],
     ["Pan the bed", mac ? "Middle-drag, right-drag, or hold Space and drag" : "Middle-drag, right-drag, or hold Space and drag"],
     ["Zoom (towards the pointer)", mac ? "Scroll wheel, or pinch on a trackpad" : "Scroll wheel, or Ctrl + scroll"],

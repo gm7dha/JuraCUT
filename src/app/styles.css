@@ -869,6 +869,21 @@ button:disabled {
   background: #a92a2d;
 }
 
+.toast-action {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
 .toast .icon-button {
   color: #fff;
   flex: none;
@@ -2772,4 +2787,31 @@ kbd {
 .anodised-swatch[aria-checked="true"] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The shape under the pointer (Select tool): a light outline, so it's clear what a click will pick. */
+.hover-outline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Gaps measured while moving a shape. */
+.gap-measure line {
+  stroke: var(--warn);
+  pointer-events: none;
+}
+.gap-measure.to-bed line {
+  stroke: var(--ink-3);
+}
+.gap-label {
+  fill: var(--warn);
+  stroke: var(--bed);
+  paint-order: stroke;
+  font-weight: 600;
+  pointer-events: none;
+}
+.gap-measure.to-bed .gap-label {
+  fill: var(--ink-3);
 }

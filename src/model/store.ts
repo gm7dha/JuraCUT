@@ -51,6 +51,10 @@ export interface Toast {
   id: number;
   text: string;
   kind: "info" | "success" | "error";
+  /** A button on the toast (e.g. Undo); pressing it also closes the toast. */
+  action?: { label: string; run: () => void };
+  /** Toasts of one kind (e.g. "undo") replace each other rather than stacking up. */
+  tag?: string;
 }
 
 export interface History {
@@ -247,7 +251,9 @@ export interface State {
 
   // The rest.
   openDialog(dialog: DialogName): void;
-  showToast(text: string, kind?: Toast["kind"]): void;
+  showToast(text: string, kind?: Toast["kind"], action?: Toast["action"], tag?: string): void;
+  /** A toast with an Undo button for something that just changed the design. */
+  undoToast(text: string): void;
   dismissToast(id: number): void;
   setTheme(theme: "light" | "dark"): void;
   requestFit(target?: "bed" | "selection"): void;
@@ -384,6 +390,8 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     const doc = history.present;
     get().commit({ ...doc, items: tidyGroups(doc.items.filter((it) => !selection.includes(it.id))) });
     set({ selection: EMPTY, focusItem: null });
+    const n = selection.length;
+    get().undoToast(n === 1 ? "Deleted the shape." : `Deleted ${n} shapes.`);
   },
   duplicateSelected() {
     const { history, selection } = get();
@@ -1422,10 +1430,16 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
   openDialog(dialog) {
     set({ dialog });
   },
-  showToast(text, kind = "info") {
+  showToast(text, kind = "info", action, tag) {
     const id = ++toastId;
-    set({ toasts: [...get().toasts, { id, text, kind }] });
-    setTimeout(() => get().dismissToast(id), kind === "error" ? 9000 : 5000);
+    const others = tag ? get().toasts.filter((t) => t.tag !== tag) : get().toasts;
+    set({ toasts: [...others, { id, text, kind, ...(action ? { action } : {}), ...(tag ? { tag } : {}) }] });
+    setTimeout(() => get().dismissToast(id), kind === "error" ? 9000 : action ? 7000 : 5000);
+  },
+  undoToast(text) {
+    // Undo only while the design is still as the change left it (anything done since and the button would undo that instead).
+    const after = get().history.present;
+    get().showToast(text, "info", { label: "Undo", run: () => (get().history.present === after ? get().undo() : get().showToast("Something else has changed since — use Undo (Ctrl+Z) to step back.", "info")) }, "undo");
   },
   dismissToast(id) {
     set({ toasts: get().toasts.filter((t) => t.id !== id) });
