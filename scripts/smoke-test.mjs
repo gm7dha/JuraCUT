@@ -1026,6 +1026,14 @@ try {
   await page.keyboard.up("Shift");
   const oval = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "ellipse"));
   expect(oval && Math.abs(oval.rx - 30) < 0.2 && Math.abs(oval.ry - 15) < 0.2, "the Oval tool drew a 60 × 30 oval");
+  // Typing a number straight after drawing sets its size (one undo step).
+  await page.waitForSelector(".size-offer-tip");
+  await page.keyboard.type("80");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("40");
+  await page.keyboard.press("Enter");
+  const typedOval = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "ellipse"));
+  expect(Math.abs(typedOval.rx - 40) < 1e-6 && Math.abs(typedOval.ry - 20) < 1e-6, `typed sizes set the oval (${typedOval.rx} × ${typedOval.ry})`);
   await page.keyboard.press("v");
   await store(() => {
     const s = window.juracutStore.getState();

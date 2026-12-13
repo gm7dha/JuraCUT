@@ -756,6 +756,11 @@
   on each side within MOST_GAP, else the bed's edge) → `.gap-measure` lines + labels while moving (boxes of the others
   taken at the press, `otherBoxes`). Toasts: `Toast.action` (a button) and `tag` (same tag replaces), store `undoToast`
   (Undo only while the design is still as left) — deleteSelected uses it. Help: "Copy by dragging". Tests: tests/gaps.
+- v0.94: `.draw-size` (draftSize by the pointer while drawing); pure `src/model/drawnSize.ts` (`sizeFields` — rect/oval W×H,
+  circle/polygon across, line length —, `readSize`, `withSize`: rect keeps its corner, others their middle, a line its start)
+  → BedView `offer` (set when a drawn shape is added, cleared on any press) → `SizeOffer`: a pointer-events-none
+  `.size-offer-tip` until a digit is typed outside a text box (capture listener), then the `.size-offer` form (Tab, Enter =
+  one updateItem, Esc). Tests: tests/drawnSize; smoke types an oval's sizes.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
