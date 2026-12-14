@@ -2,10 +2,10 @@
  * The side panel's folding sections: which are open, remembered between visits. The everyday settings (name, laser,
  * position, size) are always shown; the rest fold away so the panel stays short. Pure.
  */
-export type SectionId = "turn" | "tabs" | "measures" | "lineup" | "more";
+export type SectionId = "turn" | "tabs" | "measures" | "lineup" | "each" | "more";
 
-/** How they start: only lining up (used most with several shapes picked) open. */
-export const OPEN_AT_FIRST: Readonly<Record<SectionId, boolean>> = { turn: false, tabs: false, measures: false, lineup: true, more: false };
+/** How they start: lining up and sizing each one (used most with several shapes picked) open. */
+export const OPEN_AT_FIRST: Readonly<Record<SectionId, boolean>> = { turn: false, tabs: false, measures: false, lineup: true, each: true, more: false };
 
 export const PANEL_KEY = "juracut.panelOpen";
 

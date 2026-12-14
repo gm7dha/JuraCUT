@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.97 — Gaps when nudging, and your recent designs to hand
+## v0.98 — Change many shapes at once
+
+- With several shapes picked, the side panel has a new "Each shape on its own" section: type a width or height and
+  every piece becomes that size, each staying where it is. Tick "Keep their proportions" to have the other side follow.
+  Where the shapes differ, the box says "mixed" until you type.
+- The same section sets the corner radius of every picked rectangle in one go.
+
+## v0.97 — Gaps when nudging, and your recent designs to hand · commit `3ff8803`
 
 - Nudge a shape with the arrow keys and the gaps to its neighbours and the bed's edges show for a moment, just as
   they do while dragging — handy for setting an exact spacing a millimetre at a time.

@@ -28,7 +28,7 @@ import { NO_GUIDES, withGuides } from "./guides";
 import { hatchLines, type HatchOptions } from "./hatch";
 import { canTidy, tidyOutlines, tidyText, type TidyReport } from "./tidy";
 import { editable, type NodeRef } from "./nodes";
-import { flippedUpDown, invertedSelection, similarItems, openShapes, sameSize, scaledSelection, sizedSelection } from "./transform";
+import { flippedUpDown, invertedSelection, similarItems, openShapes, sameSize, scaledSelection, sizedSelection, cornerRadii, eachSized } from "./transform";
 import { dashedOutlines, simplifiedOutlines, withoutSpecks } from "./lineTools";
 import { warpedOutlines, type WarpSettings } from "./warp";
 import { resizedSlots } from "./slots";
@@ -205,6 +205,10 @@ export interface State {
   scaleSelected(percent: number): void;
   /** Every selected piece made as wide (or tall) as the first one picked, keeping its shape. */
   sameSizeSelected(dim: "w" | "h"): void;
+  /** Each selected piece made `value` mm wide or tall on its own (about its own middle). */
+  eachSizeSelected(dim: "w" | "h", value: number, keep: boolean): void;
+  /** Every selected rectangle given rounded corners of this radius. */
+  cornerRadiusSelected(radius: number): void;
   /** Fewer points in the selected shapes' lines (straightened within `tolerance` mm), optionally smoothed. */
   simplifySelected(tolerance: number, smooth: boolean): void;
   /** The selected shapes' lines broken into dashes (`dash` long, `gap` between). */
@@ -1119,6 +1123,16 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
   scaleSelected(percent) {
     const { history, selection } = get();
     const items = scaledSelection(history.present.items, selection, percent);
+    if (items) get().commit({ ...history.present, items });
+  },
+  eachSizeSelected(dim, value, keep) {
+    const { history, selection } = get();
+    const items = eachSized(history.present.items, selection, dim, value, keep);
+    if (items) get().commit({ ...history.present, items });
+  },
+  cornerRadiusSelected(radius) {
+    const { history, selection } = get();
+    const items = cornerRadii(history.present.items, selection, radius);
     if (items) get().commit({ ...history.present, items });
   },
   sameSizeSelected(dim) {

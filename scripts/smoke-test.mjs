@@ -1075,6 +1075,23 @@ try {
     await page.keyboard.press("ArrowRight");
     await page.waitForSelector(".gap-measure", { timeout: 1000 });
     await page.waitForSelector(".gap-measure", { state: "detached", timeout: 4000 });
+    // Two plates picked: type one width for each of them (each stays where it is), and round their corners.
+    await store(() => {
+      const s = window.juracutStore.getState();
+      s.addItems([
+        { id: "e1", name: "Plate A", op: "cut", kind: "rect", x: 300, y: 200, w: 20, h: 10, radius: 0, angle: 0 },
+        { id: "e2", name: "Plate B", op: "cut", kind: "rect", x: 360, y: 200, w: 40, h: 30, radius: 0, angle: 0 },
+      ]);
+      s.select(["e1", "e2"]);
+    });
+    await page.fill('label.field:has-text("Each one\'s width") input', "25");
+    await page.keyboard.press("Enter");
+    await page.fill('label.field:has-text("corner radius") input', "3");
+    await page.keyboard.press("Enter");
+    const each = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.id === "e1" || i.id === "e2"));
+    expect(each.every((r) => Math.abs(r.w - 25) < 1e-6 && r.radius === 3), `each plate is 25 mm wide with 3 mm corners (${each.map((r) => `${r.w}/${r.radius}`)})`);
+    expect(Math.abs(each[1].x + each[1].w / 2 - 380) < 1e-6, "each plate kept its own middle");
+    await store(() => window.juracutStore.getState().deleteSelected());
   }
   await store(() => {
     const s = window.juracutStore.getState();

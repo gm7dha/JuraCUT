@@ -775,6 +775,11 @@
   sets `gaps` from the selection's box for `NUDGE_GAPS_MS` (drawn whenever no gesture is on and gaps are set). StartCard's
   `RecentRow` ("Carry on with": `listRecent` less the current and empty ones, ≤ 4, `ago` from RecentMenu, `openRecentDesign`).
   Smoke: an arrow press shows `.gap-measure`, which then goes. (Shot scripts: New asks `confirm` — accept the dialog.)
+- v0.98: transform.ts `eachSized(items, ids, dim, value, keep)` (each piece about its own middle, `resizedItems`),
+  `sharedSize`, `cornerRadii` (rects, held to half the short side), `sharedRadius` (undefined = no rects) → store
+  `eachSizeSelected`/`cornerRadiusSelected` → SidePanel ManyProperties' `EachFields` in PanelSection "each" (open at first;
+  `eachSummary`). NumberBox `mixed` (empty with a "mixed" placeholder; anything typed commits). Tests: tests/eachSize; smoke
+  types a width and a corner radius for two plates.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
