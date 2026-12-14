@@ -47,13 +47,37 @@ await new Promise((r) => server.listen(4173, "127.0.0.1", r));
 
 /** A small PNG (black shapes on white) made here, for the Trace window: a ring and a bar. */
 function testPng(w = 120, h = 80) {
+  return pngOf(w, h, (x, y) => {
+    const r = Math.hypot(x - 40, y - 40);
+    const dark = (r < 30 && r > 18) || (x > 80 && x < 110 && y > 20 && y < 60);
+    return dark ? [0, 0, 0] : [255, 255, 255];
+  });
+}
+
+/** A pretend survey chart for Loch depths: a loch of three blue shades in nested ovals on cream paper, a contour line and
+ * a sounding number in ink. */
+function chartPng(w = 400, h = 200) {
+  const shades = [[208, 228, 242], [150, 192, 228], [70, 120, 196]];
+  return pngOf(w, h, (x, y) => {
+    let c = [244, 237, 214];
+    for (let k = 0; k < 3; k++) if (((x - 200) / (170 * (1 - k * 0.3))) ** 2 + ((y - 100) / (60 * (1 - k * 0.3))) ** 2 <= 1) c = shades[k];
+    if (Math.abs(Math.hypot((x - 200) / 119, (y - 100) / 42) - 1) < 0.012) c = [25, 25, 30];
+    if (x >= 150 && x < 156 && y >= 95 && y < 103) c = [20, 20, 20];
+    return c;
+  });
+}
+
+/** A PNG from a colour per pixel. */
+function pngOf(w, h, colour) {
   const raw = Buffer.alloc((w * 3 + 1) * h);
   for (let y = 0; y < h; y++) {
     raw[y * (w * 3 + 1)] = 0;
     for (let x = 0; x < w; x++) {
-      const r = Math.hypot(x - 40, y - 40);
-      const dark = (r < 30 && r > 18) || (x > 80 && x < 110 && y > 20 && y < 60);
-      raw.fill(dark ? 0 : 255, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+      const [r, g, b] = colour(x, y);
+      const o = y * (w * 3 + 1) + 1 + x * 3;
+      raw[o] = r;
+      raw[o + 1] = g;
+      raw[o + 2] = b;
     }
   }
   const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -573,6 +597,35 @@ try {
   await page.evaluate(() => window.juracutStore.getState().setAlignAgainst("each"));
   await page.click(".arrange-button");
   await page.click(".menu-choice:has-text('In rows')");
+
+  step = "loch depths from a chart";
+  await page.click(".tool-button:has-text('Library')");
+  await page.fill(".library-search", "loch depths");
+  await page.click(".library-card:has-text('Loch depths')");
+  await page.setInputFiles(".modal input[type=file]", { name: "Loch Smoke (Vol. 9, Plate 1).png", mimeType: "image/png", buffer: chartPng() });
+  await page.waitForSelector(".loch-preview svg image");
+  {
+    const r = await page.locator(".loch-preview svg").boundingBox();
+    // The chart fills the preview's width (400 × 200 px): a box from (10, 20) to (390, 180) on it.
+    const k = r.width / 400;
+    const top = r.y + (r.height - 200 * k) / 2;
+    await page.mouse.move(r.x + 10 * k, top + 20 * k);
+    await page.mouse.down();
+    await page.mouse.move(r.x + 200 * k, top + 100 * k);
+    await page.mouse.move(r.x + 390 * k, top + 180 * k);
+    await page.mouse.up();
+  }
+  await page.waitForFunction(() => document.querySelectorAll(".loch-tints li").length === 3, null, { timeout: 30000 });
+  await page.waitForFunction(() => !document.querySelector(".modal .primary-button")?.disabled, null, { timeout: 30000 });
+  const lochName = await page.inputValue(".modal input[type=text]");
+  expect(lochName === "Loch Smoke", `the loch's name taken from the file (got ${lochName})`);
+  await page.click(".modal button:has-text('Put on the bed')");
+  const loch = await store(() => window.juracutStore.getState().history.present.items.filter((i) => i.name.startsWith("Loch Smoke")).map((i) => ({ name: i.name, op: i.op, n: i.outlines?.length })));
+  expect(
+    loch.length === 3 && loch[0].op === "score" && loch[0].n === 1 && loch[1].op === "score" && loch[1].n === 2 && loch[2].op === "engrave",
+    `the shore, two depth contours and the name on the bed (got ${JSON.stringify(loch)})`,
+  );
+  await page.keyboard.press("Control+z");
 
   step = "trace a picture";
   const [pic] = await Promise.all([page.waitForEvent("filechooser"), page.click("button:has-text('Import')")]);

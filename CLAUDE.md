@@ -791,6 +791,24 @@
   ExportDialog step 2 `.export-time`: speeds from the list's material of that name first, else the design's copy; engraved
   area = |itemArea| of engrave items; breakdown only past 2 min, parts ≥ 1 min. Toasts with a `.modal` open: pointer-events
   none (`.toast-action` still clickable) — they covered Export's buttons. Tests: tests/estimate; smoke checks `.export-time`.
+- v0.101 Loch depths (the owner's wish: depth etches and stepped models of lochs from the Murray & Pullar Bathymetrical
+  Survey, NLS, CC-BY — credit it): pure `src/terrain/lochChart.ts` — `labOf` (box → Lab after a 3 × 3 average, `flat` =
+  no neighbour past `FLAT` ΔE; kept per rgba + box in a WeakMap, so findTints then classifyChart read it once; `LIN`
+  table), `findTints` (flat bluish pixels — b* < `BLUE_B`, chroma ≥ `LEAST_CHROMA` — sampled, seeded k-means++ in Lab,
+  nearer than `SAME_SHADE` merged, under `LEAST_SHARE` dropped, palest first), `classifyChart` (shade within
+  `tolerance`, else land when `isLand` — warm b* > `WARM_B` or L ≥ `PAPER_L` — else unknown: ink, greys where ink meets
+  a shade, unmatched blue; `fillUnknown` = breadth-first from known cells), `traceDepths` (per distinct depth a mask
+  of water at least that deep, `cleaned` of specks/pinholes under `specks` px — pinholes only away from the box's edge —,
+  nested in the one before, biggest stretch only unless `biggestOnly` false; traceBitmap → simplifyLoop → smoothLoop,
+  mm y up, rings reversed so outsides go anticlockwise; warns when water reaches the box's edge), `usualDepths`.
+  `src/model/lochItems.ts` (`lochItems`: shore cut|score, deeper bands one scored shape, name engraved under; placed by
+  the shore item's own box). juraLink.ts (both apps, identical): parcel kind "depth-bands", `DepthBandsInfo`,
+  `depthBandsText`/`readDepthBands` (format jura-depth-bands v1; depths rising; ≤ `MOST_DEPTH_BANDS`,
+  `MOST_DEPTH_POINTS`); receiveParcel refuses it; `sendDepthsToJuraCAD`. UI `src/app/LochDepthsDialog.tsx` (dialog
+  "loch", Maps card, behind the lock): open/drop a chart, drag a box on it, read at ≤ `WORK_SIDE` 2400 px, shades list
+  (depth per shade, ft/m, remove, "Add a shade from the chart" picks a pixel), tolerance slider, detail, longest side,
+  name (from the file, brackets dropped), shore etched/cut. Tests: tests/lochChart (a pretend chart: four shades, ink
+  lines, numbers, a name, an island, a lochan); smoke: a three-shade chart → shore + two contours + name.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

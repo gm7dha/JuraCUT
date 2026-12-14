@@ -6,7 +6,20 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.100 — Roughly how long a job takes
+## v0.101 — Loch depths
+
+- New in the Library's Maps section: **Loch depths**. Open a picture of one of the Bathymetrical Survey's charts
+  (Murray & Pullar, 1897–1909, from the National Library of Scotland's map site), drag a box round the loch, and
+  JuraCUT finds the chart's blue depth shades by itself, palest first. Type the depth each shade stands for, as on the
+  chart's key (feet or metres), and the depth bands are traced as smooth outlines — the sounding numbers, contour lines
+  and names printed on the water are cleaned out first.
+- "Put on the bed" gives the shore (etched or cut out), a scored contour line for each depth, and the loch's name.
+- "Send to JuraCAD" passes the depth bands across for JuraCAD's new Loch depth model (a stepped 3D print, each depth
+  its own colour).
+- Missed a shade? "Add a shade from the chart" and click it. A slider sets how closely the shades must match, and
+  "Only the loch" leaves out other lochs and lochans in the box.
+
+## v0.100 — Roughly how long a job takes · commit `1c0ec45`
 
 - Materials can now hold the speeds you use in Bambu Studio: cut speed and passes, line engrave speed, and fill
   engrave speed and line gap. Click a material's name in Materials and tick "I know the speeds I use…".

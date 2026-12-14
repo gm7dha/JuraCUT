@@ -42,6 +42,8 @@ export function receiveParcel(p: Parcel): Received {
     setTimeout(() => useStore.getState().openDialog("puzzleBase"), 0);
     return { ok: true, message: `JuraCUT's “Base for a printed puzzle” is open with ${Math.round(b.width * 10) / 10} × ${Math.round(b.height * 10) / 10} mm filled in.` };
   }
+  // Depth bands are JuraCUT's to send, never to take.
+  if (p.kind === "depth-bands") return { ok: false, message: "JuraCUT makes loch depths itself; it doesn't take them in." };
   const doc = s.history.present;
   const file = `${p.name || "From JuraCAD"}.${p.kind}`;
   const made = importDrawing(p.content, file, doc.items.map((it) => it.id), { bed: doc.bed });
@@ -102,6 +104,18 @@ export async function sendToJuraCAD(name: string, dxf: string): Promise<boolean>
     return false;
   }
   const r = await link.send("juracad", name, "dxf", dxf);
+  useStore.getState().showToast(r.ok ? `Sent to JuraCAD. ${r.message}` : r.message, r.ok ? "success" : "error");
+  return r.ok;
+}
+
+/** Send a loch's depth bands (depthBandsText) to JuraCAD's Loch depth model. Call straight from the click. */
+export async function sendDepthsToJuraCAD(name: string, content: string): Promise<boolean> {
+  const s = useStore.getState();
+  if (!link) {
+    s.showToast("This browser can't pass designs between JuraCUT and JuraCAD.", "error");
+    return false;
+  }
+  const r = await link.send("juracad", name, "depth-bands", content);
   useStore.getState().showToast(r.ok ? `Sent to JuraCAD. ${r.message}` : r.message, r.ok ? "success" : "error");
   return r.ok;
 }

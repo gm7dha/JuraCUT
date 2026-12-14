@@ -153,7 +153,7 @@ function InputRow({ input, value, onChange }: { input: DesignInput; value: Value
 }
 
 /** The map designs: each opens a window of its own rather than a design's sizes. */
-const MAP_CARDS: { dialog: "island" | "slices" | "puzzleBase" | "etch"; name: string; text: string; icon: string; words: string[] }[] = [
+const MAP_CARDS: { dialog: "island" | "slices" | "puzzleBase" | "etch" | "loch"; name: string; text: string; icon: string; words: string[] }[] = [
   {
     dialog: "island",
     name: "Island relief",
@@ -174,6 +174,13 @@ const MAP_CARDS: { dialog: "island" | "slices" | "puzzleBase" | "etch"; name: st
     text: "A real island etched into wood as a map: coast, contour lines (the hundreds thicker), and whichever roads, paths up the hills, rivers, lochs, woods and names you choose.",
     icon: '<path d="M9 31c3-9 8-15 14-17 4-1 6 3 10 2 5-1 8 4 6 9-2 6-8 11-16 12-8 1-15-1-14-6z"/><path d="M16 29c2-6 6-10 10-10 3 0 4 2 7 2 3 0 4 3 3 6-1 3-5 6-10 6-5 0-11-1-10-4z"/><path d="M22 27c1-3 3-5 5-4s3 2 2 4-4 2-7 0z"/><path d="M12 36l6-4 5 1" stroke-dasharray="1.5 1.5"/>',
     words: ["contour", "contours", "etch", "etching", "engrave", "map", "island", "topographic", "topo", "ordnance", "survey", "os", "roads", "paths", "hills", "lines", "wood"],
+  },
+  {
+    dialog: "loch",
+    name: "Loch depths",
+    text: "A loch's depths traced from the Bathymetrical Survey's charts (1897–1909): the shore and depth contours to etch, or sent to JuraCAD for a stepped 3D model.",
+    icon: '<path d="M7 26c4-8 10-12 18-12 8 0 15 4 16 10 1 6-6 10-17 10S5 32 7 26z"/><path d="M13 26c3-5 7-7 12-7s10 3 10 6-4 5-11 5-12-1-11-4z"/><path d="M20 25c2-2 4-3 6-3s4 1 4 2-2 2-5 2-6 0-5-1z"/>',
+    words: ["loch", "lochs", "lake", "lakes", "depth", "depths", "bathymetry", "bathymetric", "survey", "murray", "pullar", "water", "contour", "contours", "chart", "ness", "lomond", "morar"],
   },
   {
     dialog: "puzzleBase",
