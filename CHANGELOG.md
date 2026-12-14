@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.95 — Keep it straight, and messages out of the way
+## v0.96 — A tidier Export window
+
+- Export for laser is now set out in three numbered steps: 1. What goes in the file, 2. How it's cut (kerf and
+  doubled lines), 3. Before you cut — with a badge saying "All good" or how many things to look at.
+- The window is wider, so the preview is bigger. Its size and what each colour does now sit right under the preview.
+- Above the Save buttons it says what the file will be called.
+
+## v0.95 — Keep it straight, and messages out of the way · commit `521b404`
 
 - Hold Ctrl (⌘ on a Mac) while you move shapes and they go only straight across or straight up, whichever way you've
   moved further. The readout by the bed says which. (Press on the shape first, then hold the key.)
