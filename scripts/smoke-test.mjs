@@ -1574,6 +1574,26 @@ try {
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
     await store(() => window.juracutStore.getState().undo());
+    // Swap shapes from the More menu: two round holes become copies of a hexagon picked first.
+    await store(() => {
+      const s = window.juracutStore.getState();
+      s.addItems([
+        { id: "sw-a", name: "Hole", op: "cut", kind: "circle", cx: 40, cy: 40, r: 3 },
+        { id: "sw-b", name: "Hole", op: "cut", kind: "circle", cx: 70, cy: 40, r: 3 },
+        { id: "sw-h", name: "Hexagon", op: "cut", kind: "polygon", cx: 100, cy: 40, r: 10, sides: 6, angle: 90 },
+      ], { select: false });
+      s.select(["sw-h", "sw-a", "sw-b"]);
+    });
+    await page.click(".modify-more");
+    await page.click("[role='menu'] button:has-text('Swap shapes')");
+    await page.locator(".modal[aria-label='Swap shapes'] button:has-text('Swap them')").click();
+    const swapped = await store(() => {
+      const items = window.juracutStore.getState().history.present.items;
+      return { holes: items.filter((i) => i.id === "sw-a" || i.id === "sw-b").length, hexes: items.filter((i) => i.kind === "polygon" && i.name === "Hexagon").length };
+    });
+    expect(swapped.holes === 0 && swapped.hexes === 3, `both holes became hexagons (${JSON.stringify(swapped)})`);
+    await store(() => window.juracutStore.getState().undo());
+    await store(() => window.juracutStore.getState().undo());
     // Stencil bridges on an O from the More menu, then letter spacing typed in the panel.
     await store(() => window.juracutStore.getState().addItems([{ id: "smoke-o", name: "Oh", op: "cut", kind: "text", text: "O", x: 20, y: 20, size: 30, font: "inter-bold", align: "left", angle: 0 }], { select: true }));
     await page.click(".modify-more");

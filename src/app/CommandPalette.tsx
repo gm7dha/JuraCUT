@@ -98,6 +98,7 @@ export function actionsNow(): Action[] {
     { id: "bend", label: "Bend a panel (living hinge)…", group: "Shapes", words: "living hinge bend curve corner radius flex kerf bending", run: () => openModify("bend"), disabled: none },
     { id: "fit-words", label: "Fit words inside a shape…", group: "Words", words: "fit text scale plaque sign tag inside biggest", run: () => openModify("fitWords"), disabled: picked.some((it) => it.kind === "text") && picked.some((it) => it.kind !== "text" && it.kind !== "picture" && it.kind !== "line" && it.kind !== "qr") ? undefined : "Pick some words and a shape" },
     { id: "stencil", label: "Stencil bridges…", group: "Shapes", words: "stencil bridge letters middles islands hold fall out", run: () => openModify("stencil"), disabled: none },
+    { id: "swap", label: "Swap shapes…", group: "Shapes", words: "replace exchange change substitute holes hexagon", run: () => openModify("swap"), disabled: none },
     { id: "inlay", label: "Inlay…", group: "Shapes", words: "inset marquetry veneer insert fit plug pocket", run: () => openModify("inlay"), disabled: none },
     { id: "tabs", label: "Holding tabs…", group: "Shapes", words: "bridges micro joints tabs hold uncut gaps", run: () => openModify("tabs"), disabled: none },
     { id: "warp", label: "Warp and bend…", group: "Shapes", words: "arch curve bend arc perspective taper skew slant wave deform distort envelope", run: () => openModify("warp"), disabled: none },

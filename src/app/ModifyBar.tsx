@@ -169,6 +169,7 @@ function MoreMenu({ picked }: { picked: Item[] }) {
     { label: "Bend a panel…", hint: "A living hinge sized for a bend round a corner", run: () => openModify("bend"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line" && it.kind !== "text" && it.kind !== "qr") },
     { label: "Fit words inside…", hint: "Words as big as fit inside a shape — pick both", run: () => openModify("fitWords"), off: !(picked.some((it) => it.kind === "text") && picked.some((it) => it.kind !== "text" && it.kind !== "picture" && it.kind !== "line" && it.kind !== "qr")) },
     { label: "Stencil bridges…", hint: "Strips so the middles of letters like O and A don't fall out", run: () => openModify("stencil"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
+    { label: "Swap shapes…", hint: "The first one picked takes the place of all the others", run: () => openModify("swap"), off: new Set(picked.map((it) => it.group ?? it.id)).size < 2 },
     { label: "Inlay…", hint: "A piece to fit into the hole they cut, a little smaller", run: () => openModify("inlay"), off: !picked.some((it) => it.kind !== "picture" && it.kind !== "line") },
     { label: "Holding tabs…", hint: "Small uncut gaps so pieces stay in the sheet", run: () => openModify("tabs"), off: !picked.some((it) => it.op === "cut" && it.kind !== "picture" && it.kind !== "line") },
     { label: "Warp and bend…", hint: "Bend into an arch, narrow the top, lean or wave", run: () => openModify("warp"), off: !picked.some((it) => it.kind !== "picture") },

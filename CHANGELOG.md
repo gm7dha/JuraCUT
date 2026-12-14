@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.98 — Change many shapes at once
+## v0.99 — Swap shapes
+
+- New "Swap shapes…" (in the Modify bar's More menu, the right-click menu and Ctrl+K): pick the new shape first, then
+  the ones it should replace, and each of those becomes a copy of the first, sitting where it was. Handy for turning
+  every round hole into a hexagon, or every star into a heart. Each copy can be fitted to the shape it replaces, or
+  kept the first shape's size. The window shows a preview before you swap.
+
+## v0.98 — Change many shapes at once · commit `dd93a1a`
 
 - With several shapes picked, the side panel has a new "Each shape on its own" section: type a width or height and
   every piece becomes that size, each staying where it is. Tick "Keep their proportions" to have the other side follow.

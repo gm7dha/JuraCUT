@@ -21,7 +21,7 @@ import { TIDY_GAPS } from "../model/tidy";
 import { WARP_MODES, type WarpMode } from "../model/warp";
 import { Modal } from "./Modal";
 
-export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "stencil" | "fitWords" | "bend";
+export type ModifyKind = "corners" | "hatch" | "grid" | "round" | "path" | "tidy" | "simplify" | "dashes" | "specks" | "warp" | "slots" | "mirror" | "border" | "holes" | "tabs" | "pattern" | "tiles" | "jigsaw" | "inlay" | "swap" | "stencil" | "fitWords" | "bend";
 
 /** `when`: shown only while it's true (a setting only one choice uses). */
 type Field = (
@@ -214,6 +214,18 @@ export const MODIFY: Record<ModifyKind, ModifyDef> = {
       ] },
     ],
     run: (s, m) => s.inlaySelected(m.inlayGap, m.inlayFlip),
+  },
+  swap: {
+    title: "Swap shapes",
+    intro: "The first shape you picked takes the place of every other one picked — each copy sits where the old shape was. Handy for turning all the round holes into hexagons, or every star into a heart.",
+    apply: "Swap them",
+    fields: [
+      { kind: "choice", key: "swapFit", label: "Size of each copy", options: [
+        { value: true, label: "Fitted to the shape it replaces" },
+        { value: false, label: "As the first shape is" },
+      ] },
+    ],
+    run: (s, m) => s.swapSelected(m.swapFit),
   },
   holes: {
     title: "Hanging holes",

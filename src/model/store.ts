@@ -40,7 +40,7 @@ import { materialUse } from "./measure";
 import { stencilled } from "./stencilBridges";
 import { wordsFittedInto } from "./fitText";
 import { bendHinge, type BendSpec } from "./hingeBend";
-import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side } from "./modifyMore";
+import { borderAround, hangingHoles, inlayPiece, mirroredCopies, type BorderShape, type HolePlace, type Side, swappedShapes } from "./modifyMore";
 import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
 
@@ -180,6 +180,8 @@ export interface State {
   pickNode(node: NodeRef | null): void;
   /** A change to the edited shape's points (one undo step); a change that returns null is refused. */
   changePoints(change: (outlines: Outline[]) => Outline[] | null): void;
+  /** Every picked piece but the first swapped for a copy of the first, each in its place (fitted to it, or as it is). */
+  swapSelected(fit: boolean): void;
   /** Shapes made of separate pieces split into one shape per piece. */
   breakApartSelected(): void;
   /** Drawn-twice and no-length pieces taken out, near-meeting ends joined (free shapes only). Says what it did. */
@@ -814,6 +816,18 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
     get().commit({ ...doc, items });
     const said = `${middles} ${middles === 1 ? "middle is" : "middles are"} held by ${bridges} ${bridges === 1 ? "bridge" : "bridges"}.`;
     get().showToast(unheld ? `${said} ${unheld} couldn't be held: try wider bridges.` : said, unheld ? "info" : "success");
+  },
+  swapSelected(fit) {
+    const { history, selection } = get();
+    const done = swappedShapes(history.present.items, selection, fit ? "fit" : "keep");
+    if (!done) {
+      get().showToast("Pick the new shape first, then the ones it should replace (Shift-click or drag a box).", "info");
+      return;
+    }
+    get().commit({ ...history.present, items: done.items });
+    set({ selection: done.added, focusItem: null });
+    const n = new Set(done.items.filter((it) => done.added.includes(it.id)).map((it) => it.group ?? it.id)).size;
+    get().showToast(`Swapped ${n} ${n === 1 ? "shape" : "shapes"}.`, "info");
   },
   inlaySelected(gap, flip) {
     const { history, selection } = get();
