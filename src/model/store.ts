@@ -273,6 +273,13 @@ function rememberedAgainst(): AlignAgainst {
   }
 }
 let toastId = 0;
+/** How many pop-up messages show at once. */
+export const MOST_TOASTS = 3;
+let toastsHeld = false;
+/** The pointer is over the pop-up messages: they wait until it leaves. */
+export function holdToasts(held: boolean): void {
+  toastsHeld = held;
+}
 const EMPTY: string[] = [];
 
 type StoreSet = (p: Partial<State> | ((s: State) => Partial<State>)) => void;
@@ -1433,8 +1440,11 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
   showToast(text, kind = "info", action, tag) {
     const id = ++toastId;
     const others = tag ? get().toasts.filter((t) => t.tag !== tag) : get().toasts;
-    set({ toasts: [...others, { id, text, kind, ...(action ? { action } : {}), ...(tag ? { tag } : {}) }] });
-    setTimeout(() => get().dismissToast(id), kind === "error" ? 9000 : action ? 7000 : 5000);
+    // At most MOST_TOASTS on show: the oldest goes first.
+    set({ toasts: [...others, { id, text, kind, ...(action ? { action } : {}), ...(tag ? { tag } : {}) }].slice(-MOST_TOASTS) });
+    // They go by themselves, but not while the pointer rests on them (so there's time to read or press Undo).
+    const gone = () => (toastsHeld ? setTimeout(gone, 1500) : get().dismissToast(id));
+    setTimeout(gone, kind === "error" ? 9000 : action ? 7000 : 5000);
   },
   undoToast(text) {
     // Undo only while the design is still as the change left it (anything done since and the button would undo that instead).

@@ -56,6 +56,7 @@ export function helpRows(p: Platform) {
     ["Move a shape", "Drag it (its corners snap onto other shapes' corners, ends and middles; Shift: no snapping)"],
     ["Exact size after drawing", "Straight after drawing a rectangle, circle, oval, polygon or line, type a number: Tab to the next size, Enter to set it"],
     ["Copy by dragging", mac ? "Hold ⌥ Option while you drag a shape: a copy comes with you and the original stays put" : "Hold Alt while you drag a shape: a copy comes with you and the original stays put"],
+    ["Keep it straight", mac ? "Hold ⌘ while you move shapes to go only straight across or up; while drawing, lines go in 15° steps and rectangles and ovals come out square and round" : "Hold Ctrl while you move shapes to go only straight across or up; while drawing, lines go in 15° steps and rectangles and ovals come out square and round"],
     ["Edit points", "Double-click a shape; drag points and curve handles, double-click a line to add a point"],
     ["Pan the bed", mac ? "Middle-drag, right-drag, or hold Space and drag" : "Middle-drag, right-drag, or hold Space and drag"],
     ["Zoom (towards the pointer)", mac ? "Scroll wheel, or pinch on a trackpad" : "Scroll wheel, or Ctrl + scroll"],

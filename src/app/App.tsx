@@ -6,7 +6,7 @@ import { startLink } from "./juraLinkApp";
 import { listenForClipboard } from "./clipboardApp";
 
 import { KEEP_PROBLEM, keepInBrowser, readKept } from "../model/keep";
-import { useStore } from "../model/store";
+import { holdToasts, useStore } from "../model/store";
 import { BedView } from "./BedView";
 import { ExportDialog } from "./ExportDialog";
 import { HelpDialog } from "./HelpDialog";
@@ -304,7 +304,7 @@ function ToastView() {
   const dismiss = useStore((s) => s.dismissToast);
   if (!toasts.length) return null;
   return (
-    <div className="toasts">
+    <div className="toasts" onPointerEnter={() => holdToasts(true)} onPointerLeave={() => holdToasts(false)}>
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : "status"}>
           {t.text}

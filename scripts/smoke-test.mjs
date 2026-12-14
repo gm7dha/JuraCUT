@@ -1035,6 +1035,38 @@ try {
   const typedOval = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "ellipse"));
   expect(Math.abs(typedOval.rx - 40) < 1e-6 && Math.abs(typedOval.ry - 20) < 1e-6, `typed sizes set the oval (${typedOval.rx} × ${typedOval.ry})`);
   await page.keyboard.press("v");
+  // Ctrl held while moving: only straight across (the drag also went up a little).
+  {
+    const a = await bedPoint([typedOval.cx, typedOval.cy]);
+    const b = await bedPoint([typedOval.cx + 23, typedOval.cy + 6]);
+    await page.mouse.move(a[0], a[1]);
+    await page.mouse.down();
+    await page.mouse.move(a[0] + 6, a[1], { steps: 2 });
+    await page.keyboard.down("Control");
+    await page.mouse.move(b[0], b[1], { steps: 4 });
+    const said = await page.textContent(".bed-readout");
+    await page.mouse.up();
+    await page.keyboard.up("Control");
+    const slid = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "ellipse"));
+    expect(slid.cy === typedOval.cy && slid.cx - typedOval.cx > 15, `Ctrl kept the move straight across (${slid.cx - typedOval.cx}, ${slid.cy - typedOval.cy}; ${said})`);
+    expect(said.includes("straight across"), `the readout says it's straight across (${said})`);
+    // Ctrl while drawing a rectangle: it comes out square.
+    await page.keyboard.press("r");
+    await page.keyboard.down("Control");
+    await drag([100, 200], [150, 220]);
+    await page.keyboard.up("Control");
+    const sq = await store(() => window.juracutStore.getState().history.present.items.find((i) => i.kind === "rect"));
+    expect(sq && Math.abs(sq.w - sq.h) < 1e-6 && sq.w > 45 && sq.w < 60, `Ctrl drew a square (${sq?.w} × ${sq?.h})`);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("v");
+    await store(() => window.juracutStore.getState().deleteSelected());
+    // The pop-up message sits in the bottom-right corner, clear of the middle of the bed.
+    const where = await page.evaluate(() => {
+      const t = document.querySelector(".toast")?.getBoundingClientRect();
+      return t ? [t.left, t.right, innerWidth] : null;
+    });
+    expect(where && where[0] > where[2] / 2, `the message is on the right (${where})`);
+  }
   await store(() => {
     const s = window.juracutStore.getState();
     s.addItems([{ id: "cw", name: "Card", op: "engrave", kind: "text", text: "{Name} - table {Table}", x: 200, y: 200, size: 5, font: "inter-regular", align: "left", angle: 0 }]);
