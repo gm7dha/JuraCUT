@@ -139,3 +139,53 @@ export function repeatStep(items: readonly Item[], selection: readonly string[],
   const step: [number, number] = [to[0] - from[0], to[1] - from[1]];
   return Math.hypot(step[0], step[1]) > 1e-9 ? step : null;
 }
+
+/**
+ * Each piece resized on its own, about its own middle: `value` mm wide (dim "w") or tall ("h"); with `keep` the other
+ * side changes to match. Pieces already that size, or with no size that way (a level line asked for a height), are left.
+ */
+export function eachSized(items: readonly Item[], ids: readonly string[], dim: "w" | "h", value: number, keep: boolean): Item[] | null {
+  if (!(value > 0)) return null;
+  let out: Item[] = [...items];
+  let changed = false;
+  for (const p of piecesOf(items, ids)) {
+    const W = p.box[2] - p.box[0];
+    const H = p.box[3] - p.box[1];
+    const have = dim === "w" ? W : H;
+    if (!(have > 1e-9) || Math.abs(have - value) < 1e-6) continue;
+    const k = value / have;
+    const [sx, sy] = dim === "w" ? [k, keep ? k : 1] : [keep ? k : 1, k];
+    out = resizedItems(out, p.ids, sx, sy, [(p.box[0] + p.box[2]) / 2, (p.box[1] + p.box[3]) / 2]);
+    changed = true;
+  }
+  return changed ? out : null;
+}
+
+/** The width (or height) every piece shares, to 0.01 mm; null when they differ. */
+export function sharedSize(items: readonly Item[], ids: readonly string[], dim: "w" | "h"): number | null {
+  const sizes = piecesOf(items, ids).map((p) => (dim === "w" ? p.box[2] - p.box[0] : p.box[3] - p.box[1]));
+  if (!sizes.length) return null;
+  return sizes.every((v) => Math.abs(v - sizes[0]) < 0.01) ? sizes[0] : null;
+}
+
+/** Every picked rectangle given corners of radius `r` (held to half its shorter side); null when none changes. */
+export function cornerRadii(items: readonly Item[], ids: readonly string[], r: number): Item[] | null {
+  const picked = new Set(ids);
+  let changed = false;
+  const out = items.map((it) => {
+    if (!picked.has(it.id) || it.kind !== "rect" || it.locked) return it;
+    const radius = Math.max(0, Math.min(r, it.w / 2, it.h / 2));
+    if (Math.abs(radius - it.radius) < 1e-9) return it;
+    changed = true;
+    return { ...it, radius };
+  });
+  return changed ? out : null;
+}
+
+/** The corner radius the picked rectangles share: undefined when none is a rectangle, null when they differ. */
+export function sharedRadius(items: readonly Item[], ids: readonly string[]): number | null | undefined {
+  const picked = new Set(ids);
+  const radii = items.flatMap((it) => (picked.has(it.id) && it.kind === "rect" ? [it.radius] : []));
+  if (!radii.length) return undefined;
+  return radii.every((v) => Math.abs(v - radii[0]) < 0.01) ? radii[0] : null;
+}

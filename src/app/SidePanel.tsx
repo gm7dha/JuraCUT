@@ -2,6 +2,7 @@
  * The side panel: the list of shapes on the bed (click to select, the eye to
  * hide, arrows to reorder) and, below it, the selected shape's settings.
  */
+import { sharedRadius, sharedSize } from "../model/transform";
 import { PanelSection } from "./PanelSection";
 import { designOverview } from "../model/overview";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -775,6 +776,11 @@ function ManyProperties({ items }: { items: Item[] }) {
         </>
       )}
       </PanelSection>
+      {!lone && (
+        <PanelSection id="each" title="Each shape on its own" summary={eachSummary(doc.items, ids)}>
+          <EachFields items={items} />
+        </PanelSection>
+      )}
       <PanelSection id="turn" title="Scale, turn and flip">
         <TurnFlip items={items} />
       </PanelSection>
@@ -785,6 +791,51 @@ function ManyProperties({ items }: { items: Item[] }) {
       )}
       </div>
       <p className="dialog-hint">{oneGroup ? "Clicking any shape in a group picks the whole group. Ungroup (toolbar) to change one on its own." : "Group them (toolbar) to keep them together."}</p>
+    </>
+  );
+}
+
+/** The closed section's one-line summary: the size they share, if they do. */
+function eachSummary(items: readonly Item[], ids: readonly string[]): string {
+  const w = sharedSize(items, ids, "w");
+  const h = sharedSize(items, ids, "h");
+  const n = (v: number) => Math.round(v * 10) / 10;
+  return w !== null && h !== null ? `each ${n(w)} × ${n(h)} mm` : "different sizes";
+}
+
+/** Several pieces: each one's width and height set on its own (about its own middle), and rectangles' corners. */
+function EachFields({ items }: { items: readonly Item[] }) {
+  const doc = useDocument();
+  const ids = items.map((it) => it.id);
+  const [keep, setKeep] = useState(keptProportions);
+  const s = useStore.getState;
+  const w = sharedSize(doc.items, ids, "w");
+  const h = sharedSize(doc.items, ids, "h");
+  const radius = sharedRadius(doc.items, ids);
+  const toggleKeep = () => {
+    setKeep(!keep);
+    try {
+      localStorage.setItem(KEEP_KEY, keep ? "no" : "yes");
+    } catch {
+      // Not remembered; fine.
+    }
+  };
+  return (
+    <>
+      <p className="panel-hint small">Sizes typed here go to every piece, each staying where it is. The corner radius is for rectangles.</p>
+      <div className="field-row">
+        <NumberBox label="Each one's width" value={w ?? 0} mixed={w === null} unit="mm" min={0.1} onCommit={(v) => s().eachSizeSelected("w", v, keep)} />
+        <NumberBox label="Each one's height" value={h ?? 0} mixed={h === null} unit="mm" min={0.1} onCommit={(v) => s().eachSizeSelected("h", v, keep)} />
+      </div>
+      <label className="check-row" title="Changing each one's width changes its height to match, and the other way round">
+        <input type="checkbox" checked={keep} onChange={toggleKeep} />
+        Keep their proportions
+      </label>
+      {radius !== undefined && (
+        <div className="field-row">
+          <NumberBox label="Corner radius" value={radius ?? 0} mixed={radius === null} unit="mm" min={0} onCommit={(v) => s().cornerRadiusSelected(v)} />
+        </div>
+      )}
     </>
   );
 }
@@ -900,8 +951,9 @@ function NameBox({ item }: { item: Item }) {
 }
 
 /** A number box that applies its value when you leave it or press Enter (so half-typed numbers don't jump the shape about). */
-function NumberBox({ label, value, unit, min, onCommit }: { label: string; value: number; unit: string; min?: number; onCommit: (v: number) => void }) {
-  const shown = String(Math.round(value * 1000) / 1000);
+function NumberBox({ label, value, unit, min, mixed, onCommit }: { label: string; value: number; unit: string; min?: number; mixed?: boolean; onCommit: (v: number) => void }) {
+  // `mixed`: the shapes differ, so the box starts empty ("mixed") and anything typed sets them all.
+  const shown = mixed ? "" : String(Math.round(value * 1000) / 1000);
   const [text, setText] = useState(shown);
   const [editing, setEditing] = useState(false);
   useEffect(() => {
@@ -910,9 +962,9 @@ function NumberBox({ label, value, unit, min, onCommit }: { label: string; value
   const commit = () => {
     setEditing(false);
     const v = Number(text.replace(",", "."));
-    if (!Number.isFinite(v)) return setText(shown);
+    if (!text.trim() || !Number.isFinite(v)) return setText(shown);
     const clamped = min !== undefined ? Math.max(min, v) : v;
-    if (clamped !== value) onCommit(clamped);
+    if (mixed || clamped !== value) onCommit(clamped);
   };
   return (
     <label className="field">
@@ -922,6 +974,7 @@ function NumberBox({ label, value, unit, min, onCommit }: { label: string; value
           type="text"
           inputMode="decimal"
           value={text}
+          placeholder={mixed ? "mixed" : undefined}
           onFocus={() => setEditing(true)}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
