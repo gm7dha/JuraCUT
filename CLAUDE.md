@@ -771,6 +771,10 @@
   = three `section.export-step`s (number badge `.export-step-number`; 1 what goes in, 2 kerf/once, 3 before you cut with
   `.export-step-badge` ok/note/warn and the `.preflight` list, off-bed and tiles hints); `.export-file-name` above the
   buttons (`fileName`, shared with `save`). Smoke checks three steps and the file name.
+- v0.97: `src/app/nudgeState.ts` (`useNudge`/`noteNudge`, called by App after every arrow-key `moveSelected`) → BedView
+  sets `gaps` from the selection's box for `NUDGE_GAPS_MS` (drawn whenever no gesture is on and gaps are set). StartCard's
+  `RecentRow` ("Carry on with": `listRecent` less the current and empty ones, ≤ 4, `ago` from RecentMenu, `openRecentDesign`).
+  Smoke: an arrow press shows `.gap-measure`, which then goes. (Shot scripts: New asks `confirm` — accept the dialog.)
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

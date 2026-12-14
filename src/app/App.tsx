@@ -7,6 +7,7 @@ import { listenForClipboard } from "./clipboardApp";
 
 import { KEEP_PROBLEM, keepInBrowser, readKept } from "../model/keep";
 import { holdToasts, useStore } from "../model/store";
+import { noteNudge } from "./nudgeState";
 import { BedView } from "./BedView";
 import { ExportDialog } from "./ExportDialog";
 import { HelpDialog } from "./HelpDialog";
@@ -148,7 +149,10 @@ function useShortcuts() {
         e.preventDefault();
         const fine = e.shiftKey ? 0.5 : 0.1;
         const d = ({ ArrowLeft: [-fine, 0], ArrowRight: [fine, 0], ArrowUp: [0, fine], ArrowDown: [0, -fine] } as Record<string, [number, number]>)[e.key];
-        if (d) s.moveSelected(d[0], d[1]);
+        if (d) {
+          s.moveSelected(d[0], d[1]);
+          noteNudge();
+        }
         return;
       }
       if (e.altKey) {
@@ -191,18 +195,22 @@ function useShortcuts() {
         case "ArrowLeft":
           e.preventDefault();
           s.moveSelected(-step, 0);
+          noteNudge();
           break;
         case "ArrowRight":
           e.preventDefault();
           s.moveSelected(step, 0);
+          noteNudge();
           break;
         case "ArrowUp":
           e.preventDefault();
           s.moveSelected(0, step);
+          noteNudge();
           break;
         case "ArrowDown":
           e.preventDefault();
           s.moveSelected(0, -step);
+          noteNudge();
           break;
         case "?":
           s.openDialog("help");

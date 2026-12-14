@@ -8,7 +8,7 @@ import type { RecentMeta } from "../model/recent";
 import { Icons } from "./icons";
 import { forgetRecent, isCurrent, keepNow, listRecent, onRecentChange, openRecentDesign } from "./recentApp";
 
-function ago(at: number): string {
+export function ago(at: number): string {
   const m = Math.round((Date.now() - at) / 60000);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;

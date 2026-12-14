@@ -37,6 +37,10 @@ import { BedMenu } from "./BedMenu";
 import { guideNear, guidesOf, withGuideAt, withoutGuide, type GuideAxis } from "../model/guides";
 import type { Pt } from "../geometry/segments";
 import { useGrid } from "./gridState";
+import { NUDGE_GAPS_MS, useNudge } from "./nudgeState";
+import { ago } from "./RecentMenu";
+import { isCurrent, listRecent, onRecentChange, openRecentDesign } from "./recentApp";
+import type { RecentMeta } from "../model/recent";
 import { straightAxis, straightDraw, straightMove } from "../model/straight";
 import { gridLines, gridMove, onGrid } from "../model/grid";
 
@@ -133,6 +137,19 @@ export function BedView() {
   const [guides, setGuides] = useState<{ x: number | null; y: number | null; point?: Pt }>({ x: null, y: null });
   // While moving: how far the selection is from its neighbours and the bed's edges.
   const [gaps, setGaps] = useState<Gap[]>([]);
+  // Nudged with the arrow keys: the gaps round the selection show for a moment.
+  const nudgedAt = useNudge((n) => n.at);
+  useEffect(() => {
+    if (!nudgedAt) return;
+    const st = useStore.getState();
+    const items = st.history.present.items;
+    const box = selectionBox(items, st.selection);
+    if (!box || gestureRef.current) return;
+    const others = items.flatMap((it) => (st.selection.includes(it.id) || it.hidden || it.sheet ? [] : [itemBox(it)].filter((b): b is Box => !!b)));
+    setGaps(gapsAround(box, others, [st.history.present.bed[0], st.history.present.bed[1]]));
+    const t = setTimeout(() => !gestureRef.current && setGaps([]), NUDGE_GAPS_MS);
+    return () => clearTimeout(t);
+  }, [nudgedAt]);
   const otherBoxes = useRef<Box[]>([]);
   const linesRef = useRef<SnapLines>({ xs: [], ys: [] });
   const ownPoints = useRef<Pt[]>([]);
@@ -909,8 +926,8 @@ export function BedView() {
               </g>
             );
           })}
-          {/* While moving: the gaps to the nearest shapes and the bed's edges, measured. */}
-          {gesture?.kind === "move" &&
+          {/* While moving (and just after an arrow-key nudge): the gaps to the nearest shapes and the bed's edges, measured. */}
+          {(gesture?.kind === "move" || (!gesture && gaps.length > 0)) &&
             gaps.map((gp, k) => {
               const mid: Pt = [(gp.from[0] + gp.to[0]) / 2, (gp.from[1] + gp.to[1]) / 2];
               const across = gp.from[0] === gp.to[0];
@@ -1200,6 +1217,37 @@ function StartCard() {
               <strong>{w.title}</strong>
               <span className="muted small">{w.text}</span>
             </span>
+          </button>
+        ))}
+      </div>
+      <RecentRow />
+    </div>
+  );
+}
+
+/** The start card's last few designs, to carry on with one. */
+function RecentRow() {
+  const [list, setList] = useState<RecentMeta[]>([]);
+  useEffect(() => {
+    let live = true;
+    const load = () => void listRecent().then((l) => live && setList(l.filter((m) => !isCurrent(m.id) && m.shapes > 0).slice(0, 4))).catch(() => undefined);
+    load();
+    const off = onRecentChange(load);
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
+  if (!list.length) return null;
+  return (
+    <div className="start-recent">
+      <div className="field-label">Carry on with</div>
+      <div className="start-recent-row">
+        {list.map((m) => (
+          <button key={m.id} type="button" className="start-recent-item" onClick={() => void openRecentDesign(m.id)} title={`Open "${m.name}"`}>
+            <span className="recent-thumb" dangerouslySetInnerHTML={{ __html: m.thumb }} />
+            <span className="start-recent-name">{m.name}</span>
+            <span className="muted small">{ago(m.at)}</span>
           </button>
         ))}
       </div>

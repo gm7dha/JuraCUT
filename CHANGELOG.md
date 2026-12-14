@@ -6,7 +6,14 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.96 — A tidier Export window
+## v0.97 — Gaps when nudging, and your recent designs to hand
+
+- Nudge a shape with the arrow keys and the gaps to its neighbours and the bed's edges show for a moment, just as
+  they do while dragging — handy for setting an exact spacing a millimetre at a time.
+- The "Start a design" card on an empty bed now has a "Carry on with" row: your last few designs, each with a small
+  picture. Click one to open it again.
+
+## v0.96 — A tidier Export window · commit `328a81d`
 
 - Export for laser is now set out in three numbered steps: 1. What goes in the file, 2. How it's cut (kerf and
   doubled lines), 3. Before you cut — with a badge saying "All good" or how many things to look at.
