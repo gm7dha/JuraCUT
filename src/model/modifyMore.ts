@@ -3,6 +3,8 @@
  * copies fill the bed.
  */
 import { unionOfSets } from "../geometry/boolean";
+import { keyPiece, piecesOf } from "./arrange";
+import { resizedItems } from "./resize";
 import { copiesOf } from "./clipboard";
 import { insetRings, itemRings, ringsShape } from "./combine";
 import { boxOfItems } from "./repeat";
@@ -109,4 +111,40 @@ export function inlayPiece(picked: readonly Item[], gap: number, flip: boolean, 
   );
   const name = shapes.length === 1 ? `Inlay of ${shapes[0].name}` : "Inlay";
   return ringsShape(id, name, "cut", moved);
+}
+
+/** How a swapped-in copy is sized: as the new shape is, or fitted inside each old one (keeping its own proportions). */
+export type SwapSize = "keep" | "fit";
+
+/**
+ * Every picked piece but the first replaced by a copy of the first (the "new" shape), its middle where the old one's
+ * was. The first piece is a group or a shape; groups picked are replaced whole. Returns the items and the copies' ids,
+ * or null when there's nothing to swap (fewer than two pieces).
+ */
+export function swappedShapes(items: readonly Item[], ids: readonly string[], size: SwapSize): { items: Item[]; added: string[] } | null {
+  const key = keyPiece(items, ids);
+  if (!key) return null;
+  const model = items.filter((it) => key.ids.includes(it.id));
+  const kw = key.box[2] - key.box[0];
+  const kh = key.box[3] - key.box[1];
+  const kmid: [number, number] = [(key.box[0] + key.box[2]) / 2, (key.box[1] + key.box[3]) / 2];
+  let out: Item[] = [...items];
+  const added: string[] = [];
+  for (const p of piecesOf(items, ids)) {
+    if (p.ids.some((id) => key.ids.includes(id))) continue;
+    const mid: [number, number] = [(p.box[0] + p.box[2]) / 2, (p.box[1] + p.box[3]) / 2];
+    let copies = copiesOf(out, model, mid[0] - kmid[0], mid[1] - kmid[1]);
+    if (size === "fit" && kw > 1e-9 && kh > 1e-9) {
+      const w = p.box[2] - p.box[0];
+      const h = p.box[3] - p.box[1];
+      const k = Math.min(w > 1e-9 ? w / kw : Infinity, h > 1e-9 ? h / kh : Infinity);
+      if (Number.isFinite(k) && k > 0 && Math.abs(k - 1) > 1e-9) copies = resizedItems(copies, copies.map((c) => c.id), k, k, mid);
+    }
+    // In the old one's place in the list, so what's drawn on top stays on top.
+    const at = out.findIndex((it) => p.ids.includes(it.id));
+    out = out.filter((it) => !p.ids.includes(it.id));
+    out.splice(Math.max(0, Math.min(at, out.length)), 0, ...copies);
+    added.push(...copies.map((c) => c.id));
+  }
+  return added.length ? { items: out, added } : null;
 }

@@ -780,6 +780,10 @@
   `eachSizeSelected`/`cornerRadiusSelected` → SidePanel ManyProperties' `EachFields` in PanelSection "each" (open at first;
   `eachSummary`). NumberBox `mixed` (empty with a "mixed" placeholder; anything typed commits). Tests: tests/eachSize; smoke
   types a width and a corner radius for two plates.
+- v0.99: modifyMore `swappedShapes(items, ids, "fit" | "keep")` (keyPiece = the model; every other piece — a group whole
+  — replaced by `copiesOf` it, middle on the old middle, "fit" scaled evenly into the old box; copies spliced in at the old
+  piece's list place) → store `swapSelected(fit)` (copies selected, toast) → ModifyDialog "swap" (`swapFit`), More menu,
+  BedMenu, palette. Tests: tests/swapShapes; smoke swaps two holes for a hexagon from More.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
