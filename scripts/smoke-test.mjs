@@ -1066,6 +1066,15 @@ try {
       return t ? [t.left, t.right, innerWidth] : null;
     });
     expect(where && where[0] > where[2] / 2, `the message is on the right (${where})`);
+    // Nudging with an arrow key shows the gaps round the shape for a moment.
+    await store(() => {
+      const s = window.juracutStore.getState();
+      s.select([s.history.present.items.find((i) => i.kind === "ellipse").id]);
+    });
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("ArrowRight");
+    await page.waitForSelector(".gap-measure", { timeout: 1000 });
+    await page.waitForSelector(".gap-measure", { state: "detached", timeout: 4000 });
   }
   await store(() => {
     const s = window.juracutStore.getState();
