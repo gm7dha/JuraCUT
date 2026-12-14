@@ -45,7 +45,7 @@ import { repeatStep } from "./transform";
 import { MOST_TABS, type Item, type JuraCUTDocument, type Material, type Op, type Outline, type PictureItem, type TextItem } from "./types";
 
 export type Tool = "select" | "trim" | "rect" | "circle" | "ellipse" | "polygon" | "line" | "text" | "qr" | "measure" | "twoPoint" | "knife";
-export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "commands" | "offset" | "barcode" | null;
+export type DialogName = "export" | "help" | "whatsNew" | "material" | "library" | "trace" | "island" | "slices" | "puzzleBase" | "etch" | "loch" | "commands" | "offset" | "barcode" | null;
 
 export interface Toast {
   id: number;
