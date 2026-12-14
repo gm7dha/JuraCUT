@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyChart, cleaned, deltaE, findTints, toLab, traceDepths, usualDepths, type ChartPixels } from "../src/terrain/lochChart";
+import { classifyChart, cleaned, deltaE, findTints, labOf, tintFromRgb, toLab, traceDepths, usualDepths, type ChartPixels } from "../src/terrain/lochChart";
 import { loopArea } from "../src/geometry/trace";
 import { depthBandsText, readDepthBands, readMessage } from "../src/link/juraLink";
 import { lochItems } from "../src/model/lochItems";
@@ -121,6 +121,22 @@ describe("loch depths from a chart", () => {
     expect(c[10 * w + 10]).toBe(1);
     expect(c[0]).toBe(0);
     expect(c[1 * w + 1]).toBe(0);
+  });
+
+  it("reads a yellowed scan as well: its paper is brought back to cream before the blues are judged", () => {
+    // The whole chart yellowed: blue taken out of every pixel, as old paper and varnish do.
+    const yellow = { ...px, rgba: px.rgba.map((v, i) => (i % 4 === 2 ? Math.max(0, v - 34) : i % 4 === 0 ? Math.min(255, v + 6) : v)) };
+    const tints = findTints(yellow);
+    expect(tints).toHaveLength(4);
+    // Shown in the chart's own (yellowed) colours.
+    expect(Math.abs(tints[0].rgb[2] - (SHADES[0][2] - 34))).toBeLessThan(8);
+    const d = traceDepths(classifyChart(yellow, null, tints.map((t) => t.lab)), { depths: [0, 50, 100, 200], size: 300 });
+    expect(d.bands.map((b) => b.depth)).toEqual([0, 50, 100, 200]);
+    expect(Math.abs(d.bands[0].area / traceDepths(classifyChart(px, null, findTints(px).map((t) => t.lab)), { depths: [0, 50, 100, 200], size: 300 }).bands[0].area - 1)).toBeLessThan(0.02);
+    // A shade picked by hand lands on the same one.
+    const i = 4 * (150 * W + 300);
+    const picked = tintFromRgb([yellow.rgba[i], yellow.rgba[i + 1], yellow.rgba[i + 2]], labOf(yellow, [0, 0, W, H]).shift);
+    expect(deltaE(picked.lab, tints[3].lab)).toBeLessThan(10);
   });
 
   it("starts depths as the survey's keys usually go", () => {

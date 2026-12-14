@@ -15,7 +15,7 @@ import { svgPathData } from "../laser/files";
 import { newId, nameFromFileName } from "../model/document";
 import { lochItems } from "../model/lochItems";
 import { useDocument, useStore } from "../model/store";
-import { classifyChart, findTints, tintFromRgb, traceDepths, USUAL_TOLERANCE, usualDepths, type Box, type ChartPixels, type Classified, type Tint } from "../terrain/lochChart";
+import { classifyChart, findTints, labOf, tintFromRgb, traceDepths, USUAL_TOLERANCE, usualDepths, type Box, type ChartPixels, type Classified, type Tint } from "../terrain/lochChart";
 import { Icons } from "./icons";
 import { Num } from "./islandPlace";
 import { sendDepthsToJuraCAD } from "./juraLinkApp";
@@ -187,7 +187,7 @@ export function LochDepthsDialog() {
       const y = Math.floor(p[1] * k);
       if (x >= 0 && y >= 0 && x < work.px.width && y < work.px.height) {
         const i = 4 * (y * work.px.width + x);
-        const t = tintFromRgb([work.px.rgba[i], work.px.rgba[i + 1], work.px.rgba[i + 2]]);
+        const t = tintFromRgb([work.px.rgba[i], work.px.rgba[i + 1], work.px.rgba[i + 2]], labOf(work.px, [0, 0, work.px.width, work.px.height]).shift);
         const next = [...tints, t].sort((a, b) => b.lab[0] - a.lab[0]);
         const at = next.indexOf(t);
         setDepths((d) => [...d.slice(0, at), d[at - 1] ?? 0, ...d.slice(at)]);

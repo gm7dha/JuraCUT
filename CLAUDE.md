@@ -793,7 +793,7 @@
   none (`.toast-action` still clickable) — they covered Export's buttons. Tests: tests/estimate; smoke checks `.export-time`.
 - v0.101 Loch depths (the owner's wish: depth etches and stepped models of lochs from the Murray & Pullar Bathymetrical
   Survey, NLS, CC-BY — credit it): pure `src/terrain/lochChart.ts` — `labOf` (box → Lab after a 3 × 3 average, `flat` =
-  no neighbour past `FLAT` ΔE; kept per rgba + box in a WeakMap, so findTints then classifyChart read it once; `LIN`
+  no neighbour past `FLAT` ΔE; `paperShift` — a yellowed scan's paper, the median b* of the light pixels on the box's edge, brought back down to `PAPER_B`, never warmed — added to every b* and kept as `shift`, so tints show in the chart's own colours and `tintFromRgb(rgb, shift)` matches; kept per rgba + box in a WeakMap, so findTints then classifyChart read it once; `LIN`
   table), `findTints` (flat bluish pixels — b* < `BLUE_B`, chroma ≥ `LEAST_CHROMA` — sampled, seeded k-means++ in Lab,
   nearer than `SAME_SHADE` merged, under `LEAST_SHARE` dropped, palest first), `classifyChart` (shade within
   `tolerance`, else land when `isLand` — warm b* > `WARM_B` or L ≥ `PAPER_L` — else unknown: ink, greys where ink meets

@@ -114,6 +114,33 @@ export interface LabPicture {
   h: number;
   lab: Float32Array;
   flat: Uint8Array;
+  /** Added to every b* (≤ 0): a yellowed scan's paper brought back to `PAPER_B` (see `paperShift`). */
+  shift: number;
+}
+
+/** The cream of a well-kept chart's paper (b*): yellower paper is brought back to it, so its pale blue still reads blue. */
+export const PAPER_B = 12;
+
+/**
+ * How much to take off every b* so the paper reads as `PAPER_B`: the paper is the box's edge (the box is drawn round
+ * the loch with paper left round it) — the middle of the light pixels there. Only ever yellowness taken away, never
+ * added (a white scan's blues are blue already); 0 when the edge isn't mostly light paper.
+ */
+export function paperShift(lab: Float32Array, w: number, h: number): number {
+  const bs: number[] = [];
+  let ring = 0;
+  const ring3 = Math.min(3, Math.floor(Math.min(w, h) / 4));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      if (x >= ring3 && y >= ring3 && x < w - ring3 && y < h - ring3) continue;
+      ring++;
+      const o = 3 * (y * w + x);
+      if (lab[o] >= 70) bs.push(lab[o + 2]);
+    }
+  if (!ring3 || bs.length < ring * 0.5) return 0;
+  bs.sort((a, b) => a - b);
+  const median = bs[Math.floor(bs.length / 2)];
+  return Math.min(0, PAPER_B - median);
 }
 
 /** The last few pictures worked out, so finding shades and then sorting pixels reads the chart once. */
@@ -186,7 +213,9 @@ function workOutLab(px: ChartPixels, box: Box): LabPicture {
       flat[y * w + x] = spread < FLAT * FLAT ? 1 : 0;
     }
   }
-  return { w, h, lab, flat };
+  const shift = paperShift(lab, w, h);
+  if (shift) for (let i = 2; i < lab.length; i += 3) lab[i] += shift;
+  return { w, h, lab, flat, shift };
 }
 
 function labToRgb([L, a, bb]: Lab): Rgb {
@@ -270,7 +299,7 @@ function kMeans(points: Lab[], k: number, rand: () => number): { centres: Lab[];
 /** The chart's blue shades in the box, palest first (see the file's note). */
 export function findTints(px: ChartPixels, box?: Box | null, seed = 1): Tint[] {
   const b = clampBox(box, px);
-  const { w, h, lab, flat } = labOf(px, b);
+  const { w, h, lab, flat, shift } = labOf(px, b);
   const blue: Lab[] = [];
   for (let i = 0; i < w * h; i++) {
     if (!flat[i]) continue;
@@ -309,14 +338,16 @@ export function findTints(px: ChartPixels, box?: Box | null, seed = 1): Tint[] {
   }
   const total = counts.reduce((s, n) => s + n, 0) || 1;
   return centres
-    .map((c, i) => ({ lab: c.map((v) => Math.round(v * 10) / 10) as Lab, rgb: labToRgb(c), share: counts[i] / total }))
+    // Shown in the chart's own colours (the paper's yellow put back).
+    .map((c, i) => ({ lab: c.map((v) => Math.round(v * 10) / 10) as Lab, rgb: labToRgb([c[0], c[1], c[2] - shift]), share: counts[i] / total }))
     .filter((t) => t.share >= LEAST_SHARE)
     .sort((a, b2) => b2.lab[0] - a.lab[0]);
 }
 
-/** The shade nearest an RGB colour picked on the chart (for adding a shade by hand). */
-export function tintFromRgb(rgb: Rgb): Tint {
-  return { lab: toLab(...rgb), rgb, share: 0 };
+/** A shade picked on the chart by hand (its RGB), in the same terms as `findTints`' for that box (`shift`: `labOf(…).shift`). */
+export function tintFromRgb(rgb: Rgb, shift = 0): Tint {
+  const l = toLab(...rgb);
+  return { lab: [l[0], l[1], l[2] + shift], rgb, share: 0 };
 }
 
 export interface Classified {
