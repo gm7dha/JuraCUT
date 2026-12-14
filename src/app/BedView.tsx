@@ -37,6 +37,7 @@ import { BedMenu } from "./BedMenu";
 import { guideNear, guidesOf, withGuideAt, withoutGuide, type GuideAxis } from "../model/guides";
 import type { Pt } from "../geometry/segments";
 import { useGrid } from "./gridState";
+import { straightAxis, straightDraw, straightMove } from "../model/straight";
 import { gridLines, gridMove, onGrid } from "../model/grid";
 
 interface View {
@@ -176,7 +177,10 @@ export function BedView() {
   const setGestureBoth = (g: Gesture | null) => {
     gestureRef.current = g;
     setGesture(g);
+    // While something is dragged on the bed, pop-up messages fade and let the pointer through.
+    document.body.classList.toggle("bed-busy", !!g);
   };
+  useEffect(() => () => document.body.classList.remove("bed-busy"), []);
 
   /** Screen px (relative to the view) → bed mm. */
   const toMm = useCallback((px: number, py: number, v: View = viewRef.current): Pt => [(px - v.x) / v.scale, (v.y - py) / v.scale], []);
@@ -599,8 +603,11 @@ export function BedView() {
         break;
       }
       case "move": {
-        const raw: Pt = [mm[0] - g.start[0], mm[1] - g.start[1]];
-        if (!g.moved && Math.hypot(raw[0], raw[1]) * viewRef.current.scale < 3) break;
+        const free: Pt = [mm[0] - g.start[0], mm[1] - g.start[1]];
+        if (!g.moved && Math.hypot(free[0], free[1]) * viewRef.current.scale < 3) break;
+        // Ctrl (⌘) held: only straight across or straight up, whichever way it has gone further.
+        const straight = e.ctrlKey || e.metaKey ? straightAxis(free) : null;
+        const raw: Pt = straight ? straightMove(free) : free;
         if (!g.moved) {
           // Alt (Option on a Mac) held as the drag starts: drag out a copy, the originals stay where they are.
           if (e.altKey) {
@@ -627,6 +634,8 @@ export function BedView() {
           d = [sn.guideX !== null ? sn.dx : d[0], sn.guideY !== null ? sn.dy : d[1]];
           setGuides({ x: sn.guideX, y: sn.guideY });
         } else setGuides({ x: null, y: null });
+        if (straight === "x") d = [d[0], 0];
+        else if (straight === "y") d = [0, d[1]];
         const copies = g.copies;
         if (copies) s.dragUpdate((base) => ({ ...base, items: [...base.items, ...copies.map((it) => movedItem(it, d[0], d[1]))] }));
         else {
@@ -635,7 +644,8 @@ export function BedView() {
         }
         if (g.box) setGaps(gapsAround([g.box[0] + d[0], g.box[1] + d[1], g.box[2] + d[0], g.box[3] + d[1]], otherBoxes.current, [doc.bed[0], doc.bed[1]]));
         const r = (v: number) => Math.round(v * 100) / 100;
-        setReadout(`${copies ? "copy " : "moved "}${r(d[0]) >= 0 ? "+" : ""}${r(d[0])}, ${r(d[1]) >= 0 ? "+" : ""}${r(d[1])} mm`);
+        const way = straight === "x" ? " (straight across)" : straight === "y" ? " (straight up and down)" : "";
+        setReadout(`${copies ? "copy " : "moved "}${r(d[0]) >= 0 ? "+" : ""}${r(d[0])}, ${r(d[1]) >= 0 ? "+" : ""}${r(d[1])} mm${way}`);
         break;
       }
       case "box":
@@ -652,9 +662,12 @@ export function BedView() {
         setReadout(off ? "let go to remove the guide" : `guide at ${g.axis} = ${Math.round(at * 100) / 100} mm`);
         break;
       }
-      case "draw":
-        setGestureBoth({ ...g, end: snap(mm, e.shiftKey) });
+      case "draw": {
+        const end = snap(mm, e.shiftKey);
+        // Ctrl (⌘): lines in 15° steps, rectangles and ovals square and round.
+        setGestureBoth({ ...g, end: e.ctrlKey || e.metaKey ? straightDraw(g.tool, g.start, end) : end });
         break;
+      }
       case "measure":
       case "knife":
         setGestureBoth({ ...g, end: snap(mm, e.shiftKey) });
@@ -1447,8 +1460,12 @@ function draftSize(g: Extract<Gesture, { kind: "draw" }>): string {
     case "circle":
     case "polygon":
       return `⌀ ${n(2 * Math.hypot(x1 - x0, y1 - y0))} mm`;
-    case "line":
-      return `${n(Math.hypot(x1 - x0, y1 - y0))} mm`;
+    case "line": {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len === 0) return "0 mm";
+      const a = Math.round((Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI);
+      return `${n(len)} mm at ${a}°`;
+    }
     default:
       return "";
   }

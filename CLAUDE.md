@@ -761,6 +761,12 @@
   → BedView `offer` (set when a drawn shape is added, cleared on any press) → `SizeOffer`: a pointer-events-none
   `.size-offer-tip` until a digit is typed outside a text box (capture listener), then the `.size-offer` form (Tab, Enter =
   one updateItem, Esc). Tests: tests/drawnSize; smoke types an oval's sizes.
+- v0.95: pure `src/model/straight.ts` (`straightMove`/`straightAxis`, `steppedEnd` — `LINE_STEP` 15°, length kept —,
+  `squareEnd`, `straightDraw(tool, …)`): Ctrl/⌘ held DURING a move (a Ctrl press itself still adds to the selection) keeps
+  it to one axis — applied before snapping and again after, readout "(straight across)"; while drawing, lines step,
+  rect/ellipse square. Toasts: bottom right (`.toasts` fixed right 18 bottom 44, narrow screens centred), ≤ `MOST_TOASTS`
+  3, `holdToasts` (pointer over them: their timers wait), `body.bed-busy` (set by BedView's setGestureBoth) fades them and
+  lets the pointer through. Tests: tests/straight; smoke Ctrl-moves the oval, draws a Ctrl square, checks the toast's side.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

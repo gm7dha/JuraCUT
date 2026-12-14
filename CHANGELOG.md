@@ -6,7 +6,17 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.94 — Type the size as you draw
+## v0.95 — Keep it straight, and messages out of the way
+
+- Hold Ctrl (⌘ on a Mac) while you move shapes and they go only straight across or straight up, whichever way you've
+  moved further. The readout by the bed says which. (Press on the shape first, then hold the key.)
+- Hold it while drawing too: lines go in 15° steps, and rectangles and ovals come out square and round. A line's size
+  by the pointer now says its angle as well.
+- Pop-up messages now sit in the bottom-right corner instead of the middle of the bed, at most three at a time. While
+  you drag, draw or move something they fade and the pointer goes straight through them, and they wait while the
+  pointer rests on one, so there's time to read it or press Undo.
+
+## v0.94 — Type the size as you draw · commit `5b6e73f`
 
 - While you drag out a rectangle, circle, oval, polygon or line, its size shows right by the pointer.
 - Straight after drawing one, just type a number: a little box opens by the shape with it in. Tab to the next size,
