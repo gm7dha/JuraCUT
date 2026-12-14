@@ -88,10 +88,12 @@ export function ExportDialog() {
   const n = (v: number) => Math.round(v * 10) / 10;
   const base = safeFileName(doc.name, "JuraCUT design");
 
+  const sheetPartName = sheetBox && onSheet ? (/sheet \d+/.exec(onSheet.name)?.[0] ?? "") : "";
+  const fileName = `${base}${sheetPartName ? ` — ${sheetPartName}` : ""}${mirror ? " (mirrored)" : ""}`;
+
   const save = (kind: "svg" | "dxf") => {
     const text = kind === "svg" ? laserSvg(sheet, { title: doc.name, images: imagesOf(full ?? []) }) : laserDxf(sheet);
-    const sheetPart = sheetBox && onSheet ? (/sheet \d+/.exec(onSheet.name)?.[0] ?? "") : "";
-    const name = `${base}${sheetPart ? ` — ${sheetPart}` : ""}${mirror ? " (mirrored)" : ""}.${kind}`;
+    const name = `${fileName}.${kind}`;
     downloadFile(new Blob([text], { type: kind === "svg" ? "image/svg+xml" : "application/dxf" }), name);
     const photoNote = photos ? (kind === "dxf" ? " DXF files can't hold photos: save them as PNG too." : " The photos are inside it as pictures.") : "";
     useStore.getState().showToast(`Saved ${name}. In Bambu Studio's laser mode, open it and set each colour as in the key.${photoNote}`, "success");
@@ -122,69 +124,30 @@ export function ExportDialog() {
     );
   };
 
+  const warnings = checks.filter((c) => c.level === "warn").length + (outside.length ? 1 : 0);
+  const toLook = checks.length + (outside.length ? 1 : 0);
+
   return (
-    <Modal title="Export for laser" onClose={() => openDialog(null)} width={640}>
+    <Modal title="Export for laser" onClose={() => openDialog(null)} width={880}>
       <div className="export-layout">
-        <div className="export-preview" aria-label="Preview of the exported sheet">
-          {empty ? (
-            <p className="muted">Nothing to export: every shape is hidden, or there are none.</p>
-          ) : showOrder ? (
-            <CutOrder sheet={sheet} />
-          ) : (
-            <div className="preview-svg" dangerouslySetInnerHTML={{ __html: preview }} />
-          )}
-          {!empty && sheet.paths.length > 0 && (
-            <button type="button" className="text-button order-toggle" onClick={() => setShowOrder(!showOrder)} title="Watch the lines go in the order they're cut">
-              {showOrder ? "Back to the preview" : "Show the cut order"}
-            </button>
-          )}
-        </div>
-        <div className="export-side">
-          {selection.length > 0 && (
-            <>
-              <div className="field-label">What to export</div>
-              <div className="segmented two" role="radiogroup" aria-label="What to export">
-                <button type="button" role="radio" aria-checked={what === "all"} className={what === "all" ? "selected" : ""} onClick={() => setWhat("all")}>
-                  Everything
-                </button>
-                <button type="button" role="radio" aria-checked={what === "selected"} className={what === "selected" ? "selected" : ""} onClick={() => setWhat("selected")}>
-                  Selected ({selection.length})
-                </button>
-              </div>
-            </>
-          )}
-          {onSheet && (
-            <label className="check-row" title="The file is the whole sheet, so each piece is cut where it sits on your material">
-              <input type="checkbox" checked={keepSheet} onChange={(e) => setKeepSheet(e.target.checked)} />
-              Lay it out as on {onSheet.name.replace(/^.*— /, "")}
-            </label>
-          )}
-          {onSheet &&
-            (() => {
-              const use = materialUse(items, onSheet);
-              return use !== null && use > 0 ? <p className="small muted">The pieces use about {use}% of {onSheet.name.replace(/^.*— /, "") || "the sheet"}.</p> : null;
-            })()}
-          {!onSheet && allSheets > 1 && (
-            <p className="small muted">This design is laid out on {allSheets} sheets of material. For one file per sheet, click a piece on a sheet (the whole sheet is picked) and export Selected.</p>
-          )}
-          <label className="check-row">
-            <input type="checkbox" checked={wholeBed} disabled={!!sheetBox} onChange={(e) => setWholeBed(e.target.checked)} />
-            Keep the bed layout (the file is the whole {doc.bed[0]} × {doc.bed[1]} mm bed)
-          </label>
-          <label className="check-row">
-            <input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
-            Mirror (flip left to right, for engraving on the back)
-          </label>
-          <label className="check-row" title="Pieces butted together share an edge: cut twice, it burns and takes longer">
-            <input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} />
-            Cut lines lying on top of each other once{doubled > 0.05 ? ` (${lengthText(doubled)} doubled)` : ""}
-          </label>
-          <label className="check-row" title="The beam takes away a strip as wide as the kerf, half each side of the line. Moving the lines by half of it makes pieces and holes come out the size you drew. Set the kerf for your material in Settings.">
-            <input type="checkbox" checked={useKerf} disabled={kerf <= 0} onChange={(e) => setUseKerf(e.target.checked)} />
-            {kerf > 0 ? `Allow for the kerf (${kerf} mm, ${doc.material.name}): cut lines moved out by half of it, holes in` : "Allow for the kerf (set the material's kerf in Settings first)"}
-          </label>
-          <p className="dialog-hint">
-            Sheet: {n(sheet.size[0])} × {n(sheet.size[1])} mm, true size.
+        <div className="export-main">
+          <div className="export-preview" aria-label="Preview of the exported sheet">
+            {empty ? (
+              <p className="muted">Nothing to export: every shape is hidden, or there are none.</p>
+            ) : showOrder ? (
+              <CutOrder sheet={sheet} />
+            ) : (
+              <div className="preview-svg" dangerouslySetInnerHTML={{ __html: preview }} />
+            )}
+            {!empty && sheet.paths.length > 0 && (
+              <button type="button" className="text-button order-toggle" onClick={() => setShowOrder(!showOrder)} title="Watch the lines go in the order they're cut">
+                {showOrder ? "Back to the preview" : "Show the cut order"}
+              </button>
+            )}
+          </div>
+          <p className="export-size">
+            {n(sheet.size[0])} × {n(sheet.size[1])} mm, true size{mirror ? ", mirrored" : ""}
+            {useKerf && kerf > 0 ? `, kerf ${kerf} mm allowed for` : ""}
           </p>
           <div className="colour-key">
             {FILE_LAYERS.map((group) => {
@@ -201,36 +164,109 @@ export function ExportDialog() {
               ) : null;
             })}
           </div>
-          <div className="preflight" aria-label="Before you cut">
-            <div className="preflight-title">Before you cut</div>
-            {checks.length === 0 ? (
-              <p className="preflight-ok small">
-                <Icons.Check size={14} /> Nothing looks wrong: lines join up, nothing's too small, nothing's hidden.
-              </p>
-            ) : (
-              <ul className="preflight-list">
-                {checks.map((c) => (
-                  <li key={c.id} className={c.level === "warn" ? "warn" : ""}>
-                    <span className="small">
-                      {c.level === "warn" && <Icons.Warning size={14} />} {c.text}
-                    </span>
-                    <span className="preflight-actions">
-                      {c.fix === "tidy" && (
-                        <button
-                          type="button"
-                          className="text-button small-button"
-                          onClick={() => {
-                            const st = useStore.getState();
-                            const before = st.selection;
-                            st.select(c.ids);
-                            st.tidySelected(DEFAULT_TIDY_GAP);
-                            st.select(before);
-                          }}
-                        >
-                          Tidy them up
-                        </button>
-                      )}
-                      {c.fix === "stencil" && (
+        </div>
+        <div className="export-side">
+          <section className="export-step" aria-label="What goes in the file">
+            <h3 className="export-step-title">
+              <span className="export-step-number">1</span> What goes in the file
+            </h3>
+            {selection.length > 0 && (
+              <div className="segmented two" role="radiogroup" aria-label="What to export">
+                <button type="button" role="radio" aria-checked={what === "all"} className={what === "all" ? "selected" : ""} onClick={() => setWhat("all")}>
+                  Everything
+                </button>
+                <button type="button" role="radio" aria-checked={what === "selected"} className={what === "selected" ? "selected" : ""} onClick={() => setWhat("selected")}>
+                  Selected ({selection.length})
+                </button>
+              </div>
+            )}
+            {onSheet && (
+              <label className="check-row" title="The file is the whole sheet, so each piece is cut where it sits on your material">
+                <input type="checkbox" checked={keepSheet} onChange={(e) => setKeepSheet(e.target.checked)} />
+                Lay it out as on {onSheet.name.replace(/^.*— /, "")}
+              </label>
+            )}
+            {onSheet &&
+              (() => {
+                const use = materialUse(items, onSheet);
+                return use !== null && use > 0 ? <p className="small muted">The pieces use about {use}% of {onSheet.name.replace(/^.*— /, "") || "the sheet"}.</p> : null;
+              })()}
+            {!onSheet && allSheets > 1 && (
+              <p className="small muted">This design is laid out on {allSheets} sheets of material. For one file per sheet, click a piece on a sheet (the whole sheet is picked) and export Selected.</p>
+            )}
+            <label className="check-row">
+              <input type="checkbox" checked={wholeBed} disabled={!!sheetBox} onChange={(e) => setWholeBed(e.target.checked)} />
+              Keep the bed layout (the file is the whole {doc.bed[0]} × {doc.bed[1]} mm bed)
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
+              Mirror (flip left to right, for engraving on the back)
+            </label>
+          </section>
+          <section className="export-step" aria-label="How it's cut">
+            <h3 className="export-step-title">
+              <span className="export-step-number">2</span> How it's cut
+            </h3>
+            <label className="check-row" title="The beam takes away a strip as wide as the kerf, half each side of the line. Moving the lines by half of it makes pieces and holes come out the size you drew. Set the kerf for your material in Settings.">
+              <input type="checkbox" checked={useKerf} disabled={kerf <= 0} onChange={(e) => setUseKerf(e.target.checked)} />
+              {kerf > 0 ? `Allow for the kerf (${kerf} mm, ${doc.material.name}): cut lines moved out by half of it, holes in` : "Allow for the kerf (set the material's kerf in Settings first)"}
+            </label>
+            <label className="check-row" title="Pieces butted together share an edge: cut twice, it burns and takes longer">
+              <input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} />
+              Cut lines lying on top of each other once{doubled > 0.05 ? ` (${lengthText(doubled)} doubled)` : ""}
+            </label>
+          </section>
+          <section className="export-step" aria-label="Before you cut">
+            <h3 className="export-step-title">
+              <span className="export-step-number">3</span> Before you cut
+              {!empty && (
+                <span className={`export-step-badge ${warnings ? "warn" : toLook ? "note" : "ok"}`}>
+                  {toLook ? `${toLook} to look at` : "All good"}
+                </span>
+              )}
+            </h3>
+            <div className="preflight">
+              {checks.length === 0 ? (
+                <p className="preflight-ok small">
+                  <Icons.Check size={14} /> Nothing looks wrong: lines join up, nothing's too small, nothing's hidden.
+                </p>
+              ) : (
+                <ul className="preflight-list">
+                  {checks.map((c) => (
+                    <li key={c.id} className={c.level === "warn" ? "warn" : ""}>
+                      <span className="small">
+                        {c.level === "warn" && <Icons.Warning size={14} />} {c.text}
+                      </span>
+                      <span className="preflight-actions">
+                        {c.fix === "tidy" && (
+                          <button
+                            type="button"
+                            className="text-button small-button"
+                            onClick={() => {
+                              const st = useStore.getState();
+                              const before = st.selection;
+                              st.select(c.ids);
+                              st.tidySelected(DEFAULT_TIDY_GAP);
+                              st.select(before);
+                            }}
+                          >
+                            Tidy them up
+                          </button>
+                        )}
+                        {c.fix === "stencil" && (
+                          <button
+                            type="button"
+                            className="text-button small-button"
+                            onClick={() => {
+                              const st = useStore.getState();
+                              st.select(c.ids);
+                              st.openDialog(null);
+                              openModify("stencil");
+                            }}
+                          >
+                            Add bridges…
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="text-button small-button"
@@ -238,55 +274,43 @@ export function ExportDialog() {
                             const st = useStore.getState();
                             st.select(c.ids);
                             st.openDialog(null);
-                            openModify("stencil");
+                            st.requestFit("selection");
                           }}
                         >
-                          Add bridges…
+                          Show {c.ids.length === 1 ? "it" : "them"}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="text-button small-button"
-                        onClick={() => {
-                          const st = useStore.getState();
-                          st.select(c.ids);
-                          st.openDialog(null);
-                          st.requestFit("selection");
-                        }}
-                      >
-                        Show {c.ids.length === 1 ? "it" : "them"}
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {outside.length > 0 && (
-            <p className="dialog-hint attention">
-              <Icons.Warning size={16} /> {outside.length === 1 ? `"${outside[0].name}" lies` : `${outside.length} shapes lie`} outside the bed. Move {outside.length === 1 ? "it" : "them"} back on, or use Arrange.
-            </p>
-          )}
-          {tooBig.length > 0 && (
-            <div className="dialog-hint tiles-hint">
-              <span>
-                {tooBig.length === 1 ? "It's" : "Some are"} bigger than the bed. Cut {tooBig.length === 1 ? "it" : "them"} in bed-sized tiles to fit back
-                together:
-              </span>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  const st = useStore.getState();
-                  st.select(tooBig.map((it) => it.id));
-                  st.openDialog(null);
-                  openModify("tiles");
-                }}
-              >
-                Split into tiles…
-              </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          )}
+            {outside.length > 0 && (
+              <p className="dialog-hint attention">
+                <Icons.Warning size={16} /> {outside.length === 1 ? `"${outside[0].name}" lies` : `${outside.length} shapes lie`} outside the bed. Move {outside.length === 1 ? "it" : "them"} back on, or use Arrange.
+              </p>
+            )}
+            {tooBig.length > 0 && (
+              <div className="dialog-hint tiles-hint">
+                <span>
+                  {tooBig.length === 1 ? "It's" : "Some are"} bigger than the bed. Cut {tooBig.length === 1 ? "it" : "them"} in bed-sized tiles to fit back
+                  together:
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    const st = useStore.getState();
+                    st.select(tooBig.map((it) => it.id));
+                    st.openDialog(null);
+                    openModify("tiles");
+                  }}
+                >
+                  Split into tiles…
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       </div>
       <details className="whats-new-earlier">
@@ -317,6 +341,11 @@ export function ExportDialog() {
         <p className="dialog-hint">
           {photos === 1 ? "The photo is" : `${photos} photos are`} in the SVG as {photos === 1 ? "a picture" : "pictures"}, at true size. If Bambu Studio leaves {photos === 1 ? "it" : "them"} out, save {photos === 1 ? "it" : "them"} as PNG and import {photos === 1 ? "it" : "them"} as an engraving.
           {!photosReady && " Getting the photos ready…"}
+        </p>
+      )}
+      {!empty && (
+        <p className="export-file-name small muted">
+          Saves as <strong>{fileName}.svg</strong> (or .dxf)
         </p>
       )}
       <div className="modal-actions">

@@ -767,6 +767,10 @@
   rect/ellipse square. Toasts: bottom right (`.toasts` fixed right 18 bottom 44, narrow screens centred), ≤ `MOST_TOASTS`
   3, `holdToasts` (pointer over them: their timers wait), `body.bed-busy` (set by BedView's setGestureBoth) fades them and
   lets the pointer through. Tests: tests/straight; smoke Ctrl-moves the oval, draws a Ctrl square, checks the toast's side.
+- v0.96: ExportDialog (width 880, layout 1fr | 300px): `.export-main` = preview + `.export-size` + colour key; `.export-side`
+  = three `section.export-step`s (number badge `.export-step-number`; 1 what goes in, 2 kerf/once, 3 before you cut with
+  `.export-step-badge` ok/note/warn and the `.preflight` list, off-bed and tiles hints); `.export-file-name` above the
+  buttons (`fileName`, shared with `save`). Smoke checks three steps and the file name.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
