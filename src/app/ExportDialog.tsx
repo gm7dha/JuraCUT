@@ -2,6 +2,10 @@
  * Export for laser: a preview of what the laser gets, the colour key, and
  * Save SVG / Save DXF — files Bambu Studio's laser mode opens at true size.
  */
+import { jobTime, timeText } from "../laser/estimate";
+import { findMaterial } from "../model/materials";
+import { itemArea } from "../model/measure";
+import { useMaterials } from "./materialsState";
 import { useEffect, useMemo, useState } from "react";
 
 import { FILE_LAYERS, layerCounts, LASER_LAYERS } from "../geometry/segments";
@@ -54,6 +58,11 @@ export function ExportDialog() {
     for (const p of sheet.paths) out[p.layer] += pathLength(p.segments, p.closed);
     return out;
   }, [sheet]);
+  // A rough time from the speeds given for this material (the list's copy first: it may have been changed since).
+  const materials = useMaterials();
+  const speeds = findMaterial(materials, doc.material)?.speeds ?? doc.material.speeds;
+  const engraveArea = useMemo(() => items.reduce((a, it) => a + (!it.hidden && !it.sheet && it.op === "engrave" ? Math.abs(itemArea(it)) : 0), 0), [items]);
+  const time = speeds ? jobTime({ cut: lengths.outer + lengths.inner, score: lengths.score, engrave: engraveArea }, speeds) : null;
   // Photos: drawn small for the preview straight away, and at full detail for the files.
   const [small, setSmall] = useState<(RenderedPicture | null)[]>([]);
   const [full, setFull] = useState<(RenderedPicture | null)[] | null>(null);
@@ -215,6 +224,31 @@ export function ExportDialog() {
               <input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} />
               Cut lines lying on top of each other once{doubled > 0.05 ? ` (${lengthText(doubled)} doubled)` : ""}
             </label>
+            <div className="export-time small">
+              {time ? (
+                <>
+                  <strong>{timeText(time.total).replace(/^./, (c) => c.toUpperCase())} of burning</strong>
+                  {time.total >= 120 &&
+                    ` (${[
+                      ["cut", time.cut],
+                      ["lines", time.score],
+                      ["fill", time.engrave],
+                    ]
+                      .filter(([, t]) => (t as number) >= 60)
+                      .map(([w, t]) => `${w} ${timeText(t as number).replace(/^about /, "")}`)
+                      .join(", ")})`}
+                  , at the speeds given for {doc.material.name}. Moving between shapes adds a little more.
+                </>
+              ) : (
+                <>
+                  For a rough time,{" "}
+                  <button type="button" className="link-button" onClick={() => openDialog("material")}>
+                    add the speeds you use
+                  </button>{" "}
+                  to {doc.material.name} in Materials.
+                </>
+              )}
+            </div>
           </section>
           <section className="export-step" aria-label="Before you cut">
             <h3 className="export-step-title">

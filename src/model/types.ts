@@ -1,3 +1,4 @@
+import type { Speeds } from "../laser/estimate";
 /**
  * What a JuraCUT design is made of. Everything is in millimetres on the laser's
  * bed: x to the right, y up, (0, 0) the bed's front-left corner — the same way
@@ -211,6 +212,8 @@ export interface Material {
   thickness: number;
   /** Width of the cut the beam leaves. Not applied yet; kept for the kerf setting to come. */
   kerf: number;
+  /** The speeds run in Bambu Studio, for a rough time on Export (missing = none given). */
+  speeds?: Speeds;
 }
 
 export interface JuraCUTDocument {

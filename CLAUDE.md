@@ -784,6 +784,13 @@
   — replaced by `copiesOf` it, middle on the old middle, "fit" scaled evenly into the old box; copies spliced in at the old
   piece's list place) → store `swapSelected(fit)` (copies selected, toast) → ModifyDialog "swap" (`swapFit`), More menu,
   BedMenu, palette. Tests: tests/swapShapes; smoke swaps two holes for a hexagon from More.
+- v0.100: pure `src/laser/estimate.ts` (`Speeds` cut/passes/score/engrave mm/s + lineGap mm, `STARTING_SPEEDS`,
+  `readSpeeds` — all positive and in range or none —, `jobTime` = cut × passes ÷ speed + score ÷ speed + area ÷ gap ÷ speed,
+  moves not counted; `timeText`). `Material.speeds` (optional; parsed by document.ts and materials.ts' `parseMaterial`,
+  copied by `materialForDesign`). MaterialsDialog: an edited row gets a `.speeds-row` with `SpeedFields` (tick = speeds on).
+  ExportDialog step 2 `.export-time`: speeds from the list's material of that name first, else the design's copy; engraved
+  area = |itemArea| of engrave items; breakdown only past 2 min, parts ≥ 1 min. Toasts with a `.modal` open: pointer-events
+  none (`.toast-action` still clickable) — they covered Export's buttons. Tests: tests/estimate; smoke checks `.export-time`.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;
