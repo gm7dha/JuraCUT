@@ -2,6 +2,7 @@
  * Designs: a new one, reading a saved one (checking every value, so a damaged
  * or hand-edited file can't break the app), and writing one out.
  */
+import { readSpeeds } from "../laser/estimate";
 import { parseGuides } from "./guides";
 import { isFontId } from "../geometry/text";
 import { R1_BED, type Pt, type Segment } from "../geometry/segments";
@@ -208,7 +209,8 @@ export function parseDocument(raw: unknown): JuraCUTDocument | null {
   const bedRaw = pt(d.bed);
   const bed: [number, number] = bedRaw && bedRaw[0] > 0 && bedRaw[1] > 0 ? bedRaw : [...R1_BED];
   const m = (d.material && typeof d.material === "object" ? d.material : {}) as Record<string, unknown>;
-  const material: Material = { name: str(m.name, DEFAULT_MATERIAL.name), thickness: Math.max(num(m.thickness, DEFAULT_MATERIAL.thickness), 0), kerf: Math.max(num(m.kerf, DEFAULT_MATERIAL.kerf), 0) };
+  const speeds = readSpeeds(m.speeds);
+  const material: Material = { name: str(m.name, DEFAULT_MATERIAL.name), thickness: Math.max(num(m.thickness, DEFAULT_MATERIAL.thickness), 0), kerf: Math.max(num(m.kerf, DEFAULT_MATERIAL.kerf), 0), ...(speeds ? { speeds } : {}) };
   const taken = new Set<string>();
   const items = Array.isArray(d.items) ? d.items.map((v) => parseItem(v, taken)).filter((it): it is Item => !!it) : [];
   const guides = parseGuides(d.guides);

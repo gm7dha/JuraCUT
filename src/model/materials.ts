@@ -5,6 +5,7 @@
  * copy of its material, so a file opened elsewhere still knows its kerf.
  * Pure: the storage is passed in, so it's tested without a browser.
  */
+import { readSpeeds } from "../laser/estimate";
 import type { Material } from "./types";
 
 export interface LibraryMaterial extends Material {
@@ -35,7 +36,8 @@ export function parseMaterial(raw: unknown): LibraryMaterial | null {
   const m = raw as Record<string, unknown>;
   const name = typeof m.name === "string" ? m.name.trim().slice(0, 80) : "";
   if (!name) return null;
-  return { name, thickness: num(m.thickness, 3), kerf: num(m.kerf, 0.15), notes: typeof m.notes === "string" ? m.notes.slice(0, 500) : "" };
+  const speeds = readSpeeds(m.speeds);
+  return { name, thickness: num(m.thickness, 3), kerf: num(m.kerf, 0.15), notes: typeof m.notes === "string" ? m.notes.slice(0, 500) : "", ...(speeds ? { speeds } : {}) };
 }
 
 export function parseMaterials(raw: unknown): LibraryMaterial[] | null {
@@ -85,4 +87,4 @@ export function findMaterial(list: readonly LibraryMaterial[], material: Materia
 }
 
 /** What a design keeps of a library material. */
-export const materialForDesign = (m: LibraryMaterial): Material => ({ name: m.name, thickness: m.thickness, kerf: m.kerf });
+export const materialForDesign = (m: LibraryMaterial): Material => ({ name: m.name, thickness: m.thickness, kerf: m.kerf, ...(m.speeds ? { speeds: m.speeds } : {}) });

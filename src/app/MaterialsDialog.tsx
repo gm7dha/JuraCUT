@@ -3,8 +3,9 @@
  * notes. Pick one for this design, add your own, change or remove any.
  * Kept on this computer.
  */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
+import { STARTING_SPEEDS, type Speeds } from "../laser/estimate";
 import { DEFAULT_MATERIALS, freeName, materialForDesign, type LibraryMaterial } from "../model/materials";
 import { useDocument, useStore } from "../model/store";
 import { Icons } from "./icons";
@@ -59,7 +60,8 @@ export function MaterialsDialog() {
             const current = m.name === doc.material.name;
             const edit = editing === i;
             return (
-              <tr key={i} className={current ? "current" : ""}>
+              <Fragment key={i}>
+              <tr className={current ? "current" : ""}>
                 <td>
                   {edit ? (
                     <input value={m.name} aria-label="Name" onChange={(e) => change(i, { name: e.target.value.slice(0, 80) })} onBlur={(e) => !e.target.value.trim() && change(i, { name: freeName(list.filter((_, k) => k !== i), "New material") })} />
@@ -67,6 +69,11 @@ export function MaterialsDialog() {
                     <button type="button" className="link-button" onClick={() => setEditing(i)} title="Click to change">
                       {m.name}
                     </button>
+                  )}
+                  {!edit && m.speeds && (
+                    <span className="material-speeds small muted" title="Speeds given, so Export for laser can say roughly how long a job takes">
+                      cut {m.speeds.cut} mm/s{m.speeds.passes > 1 ? ` × ${m.speeds.passes}` : ""}
+                    </span>
                   )}
                 </td>
                 <td>
@@ -99,6 +106,14 @@ export function MaterialsDialog() {
                   </button>
                 </td>
               </tr>
+              {edit && (
+                <tr className="speeds-row">
+                  <td colSpan={5}>
+                    <SpeedFields speeds={m.speeds} onChange={(speeds) => change(i, { speeds })} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
         </tbody>
@@ -124,5 +139,47 @@ export function MaterialsDialog() {
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** The speeds run in Bambu Studio for a material, for a rough time on Export. */
+function SpeedFields({ speeds, onChange }: { speeds?: Speeds; onChange: (s: Speeds | undefined) => void }) {
+  const on = !!speeds;
+  const v = speeds ?? STARTING_SPEEDS;
+  const field = (key: keyof Speeds, label: string, unit: string, step: string) => (
+    <label className="field">
+      <span>{label}</span>
+      <span className="field-input">
+        <input
+          type="number"
+          min={0}
+          step={step}
+          value={v[key]}
+          aria-label={label}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            if (n > 0) onChange({ ...v, [key]: key === "passes" ? Math.max(1, Math.round(n)) : n });
+          }}
+        />
+        <span className="unit">{unit}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="speed-fields">
+      <label className="check-row">
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked ? { ...STARTING_SPEEDS } : undefined)} />
+        I know the speeds I use in Bambu Studio for this (Export for laser then says roughly how long a job takes)
+      </label>
+      {on && (
+        <div className="speed-grid">
+          {field("cut", "Cut speed", "mm/s", "any")}
+          {field("passes", "Cut passes", "", "1")}
+          {field("score", "Line engrave speed", "mm/s", "any")}
+          {field("engrave", "Fill engrave speed", "mm/s", "any")}
+          {field("lineGap", "Fill line gap", "mm", "0.01")}
+        </div>
+      )}
+    </div>
   );
 }

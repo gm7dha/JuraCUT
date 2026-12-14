@@ -6,7 +6,16 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.99 — Swap shapes
+## v0.100 — Roughly how long a job takes
+
+- Materials can now hold the speeds you use in Bambu Studio: cut speed and passes, line engrave speed, and fill
+  engrave speed and line gap. Click a material's name in Materials and tick "I know the speeds I use…".
+- With speeds given, Export for laser says roughly how long the burning takes ("About 12 min of burning (cut 8 min,
+  fill 4 min)"). It's a guide: moving between shapes adds a little more. Without speeds, it offers a link to add them.
+- Pop-up messages no longer get in the way of a window's buttons: while a window is open, clicks go straight through
+  them (their own Undo button still works).
+
+## v0.99 — Swap shapes · commit `60c3eb8`
 
 - New "Swap shapes…" (in the Modify bar's More menu, the right-click menu and Ctrl+K): pick the new shape first, then
   the ones it should replace, and each of those becomes a copy of the first, sitting where it was. Handy for turning

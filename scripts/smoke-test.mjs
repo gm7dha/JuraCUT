@@ -1167,6 +1167,7 @@ try {
   expect((await page.textContent(".modal")).includes("(30 mm doubled)"), "Export finds the 30 mm edge the squares share");
   expect((await page.locator(".modal .export-step").count()) === 3, "Export is set out in three numbered steps");
   expect(/\.svg/.test(await page.textContent(".modal .export-file-name")), "Export says what the file will be called");
+  expect(/rough time|of burning/.test(await page.textContent(".modal .export-time")), "Export offers a rough time (or says how to get one)");
   const [onceDl] = await Promise.all([page.waitForEvent("download"), page.click(".modal button:has-text('Save SVG')")]);
   const onceText = await readFile(await onceDl.path(), "utf8");
   expect((onceText.match(/<path/g) ?? []).length >= 2, "both squares are in the file");
