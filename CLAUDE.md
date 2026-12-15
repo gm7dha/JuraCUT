@@ -809,6 +809,17 @@
   (depth per shade, ft/m, remove, "Add a shade from the chart" picks a pixel), tolerance slider, detail, longest side,
   name (from the file, brackets dropped), shore etched/cut. Tests: tests/lochChart (a pretend chart: four shades, ink
   lines, numbers, a name, an island, a lochan); smoke: a three-shade chart → shore + two contours + name.
+- v0.102 bug checks: `tests/fuzzActions.test.ts` (the shake test: seeded random designs × random selections × ~65 store
+  actions; checks no throw, finite numbers, every item has a box, unique ids, save/open round trip, makeSheet +
+  preflight; ~25 s; FUZZ_SEED / FUZZ_ROUNDS / FUZZ_TRACE / FUZZ_DUMP to hunt further — run a few seeds after big
+  changes). boolean.ts: `unionOfSets` = each set even–odd-tidied by `positiveFill(set, oddWinding)`, then `unionTidy`
+  (positiveFill of all, in halves by middle past `IN_HALVES_FROM` 16) — the old combineSets union probed 1e-4 either side
+  of each piece and flipped whole regions where sets' edges nearly coincided; combineSets (now only booleanRings) checks
+  each pair of edges in its first shared cell (no pair Set — it overflowed), indexes sets by box, rings over `ROWS_FROM`
+  points keep row lists for `inside`; `windingIndex` splits crowded rows into columns (edges crossing the whole row two
+  columns right counted at once; same answers). offsetArea fills strips in runs of `RUN` 32 (+2 overlapping) then joins
+  them. Known: positiveFill still misjudges two outlines 1e-8…1e-5 mm apart (never seen in real designs). store
+  `tidySelected` removes shapes left with no outlines.
 - Laser files: `src/laser/sheet.ts` (`laserPaths`: engrave, score, open cuts, then holes before outlines via
   `sortLoops`; `makeSheet` with `mirror`, `wholeBed` and `kerf`) and `src/laser/files.ts` (JuraCAD's `laserFiles.ts`:
   `laserSvg` — mm width/height + viewBox, one `<g>` per layer with Inkscape labels, engraving as one even–odd fill;

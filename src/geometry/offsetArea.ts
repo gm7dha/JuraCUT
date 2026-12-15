@@ -7,7 +7,7 @@
  * Rings out: outsides anticlockwise, holes clockwise, as boolean.ts gives them.
  */
 import { pathPoints, type Pt, type Segment } from "./segments";
-import { booleanRings, positiveFill, signedArea } from "./boolean";
+import { booleanRings, positiveFill, signedArea, unionOfSets } from "./boolean";
 
 const EPS = 1e-9;
 
@@ -59,6 +59,20 @@ export function offsetArea(loop: Segment[], d: number, tol = 0.01): Pt[][] {
   if (Math.abs(d) < EPS) return [poly];
   // Every ring anticlockwise, so their union is simply where any of them winds round.
   const strips = band(poly, Math.abs(d), tol);
-  if (d > 0) return positiveFill([poly, ...strips]);
-  return booleanRings([poly], positiveFill(strips), "difference");
+  if (d > 0) return strips.length > RUN ? unionOfSets([[poly], ...inRuns(strips)]) : positiveFill([poly, ...strips]);
+  return booleanRings([poly], strips.length > RUN ? unionOfSets(inRuns(strips)) : positiveFill(strips), "difference");
+}
+
+/** Strips this many at a time: neighbours along the line are the ones that overlap, so each run is filled on its own
+ * (quick), and then the runs are joined — rather than every piece of thousands of strips being judged together. */
+const RUN = 32;
+
+function inRuns(strips: Pt[][]): Pt[][][] {
+  const runs: Pt[][][] = [];
+  for (let i = 0; i < strips.length; i += RUN) {
+    // Overlapping the next run by a couple of strips, so where two runs meet both cover it with the same strips.
+    const filled = positiveFill(strips.slice(i, Math.min(strips.length, i + RUN + 2)).concat(i + RUN + 2 > strips.length ? strips.slice(0, Math.max(0, i + RUN + 2 - strips.length)) : []));
+    if (filled.length) runs.push(filled);
+  }
+  return runs;
 }
