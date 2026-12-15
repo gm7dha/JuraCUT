@@ -49,7 +49,12 @@ export function ringsToLoops(rings: Pt[][]): Segment[][] {
 interface Ring {
   pts: Pt[];
   box: [number, number, number, number];
+  /** Long rings only: each edge (by its first point's index) listed in every row of height `rowH` its y-range spans. */
+  rows?: Int32Array[];
+  rowH?: number;
 }
+/** Rings longer than this get rows, so asking whether a point is inside walks only the edges level with it. */
+const ROWS_FROM = 48;
 const ringOf = (pts: Pt[]): Ring => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of pts) {
@@ -58,7 +63,22 @@ const ringOf = (pts: Pt[]): Ring => {
     x1 = Math.max(x1, x);
     y1 = Math.max(y1, y);
   }
-  return { pts, box: [x0, y0, x1, y1] };
+  const ring: Ring = { pts, box: [x0, y0, x1, y1] };
+  if (pts.length > ROWS_FROM && y1 > y0) {
+    const count = Math.min(4096, Math.ceil(Math.sqrt(pts.length) * 2));
+    const rowH = (y1 - y0) / count;
+    const lists: number[][] = Array.from({ length: count }, () => []);
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const lo = Math.min(pts[i][1], pts[j][1]);
+      const hi = Math.max(pts[i][1], pts[j][1]);
+      const r0 = Math.max(0, Math.min(count - 1, Math.floor((lo - y0) / rowH)));
+      const r1 = Math.max(0, Math.min(count - 1, Math.floor((hi - y0) / rowH)));
+      for (let r = r0; r <= r1; r++) lists[r].push(i);
+    }
+    ring.rows = lists.map((l) => Int32Array.from(l));
+    ring.rowH = rowH;
+  }
+  return ring;
 };
 
 /** Inside an even–odd set of rings? */
@@ -67,7 +87,20 @@ function inside(p: Pt, rings: Ring[]): boolean {
   for (const r of rings) {
     if (p[0] < r.box[0] || p[0] > r.box[2] || p[1] < r.box[1] || p[1] > r.box[3]) continue;
     const poly = r.pts;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const n = poly.length;
+    if (r.rows && r.rowH) {
+      // Only the edges in the point's row can straddle its height: the same crossings, counted the same way.
+      const row = r.rows[Math.max(0, Math.min(r.rows.length - 1, Math.floor((p[1] - r.box[1]) / r.rowH)))];
+      for (let k = 0; k < row.length; k++) {
+        const i = row[k];
+        const j = i === 0 ? n - 1 : i - 1;
+        const [xi, yi] = poly[i];
+        const [xj, yj] = poly[j];
+        if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
+      }
+      continue;
+    }
+    for (let i = 0, j = n - 1; i < n; j = i++) {
       const [xi, yi] = poly[i];
       const [xj, yj] = poly[j];
       if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
@@ -97,35 +130,43 @@ function splitEdges(edges: Edge[]): Edge[] {
     x1 = Math.max(x1, e.a[0], e.b[0]);
     y1 = Math.max(y1, e.a[1], e.b[1]);
   }
-  const side = Math.max(1, Math.ceil(Math.sqrt(n)));
-  const cw = Math.max((x1 - x0) / side, 1e-6);
-  const ch = Math.max((y1 - y0) / side, 1e-6);
+  // Cells about as big as an average edge (but never more than ~8√n a side), so a cell holds a few edges, not hundreds.
+  let meanW = 0, meanH = 0;
+  for (const e of edges) {
+    meanW += Math.abs(e.b[0] - e.a[0]);
+    meanH += Math.abs(e.b[1] - e.a[1]);
+  }
+  const side = Math.max(1, Math.ceil(8 * Math.sqrt(n)));
+  const cw = Math.max((x1 - x0) / side, meanW / Math.max(1, n), 1e-6);
+  const ch = Math.max((y1 - y0) / side, meanH / Math.max(1, n), 1e-6);
+  const cols = Math.floor((x1 - x0) / cw) + 1;
   const cells = new Map<number, number[]>();
-  const span = (e: Edge) => {
-    const i0 = Math.floor((Math.min(e.a[0], e.b[0]) - x0) / cw);
-    const i1 = Math.floor((Math.max(e.a[0], e.b[0]) - x0) / cw);
-    const j0 = Math.floor((Math.min(e.a[1], e.b[1]) - y0) / ch);
-    const j1 = Math.floor((Math.max(e.a[1], e.b[1]) - y0) / ch);
-    return [i0, i1, j0, j1];
-  };
-  edges.forEach((e, k) => {
-    const [i0, i1, j0, j1] = span(e);
+  const spans: [number, number, number, number][] = edges.map((e) => [
+    Math.floor((Math.min(e.a[0], e.b[0]) - x0) / cw),
+    Math.floor((Math.max(e.a[0], e.b[0]) - x0) / cw),
+    Math.floor((Math.min(e.a[1], e.b[1]) - y0) / ch),
+    Math.floor((Math.max(e.a[1], e.b[1]) - y0) / ch),
+  ]);
+  spans.forEach(([i0, i1, j0, j1], k) => {
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const c = i * 100003 + j;
+      const c = j * cols + i;
       const list = cells.get(c);
       if (list) list.push(k);
       else cells.set(c, [k]);
     }
   });
-  const seen = new Set<number>();
-  for (const list of cells.values()) {
+  // Each pair is compared in one cell only — the first cell both lie in — so no list of pairs done is needed
+  // (that list ran out of room when hundreds of edges shared cells).
+  for (const [c, list] of cells) {
+    const ci = c % cols;
+    const cj = (c - ci) / cols;
     for (let u = 0; u < list.length; u++)
       for (let v = u + 1; v < list.length; v++) {
         const p = Math.min(list[u], list[v]);
         const q = Math.max(list[u], list[v]);
-        const pair = p * n + q;
-        if (seen.has(pair)) continue;
-        seen.add(pair);
+        const sp = spans[p];
+        const sq = spans[q];
+        if (Math.max(sp[0], sq[0]) !== ci || Math.max(sp[2], sq[2]) !== cj) continue;
         crossing(edges[p], edges[q], cuts[p], cuts[q]);
       }
   }
@@ -185,20 +226,50 @@ export function booleanRings(a: Pt[][], b: Pt[][], op: BooleanOp): Pt[][] {
 
 /** Many even–odd sets of rings (letters, say) joined into one area: inside any of them is inside. */
 export function unionOfSets(sets: Pt[][][]): Pt[][] {
-  return combineSets(
-    sets.filter((s) => s.length),
-    (ins, n) => {
-      for (let i = 0; i < n; i++) if (ins(i)) return true;
-      return false;
-    },
-  );
+  // Each set tidied to what it covers (even–odd: outsides anticlockwise, holes clockwise), then every point some set
+  // covers kept: their windings add up to at least one there. Done by winding rather than by asking each piece which
+  // sets lie a hair either side of it, which went wrong where two sets had edges almost on top of each other (the
+  // whole inside of a ring could flip to filled) — and was slow with hundreds of sets.
+  const tidy = sets.filter((set) => set.length).map((set) => positiveFill(set, oddWinding)).filter((set) => set.length);
+  return unionTidy(tidy);
 }
+
+/** Sets already tidied (as positiveFill gives them) joined: many at once in halves — split across, by their middles —
+ * so the edges inside are dropped early and each fill stays small (hundreds of strips round a dense living hinge). */
+function unionTidy(sets: Pt[][][]): Pt[][] {
+  if (!sets.length) return [];
+  if (sets.length === 1) return sets[0];
+  if (sets.length > IN_HALVES_FROM) {
+    const order = sets.map((set, i) => ({ set, i, m: middleOf(set) })).sort((a, b) => a.m[0] - b.m[0] || a.m[1] - b.m[1] || a.i - b.i);
+    const half = Math.ceil(order.length / 2);
+    const a = unionTidy(order.slice(0, half).map((o) => o.set));
+    const b = unionTidy(order.slice(half).map((o) => o.set));
+    return positiveFill([...a, ...b]);
+  }
+  return positiveFill(sets.flat());
+}
+
+const IN_HALVES_FROM = 16;
+
+function middleOf(set: Pt[][]): Pt {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of set)
+    for (const p of r) {
+      x0 = Math.min(x0, p[0]);
+      y0 = Math.min(y0, p[1]);
+      x1 = Math.max(x1, p[0]);
+      y1 = Math.max(y1, p[1]);
+    }
+  return [(x0 + x1) / 2, (y0 + y1) / 2];
+}
+
+const oddWinding = (w: number) => Math.abs(w) % 2 === 1;
 
 /**
  * The general Boolean: every edge of every set split where it meets another, each piece kept when `want` (asked
  * whether a point is inside set i) differs on its two sides, turned with the wanted side on its left, chained.
  */
-function combineSets(sets: Pt[][][], want: (inside: (i: number) => boolean, n: number) => boolean): Pt[][] {
+function combineSets(sets: Pt[][][], want: (inside: (i: number) => boolean, n: number, near: readonly number[]) => boolean): Pt[][] {
   const S = sets.map((rings) => {
     const rs = rings.map(ringOf);
     let box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -216,6 +287,46 @@ function combineSets(sets: Pt[][][], want: (inside: (i: number) => boolean, n: n
     const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
     if (!pieces.has(k)) pieces.set(k, e);
   }
+  // Which sets' boxes a point may lie in, by a grid of their boxes: with hundreds of sets (a dashed line's strips),
+  // asking every set about every piece was most of the time. Sets whose box misses the point are outside it anyway.
+  let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity, meanSide = 0;
+  for (const s of S) {
+    if (!(s.box[0] <= s.box[2])) continue;
+    gx0 = Math.min(gx0, s.box[0]);
+    gy0 = Math.min(gy0, s.box[1]);
+    gx1 = Math.max(gx1, s.box[2]);
+    gy1 = Math.max(gy1, s.box[3]);
+    meanSide += Math.max(s.box[2] - s.box[0], s.box[3] - s.box[1]);
+  }
+  // Cells about the size of the sets' boxes at first, smaller where that keeps the lists short (long thin strips side
+  // by side shared big cells), as long as the sets don't take too many cells between them.
+  const gSide = Math.max(1, Math.ceil(2 * Math.sqrt(S.length)));
+  const covered = (c: number) => {
+    let n = 0;
+    for (const s of S) if (s.box[0] <= s.box[2]) n += (Math.floor((s.box[2] - s.box[0]) / c) + 2) * (Math.floor((s.box[3] - s.box[1]) / c) + 2);
+    return n;
+  };
+  const budget = 40 * S.length + 20000;
+  let gc = Math.max((gx1 - gx0) / gSide, (gy1 - gy0) / gSide, 1e-6);
+  while (gc < meanSide / Math.max(1, S.length) && covered(gc) > budget) gc *= 2;
+  const gCols = Number.isFinite(gx0) ? Math.floor((gx1 - gx0) / gc) + 1 : 1;
+  const setCells = new Map<number, number[]>();
+  S.forEach((s, i) => {
+    if (!(s.box[0] <= s.box[2])) return;
+    const i0 = Math.floor((s.box[0] - gx0) / gc), i1 = Math.floor((s.box[2] - gx0) / gc);
+    const j0 = Math.floor((s.box[1] - gy0) / gc), j1 = Math.floor((s.box[3] - gy0) / gc);
+    for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) {
+      const c = b * gCols + a;
+      const list = setCells.get(c);
+      if (list) list.push(i);
+      else setCells.set(c, [i]);
+    }
+  });
+  const NONE: number[] = [];
+  const nearSets = (p: Pt): readonly number[] => {
+    if (!Number.isFinite(gx0) || p[0] < gx0 || p[0] > gx1 || p[1] < gy0 || p[1] > gy1) return NONE;
+    return setCells.get(Math.floor((p[1] - gy0) / gc) * gCols + Math.floor((p[0] - gx0) / gc)) ?? NONE;
+  };
   const insideAt = (p: Pt) => (i: number) => {
     const s = S[i];
     if (p[0] < s.box[0] || p[0] > s.box[2] || p[1] < s.box[1] || p[1] > s.box[3]) return false;
@@ -231,8 +342,8 @@ function combineSets(sets: Pt[][][], want: (inside: (i: number) => boolean, n: n
     const h = Math.min(1e-4, l / 4);
     const left: Pt = [m[0] - (dy / l) * h, m[1] + (dx / l) * h];
     const right: Pt = [m[0] + (dy / l) * h, m[1] - (dx / l) * h];
-    const wl = want(insideAt(left), S.length);
-    const wr = want(insideAt(right), S.length);
+    const wl = want(insideAt(left), S.length, nearSets(left));
+    const wr = want(insideAt(right), S.length, nearSets(right));
     if (wl === wr) continue;
     kept.push(wl ? e : { a: e.b, b: e.a });
   }
@@ -336,12 +447,59 @@ function windingIndex(rings: Pt[][]): (p: Pt) => { w: number; along: number } {
     const hi = Math.min(bands - 1, Math.floor((Math.max(e[1], e[3]) - y0) / h));
     for (let k = lo; k <= hi; k++) lists[k].push(i);
   });
+  // Rows crowded with edges running right across them (a living hinge's cuts, each a thin strip) are split into
+  // columns as well: an edge crossing the whole row lying two or more columns right of the point crosses the ray to
+  // the right whatever the point's height, so those are counted at once (`right`), and only the edges near the
+  // point's column (`near`) and those ending inside the row (`ends`) are checked one by one — the same test as before.
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (const e of edges) {
+    x0 = Math.min(x0, e[0], e[2]);
+    x1 = Math.max(x1, e[0], e[2]);
+  }
+  const cols = Math.max(1, Math.min(256, bands));
+  const cw = (x1 - x0) / cols;
+  type Split = { right: Int32Array; near: number[][]; ends: number[] };
+  const splits: (Split | null)[] = new Array(bands).fill(null);
+  const scale = 1 + Math.max(Math.abs(x0), Math.abs(x1));
+  const useSplit = cols > 4 && cw > 1e-6 * scale;
+  const split = (k: number): Split | null => {
+    const list = lists[k];
+    if (!useSplit || list.length < 64) return null;
+    const lo = y0 + k * h;
+    const hi = lo + h;
+    const m = h * 1e-6 + 1e-9;
+    const count = new Int32Array(cols + 2);
+    const near: number[][] = Array.from({ length: cols }, () => []);
+    const ends: number[] = [];
+    for (const i of list) {
+      const [ax, ay, bx, by] = edges[i];
+      if (!(Math.min(ay, by) < lo - m && Math.max(ay, by) > hi + m)) {
+        ends.push(i);
+        continue;
+      }
+      // Where it is across the row (a little beyond it, for rounding).
+      const xa = ax + ((lo - m - ay) * (bx - ax)) / (by - ay);
+      const xb = ax + ((hi + m - ay) * (bx - ax)) / (by - ay);
+      const c0 = Math.max(0, Math.min(cols - 1, Math.floor((Math.min(xa, xb) - x0) / cw)));
+      const c1 = Math.max(0, Math.min(cols - 1, Math.floor((Math.max(xa, xb) - x0) / cw)));
+      count[c0] += by > ay ? 1 : -1;
+      for (let c = c0; c <= c1; c++) near[c].push(i);
+    }
+    // right[c] = the edges whose leftmost column is c or further right, added up.
+    const right = new Int32Array(cols + 2);
+    for (let c = cols - 1; c >= 0; c--) right[c] = right[c + 1] + count[c];
+    return { right, near, ends };
+  };
+  const stamp = new Int32Array(edges.length);
+  let tick = 0;
   return (p) => {
     if (!(p[1] >= y0 && p[1] <= y1)) return { w: 0, along: 0 };
-    const list = lists[Math.min(bands - 1, Math.floor((p[1] - y0) / h))];
+    const k = Math.min(bands - 1, Math.floor((p[1] - y0) / h));
+    const list = lists[k];
     let w = 0;
     let along = 0;
-    for (const i of list) {
+    const test = (i: number) => {
       const [ax, ay, bx, by] = edges[i];
       if (ay <= p[1] !== by <= p[1]) {
         const x = ax + ((p[1] - ay) * (bx - ax)) / (by - ay);
@@ -349,7 +507,23 @@ function windingIndex(rings: Pt[][]): (p: Pt) => { w: number; along: number } {
         if (Math.abs(x - p[0]) <= 1e-9 * (1 + Math.abs(p[0]))) along += up;
         else if (x > p[0]) w += up;
       }
+    };
+    if (list.length >= 64 && useSplit && splits[k] === null) splits[k] = split(k);
+    const sp = splits[k];
+    const c = Math.floor((p[0] - x0) / cw);
+    if (!sp || c < 1 || c > cols - 3) {
+      for (const i of list) test(i);
+      return { w, along };
     }
+    w += sp.right[c + 2];
+    for (const i of sp.ends) test(i);
+    tick++;
+    for (let d = c - 1; d <= c + 1; d++)
+      for (const i of sp.near[d]) {
+        if (stamp[i] === tick) continue;
+        stamp[i] = tick;
+        test(i);
+      }
     return { w, along };
   };
 }

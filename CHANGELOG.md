@@ -6,7 +6,19 @@ newer tools won't open in an older version until those tools are back).
 
 The point in the history for each version is the commit shown (see https://github.com/gm7dha/JuraCUT/commits/main).
 
-## v0.101 — Loch depths
+## v0.102 — Bug checks
+
+- A new automatic "shake test" now runs every time JuraCUT is changed: it makes hundreds of random designs (every
+  kind of shape, some grouped, locked, hidden, turned or tiny), picks random shapes and runs every tool on them, and
+  checks nothing breaks, every shape still has a size, and the design saves and opens again the same. It found:
+- **Offset** could stop with an error, or freeze the page for a long time, on shapes made of hundreds of short lines
+  (a living hinge, dashed lines, lots of copies on top of each other). It now copes, and is 2–5 times quicker on them.
+- **Joining shapes** (used by Offset, Join, welded words and more) could, rarely, fill in the whole inside of a shape
+  where two shapes' edges lay almost exactly on top of each other. It now works this out a sturdier way.
+- **Tidy up lines** could leave behind an empty shape (one that was nothing but bits with no length). It now takes such
+  a shape away.
+
+## v0.101 — Loch depths · commit `6d78b9b`
 
 - New in the Library's Maps section: **Loch depths**. Open a picture of one of the Bathymetrical Survey's charts
   (Murray & Pullar, 1897–1909, from the National Library of Scotland's map site), drag a box round the loch, and

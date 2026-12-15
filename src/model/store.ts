@@ -1021,13 +1021,14 @@ const storeInit = (set: StoreSet, get: () => State): State => ({
       for (const k of Object.keys(sum) as (keyof TidyReport)[]) sum[k] += report[k];
       if (!report.doubles && !report.tiny && !report.joins) return it;
       changed = true;
-      return { ...it, outlines };
-    });
+      return outlines.length ? { ...it, outlines } : null;
+    }).filter((it): it is Item => it !== null);
     if (!changed) {
       get().showToast(`Nothing needed tidying${sum.openAfter ? ` (no open ends within ${gap} mm of each other)` : ""}.`, "info");
       return;
     }
-    get().commit({ ...doc, items });
+    get().commit({ ...doc, items: tidyGroups(items) });
+    if (items.length < doc.items.length) set({ selection: selection.filter((id) => items.some((it) => it.id === id)) });
     get().showToast(tidyText(sum), "success");
   },
   roundCornersSelected(radius, chamfer = false) {
